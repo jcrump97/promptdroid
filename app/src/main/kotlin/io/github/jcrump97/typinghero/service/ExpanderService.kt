@@ -82,8 +82,9 @@ class ExpanderService : AccessibilityService() {
         }
         val node = event.source ?: return
         // Only the field the user is typing in, with the keyboard up: an app setting text in a
-        // field on its own, in the background or without a keyboard, never triggers an expansion.
-        if (!TextFields.isTypingTarget(node) || !node.isFocused || !keyboardShowing()) {
+        // field on its own, in the background, in another split-screen or overlay window, or
+        // without a keyboard, never triggers an expansion.
+        if (!TextFields.isTypingTarget(node) || !node.isFocused || !inFocusedWindow(node) || !keyboardShowing()) {
             overlay.hide()
             return
         }
@@ -121,6 +122,18 @@ class ExpanderService : AccessibilityService() {
             }
         }
     }
+
+    /**
+     * Whether [node] sits in the window that has input focus. A field can be focused inside its
+     * own window while another window (split screen, an overlay) is the one being typed in.
+     */
+    private fun inFocusedWindow(node: AccessibilityNodeInfo): Boolean =
+        try {
+            val window = node.window
+            if (window != null) window.isFocused else node.windowId == rootInActiveWindow?.windowId
+        } catch (_: RuntimeException) {
+            false
+        }
 
     /** Whether a keyboard window is on screen. */
     private fun keyboardShowing(): Boolean =

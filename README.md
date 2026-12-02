@@ -1,6 +1,6 @@
 # Typing Hero
 
-A private text expander for Android. Type a short keyword like `,addr` in any app and it becomes your full address. It works with any keyboard and keeps everything on your phone.
+A private text expander for Android. Type a short keyword like `,addr` in any app and it becomes your full address. It works with any on-screen keyboard and keeps everything on your phone. A hardware keyboard on its own doesn't trigger expansions.
 
 ## Install
 
