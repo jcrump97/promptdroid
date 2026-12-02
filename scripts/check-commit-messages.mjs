@@ -12,10 +12,12 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 export const PREFIXES = ['feat', 'fix', 'doc', 'chore', 'test', 'refactor', 'security', 'perf'];
-// A trailer is refused at the start of a line, and a "generated with" footer anywhere in a line. The one
-// exemption is a mention right after a double quote or a backtick, which is how a message quotes the rule.
+// A trailer is refused at the start of a line, and a "generated with/by", "created with/by" or "written
+// with/by/using" footer naming an AI tool anywhere in a line. The one exemption is a mention right after a
+// double quote or a backtick, which is how a message quotes the rule.
 export const ATTRIBUTION_PATTERN =
-  '^co-authored-by:.*(claude|anthropic|copilot|gemini|openai|chatgpt)|(^|[^"`])generated with \\[?(claude|copilot|gemini|chatgpt)';
+  '^co-authored-by:.*(claude|anthropic|copilot|gemini|openai|chatgpt)|' +
+  '(^|[^"`])(generated|created|written) (with|by|using) \\[?(claude|copilot|gemini|chatgpt)';
 
 const subject = new RegExp(`^\\((${PREFIXES.join('|')})\\) .+`);
 const attribution = new RegExp(ATTRIBUTION_PATTERN, 'im');
