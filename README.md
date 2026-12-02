@@ -1,0 +1,67 @@
+# Typing Hero
+
+A private text expander for Android. Type a short keyword like `,addr` in any app and it becomes your full address. It works with any keyboard and keeps everything on your phone.
+
+## Install
+
+1. Open the latest successful run of the **Build** workflow (Actions tab), download the `typing-hero-apk` artifact and unzip it. Tagged versions are also attached to Releases.
+2. Copy `typing-hero-<version>.apk` to the phone and open it. Allow your browser or file manager to install apps when Android asks.
+3. Open **Typing Hero**. The banner at the top takes you to Accessibility settings: choose **Typing Hero** and turn it on.
+4. **Android 13 and later:** if that switch is greyed out or says the setting is restricted, go to Settings › Apps › Typing Hero, tap the **⋮** menu, choose **Allow restricted settings**, then go back to step 3. Android does this for every app installed from a file.
+
+Updates install over the old version and keep your snippets, as long as they come from this repository's builds (they are signed with the same key).
+
+## Using it
+
+- **Snippets** have a keyword, optional name and folder, and one or more versions of text. With several versions, Typing Hero uses the first, asks you, picks at random, or takes turns.
+- **Case follows you:** typing `,ADDR` gives the text in capitals, `,Addr` capitalizes the first letter. Turn on *Match case exactly* to switch this off.
+- **Suggestions** appear above the field as you type the start of a keyword. Tap one to insert it.
+- **Quick Access** searches all snippets and inserts one at the cursor. Open it from the accessibility shortcut button, or add the **Typing Hero** tile to Quick Settings. If the service is off, it copies the snippet instead.
+- **Import and export** CSV (`keyword,name,folder,template,mode,case_sensitive`; one row per version) and **back up / restore** everything as JSON, from Settings.
+
+## Variables
+
+Put these in a snippet's text. The in-app **Variable guide** (ⓘ) has the same list.
+
+| Type | What it does |
+| --- | --- |
+| `{date}` `{time}` `{datetime}` | Today and now. Add a pattern: `{date:yyyy-MM-dd}`, `{time:HH:mm}` |
+| `{date:+3d}` `{date:-2w:MMM d}` | Shift by `s m h d w M y`; combine: `{date:+1M som}` |
+| `som eom sow eow soy eoy today` | Start or end of month, week, year |
+| `{date:next-fri}` `{date:last-mon}` | Next or last weekday |
+| `{daterange:today..+6d:MMM d}` | Two dates with a dash between |
+| `{clipboard}` | What you last copied |
+| `{cursor}` | Where the cursor ends up |
+| `{contact}` `{contact:first}` `{contact:last}` `{contact:phone}` | Pick a contact when expanding |
+| `{math:2*(3+4)}` `{math:10/3:2}` | Math, optionally rounded |
+| `{input:Name=Sam}` | Fill-in text box with a default |
+| `{choice:Size=S;M;L}` | Pick one option |
+| `{toggle:PS=P.S. call me}` | Switch that adds text when on |
+| `{random:a;b;c}` | One option at random |
+| `{snippet:,sig}` | Another snippet's text |
+| `{clipboard\|trim\|upper}` | Transforms: `upper lower title sentence capitalize trim camel snake kebab nospace reverse urlencode` |
+| `{{` `}}` | A literal brace. Inside a variable, `\;` `\:` `\|` `\}` keep those characters as text |
+
+Fill-ins with the same label share one answer, and fill-ins work inside math: `{math:{input:Bill=50}*0.2:2}`.
+
+## Not in this version
+
+Auto-send after expanding, keyboard actions after expanding (like pressing Enter), and cloud sync are planned for a later version.
+
+## Privacy
+
+Typing Hero has no internet permission. The accessibility service reads the text field you are typing in to find keywords and never reads password fields. Nothing is stored except your snippets, settings and how often each snippet is used.
+
+## Signing
+
+CI signs release APKs with a key kept only in the repository's Actions secrets (`TH_KEYSTORE_BASE64`, `TH_KEYSTORE_PASSWORD`, `TH_KEY_ALIAS`, `TH_KEY_PASSWORD`). To create them once, run on a computer with a JDK and the GitHub CLI signed in:
+
+```
+scripts/create-signing-key.sh
+```
+
+Until the secrets exist, the Build workflow still runs the tests and produces a **debug** APK (`…-debug.apk`) for trying the app. Debug builds are signed with a throwaway key, so uninstall a debug build before installing a signed one (back up your snippets first in Settings).
+
+## Building
+
+`./gradlew :engine:test` runs the engine tests; `./gradlew :app:assembleDebug` builds a debug APK with the Android SDK installed. Release builds are signed in CI from repository secrets. See `CLAUDE.md` and `AGENTS.md` for the project rules.

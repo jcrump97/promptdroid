@@ -1,0 +1,45 @@
+package io.github.jcrump97.typinghero.service
+
+import android.view.accessibility.AccessibilityNodeInfo
+import io.github.jcrump97.typinghero.engine.CaseStyle
+import io.github.jcrump97.typinghero.engine.Snippet
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Where an expansion goes: the text field, and the range of the keyword (or the empty range at the
+ * cursor, for Quick Access) that it replaces.
+ */
+class Target(
+    val node: AccessibilityNodeInfo?,
+    val start: Int,
+    val end: Int,
+    val typed: String,
+)
+
+/** An expansion waiting on the user (a pick, fill-in fields, a contact, or clipboard access). */
+data class PendingExpansion(
+    val id: String,
+    val target: Target,
+    val snippetId: String,
+    /** Null when the user must pick the template. */
+    val templateIndex: Int?,
+    val caseStyle: CaseStyle,
+    /** The snippet with its round-robin position moved, saved once the expansion is inserted. */
+    val roundRobin: Snippet?,
+)
+
+/** Hands pending expansions from the service to the overlay activity by id. */
+object PendingExpansions {
+    private val map = ConcurrentHashMap<String, PendingExpansion>()
+
+    fun put(make: (String) -> PendingExpansion): String {
+        val id = UUID.randomUUID().toString()
+        map[id] = make(id)
+        return id
+    }
+
+    fun get(id: String): PendingExpansion? = map[id]
+
+    fun take(id: String): PendingExpansion? = map.remove(id)
+}

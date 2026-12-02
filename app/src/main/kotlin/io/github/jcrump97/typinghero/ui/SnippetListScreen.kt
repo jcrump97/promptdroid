@@ -1,0 +1,212 @@
+package io.github.jcrump97.typinghero.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.jcrump97.typinghero.data.LibraryRepository
+import io.github.jcrump97.typinghero.engine.LibraryOps
+import io.github.jcrump97.typinghero.engine.SnippetSearch
+
+private const val ALL = "__all"
+private const val NONE = "__none"
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SnippetListScreen(
+    onOpen: (String) -> Unit,
+    onNew: () -> Unit,
+    onSettings: () -> Unit,
+    onHelp: () -> Unit,
+) {
+    val lib by LibraryRepository.library.collectAsStateWithLifecycle()
+    var query by rememberSaveable { mutableStateOf("") }
+    var folder by rememberSaveable { mutableStateOf(ALL) }
+    val enabled = rememberServiceEnabled()
+    val duplicates = remember(lib) { LibraryOps.duplicateKeywords(lib) }
+
+    val shown = remember(lib, query, folder) {
+        val inFolder = when (folder) {
+            ALL -> lib.snippets
+            NONE -> lib.snippets.filter { it.folderId == null }
+            else -> lib.snippets.filter { it.folderId == folder }
+        }
+        SnippetSearch.filter(inFolder, query)
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Typing Hero") },
+                actions = {
+                    IconButton(onClick = onHelp) { Icon(Icons.Default.Info, contentDescription = "Variable guide") }
+                    IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, contentDescription = "Settings") }
+                },
+            )
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = onNew,
+                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                text = { Text("New snippet") },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(bottom = 96.dp),
+        ) {
+            if (!enabled) item { ServiceBanner() }
+            if (!lib.settings.expansionEnabled) item {
+                Text(
+                    "Expansion is paused in Settings.",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            item {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    placeholder = { Text("Search keywords and text") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            if (lib.folders.isNotEmpty()) item {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(selected = folder == ALL, onClick = { folder = ALL }, label = { Text("All ${lib.snippets.size}") })
+                    lib.folders.sortedBy { it.name.lowercase() }.forEach { f ->
+                        val count = lib.snippets.count { it.folderId == f.id }
+                        FilterChip(selected = folder == f.id, onClick = { folder = f.id }, label = { Text("${f.name} $count") })
+                    }
+                    FilterChip(selected = folder == NONE, onClick = { folder = NONE }, label = { Text("No folder") })
+                }
+            }
+            if (shown.isEmpty()) item {
+                Text(
+                    if (lib.snippets.isEmpty()) "No snippets yet. Tap New snippet to add one." else "Nothing matches.",
+                    modifier = Modifier.padding(24.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+            items(shown, key = { it.id }) { s ->
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            s.keyword,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (s.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        )
+                    },
+                    overlineContent = {
+                        val parts = listOfNotNull(
+                            s.name.takeIf { it.isNotBlank() },
+                            lib.folderName(s.folderId),
+                            "${s.templates.size} versions".takeIf { s.templates.size > 1 },
+                            "off".takeIf { !s.enabled },
+                            "duplicate keyword".takeIf { s.keyword in duplicates },
+                        )
+                        if (parts.isNotEmpty()) Text(parts.joinToString(" · "))
+                    },
+                    supportingContent = {
+                        Text(s.templates.firstOrNull().orEmpty(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    },
+                    modifier = Modifier.clickable { onOpen(s.id) },
+                )
+                HorizontalDivider()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServiceBanner() {
+    val context = LocalContext.current
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row {
+                Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+                Text("Typing Hero is off", style = MaterialTheme.typography.titleMedium)
+            }
+            Text(
+                "Turn on Typing Hero under Accessibility so it can expand keywords in other apps. " +
+                    "If the switch is greyed out, open App info, tap the ⋮ menu and choose Allow restricted settings first.",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { ServiceStatus.openAccessibilitySettings(context) }) { Text("Accessibility") }
+                TextButton(onClick = { ServiceStatus.openAppInfo(context) }) { Text("App info") }
+            }
+        }
+    }
+}
+
+/** Rechecks the service each time the screen comes back, since it is switched on in Settings. */
+@Composable
+fun rememberServiceEnabled(): Boolean {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    var enabled by remember { mutableStateOf(ServiceStatus.isEnabled(context)) }
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME) enabled = ServiceStatus.isEnabled(context)
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    return enabled
+}

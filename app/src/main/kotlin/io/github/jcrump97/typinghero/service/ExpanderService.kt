@@ -1,0 +1,256 @@
+package io.github.jcrump97.typinghero.service
+
+import android.accessibilityservice.AccessibilityButtonController
+import android.accessibilityservice.AccessibilityService
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import io.github.jcrump97.typinghero.data.LibraryRepository
+import io.github.jcrump97.typinghero.engine.CaseStyle
+import io.github.jcrump97.typinghero.engine.LibraryOps
+import io.github.jcrump97.typinghero.engine.RenderEnv
+import io.github.jcrump97.typinghero.engine.RenderResult
+import io.github.jcrump97.typinghero.engine.Renderer
+import io.github.jcrump97.typinghero.engine.Snippet
+import io.github.jcrump97.typinghero.engine.TemplateChoice
+import io.github.jcrump97.typinghero.engine.TemplateSelector
+import io.github.jcrump97.typinghero.ui.ExpandActivity
+import io.github.jcrump97.typinghero.ui.QuickAccessActivity
+
+/**
+ * Watches text fields in other apps and replaces a typed keyword with its snippet.
+ *
+ * Silent snippets are inserted straight away. A snippet that needs the user (a template pick,
+ * fill-in fields, a contact) or the clipboard (which Android only lets a focused app read) goes
+ * through [ExpandActivity], which calls [complete] when done.
+ */
+class ExpanderService : AccessibilityService() {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var overlay: SuggestionOverlay
+
+    /** The text we last wrote, so the change event it raises is not matched again. */
+    private var suppressText: String? = null
+
+    /** The last editable field the user was in, for Quick Access. */
+    private var lastField: AccessibilityNodeInfo? = null
+
+    private var buttonCallback: AccessibilityButtonController.AccessibilityButtonCallback? = null
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        overlay = SuggestionOverlay(this)
+        val callback = object : AccessibilityButtonController.AccessibilityButtonCallback() {
+            override fun onClicked(controller: AccessibilityButtonController) = openQuickAccess()
+        }
+        accessibilityButtonController.registerAccessibilityButtonCallback(callback)
+        buttonCallback = callback
+    }
+
+    override fun onDestroy() {
+        buttonCallback?.let { accessibilityButtonController.unregisterAccessibilityButtonCallback(it) }
+        if (::overlay.isInitialized) overlay.hide()
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+
+    override fun onInterrupt() {
+        if (::overlay.isInitialized) overlay.hide()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (event.packageName?.toString() == packageName) return
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> onTextChanged(event)
+            AccessibilityEvent.TYPE_VIEW_FOCUSED,
+            AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED -> {
+                val node = event.source
+                if (TextFields.isTypingTarget(node)) lastField = node
+                if (event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED) overlay.hide()
+            }
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> overlay.hide()
+        }
+    }
+
+    private fun onTextChanged(event: AccessibilityEvent) {
+        val lib = LibraryRepository.library.value
+        if (!lib.settings.expansionEnabled) {
+            overlay.hide()
+            return
+        }
+        val node = event.source ?: return
+        if (!TextFields.isTypingTarget(node)) {
+            overlay.hide()
+            return
+        }
+        lastField = node
+        val text = TextFields.textOf(node)
+        if (suppressText != null && text.toString() == suppressText) {
+            suppressText = null
+            return
+        }
+        suppressText = null
+
+        val index = LibraryRepository.index()
+        if (index.isEmpty) return
+        val cursor = TextFields.cursorAfter(event, node, text)
+
+        val match = index.match(text, cursor)
+        if (match != null) {
+            overlay.hide()
+            start(Target(node, match.start, match.end, match.typed), match.snippet, match.caseStyle)
+            return
+        }
+
+        if (!lib.settings.suggestionsEnabled) return
+        val suggestions = index.suggest(text, cursor, lib.settings.suggestionMinChars)
+        if (suggestions.isEmpty()) {
+            overlay.hide()
+        } else {
+            overlay.show(node, suggestions) { s ->
+                overlay.hide()
+                start(Target(node, s.start, cursor, text.subSequence(s.start, cursor).toString()), s.snippet, CaseStyle.AS_IS)
+            }
+        }
+    }
+
+    /** Begins an expansion of [snippet] into [target]. */
+    fun start(target: Target, snippet: Snippet, caseStyle: CaseStyle) {
+        val lib = LibraryRepository.library.value
+        val choice = TemplateSelector.select(snippet)
+        if (choice is TemplateChoice.Chosen) {
+            val req = Renderer.requirements(snippet, choice.index) { lib.findByKeyword(it) }
+            if (req.isSilent && !req.needsClipboard) {
+                val result = Renderer.renderSnippet(snippet, choice.index, RenderEnv(lookup = { lib.findByKeyword(it) }), caseStyle)
+                if (insert(target, result)) recordUse(snippet.id, choice.updated)
+                return
+            }
+        }
+        val chosen = choice as? TemplateChoice.Chosen
+        val id = PendingExpansions.put { id ->
+            PendingExpansion(id, target, snippet.id, chosen?.index, caseStyle, chosen?.updated)
+        }
+        val intent = Intent(this, ExpandActivity::class.java)
+            .putExtra(ExpandActivity.EXTRA_ID, id)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        startActivity(intent)
+    }
+
+    /**
+     * Called by [ExpandActivity] when the user finishes or cancels. Waits for the target app to get
+     * its window back before writing to its field.
+     */
+    fun complete(id: String, result: RenderResult?, templateIndex: Int) {
+        val pending = PendingExpansions.take(id) ?: return
+        if (result == null) return
+        handler.postDelayed({
+            if (insert(pending.target, result)) {
+                recordUse(pending.snippetId, pending.roundRobin?.takeIf { pending.templateIndex == templateIndex })
+            }
+        }, RETURN_DELAY_MS)
+    }
+
+    /** Quick Access picked [snippetId]: insert it at the cursor of the last field. */
+    fun insertAtCursor(snippetId: String): Boolean {
+        val field = lastField ?: return false
+        val snippet = LibraryRepository.library.value.snippets.firstOrNull { it.id == snippetId } ?: return false
+        handler.postDelayed({
+            field.refresh()
+            val text = TextFields.textOf(field)
+            val at = TextFields.selectionEnd(field, text)
+            start(Target(field, at, at, ""), snippet, CaseStyle.AS_IS)
+        }, RETURN_DELAY_MS)
+        return true
+    }
+
+    fun hasField(): Boolean = lastField != null
+
+    private fun openQuickAccess() {
+        overlay.hide()
+        startActivity(
+            Intent(this, QuickAccessActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+
+    private fun recordUse(snippetId: String, roundRobin: Snippet?) {
+        LibraryRepository.update { LibraryOps.recordUse(it, snippetId, roundRobin) }
+    }
+
+    /** Writes [result] over the target range. Returns false when the field is gone. */
+    private fun insert(target: Target, result: RenderResult): Boolean {
+        val node = target.node?.takeIf { it.refresh() }
+            ?: rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: return false
+        if (!TextFields.isTypingTarget(node)) return false
+
+        val text = TextFields.textOf(node).toString()
+        val (from, to) = locate(target, node, text)
+        val newText = text.substring(0, from) + result.text + text.substring(to)
+        val caret = from + (result.cursor ?: result.text.length)
+
+        suppressText = newText
+        val setArgs = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, newText)
+        }
+        if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, setArgs)) {
+            select(node, caret, caret)
+            return true
+        }
+
+        // Fallback for fields that refuse SET_TEXT: select the keyword and paste over it.
+        suppressText = null
+        select(node, from, to)
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Typing Hero", result.text))
+        val pasted = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+        if (pasted && result.cursor != null) select(node, caret, caret)
+        return pasted
+    }
+
+    /**
+     * The range to replace. The field may have changed while a form was open, so the recorded
+     * range is checked against the text before it is trusted.
+     */
+    private fun locate(target: Target, node: AccessibilityNodeInfo, text: String): Pair<Int, Int> {
+        val typed = target.typed
+        if (target.end <= text.length && text.regionMatches(target.start, typed, 0, typed.length, ignoreCase = true) &&
+            target.end - target.start == typed.length
+        ) {
+            return target.start to target.end
+        }
+        val sel = TextFields.selectionEnd(node, text)
+        if (typed.isEmpty()) return sel to sel
+        if (sel >= typed.length && text.regionMatches(sel - typed.length, typed, 0, typed.length, ignoreCase = true)) {
+            return (sel - typed.length) to sel
+        }
+        val at = text.lastIndexOf(typed, ignoreCase = true)
+        return if (at >= 0) at to at + typed.length else sel to sel
+    }
+
+    private fun select(node: AccessibilityNodeInfo, start: Int, end: Int) {
+        val args = Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, start)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, end)
+        }
+        node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, args)
+    }
+
+    companion object {
+        private const val RETURN_DELAY_MS = 350L
+
+        /** The running service, or null when it is turned off. */
+        @Volatile
+        var instance: ExpanderService? = null
+            private set
+
+        fun isRunning(): Boolean = instance != null
+
+    }
+}

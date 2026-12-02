@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#FFF7F5FF</color>
+    <color name="ic_background">#FF4F3CC9</color>
+    <color name="ic_foreground">#FFFFFFFF</color>
+    <color name="ic_accent">#FFFFC94D</color>
+</resources>

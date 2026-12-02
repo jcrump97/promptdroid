@@ -1,0 +1,300 @@
+package io.github.jcrump97.typinghero.ui
+
+import android.content.ClipboardManager
+import android.content.ContentResolver
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.ContactsContract
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import io.github.jcrump97.typinghero.data.LibraryRepository
+import io.github.jcrump97.typinghero.engine.ContactInfo
+import io.github.jcrump97.typinghero.engine.FormField
+import io.github.jcrump97.typinghero.engine.RenderEnv
+import io.github.jcrump97.typinghero.engine.RenderResult
+import io.github.jcrump97.typinghero.engine.Renderer
+import io.github.jcrump97.typinghero.engine.Snippet
+import io.github.jcrump97.typinghero.service.ExpanderService
+import io.github.jcrump97.typinghero.service.PendingExpansion
+import io.github.jcrump97.typinghero.service.PendingExpansions
+import io.github.jcrump97.typinghero.ui.theme.TypingHeroTheme
+
+/**
+ * The small dialog that finishes an expansion needing the user: pick a template, fill in fields,
+ * choose a contact. It also reads the clipboard, which Android only allows a focused app to do.
+ */
+class ExpandActivity : ComponentActivity() {
+
+    private var pendingId: String? = null
+    private var completed = false
+    private val clipboard = mutableStateOf<String?>(null)
+    private val hasFocus = mutableStateOf(false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val id = intent.getStringExtra(EXTRA_ID)
+        val pending = id?.let { PendingExpansions.get(it) }
+        val snippet = pending?.let { p -> LibraryRepository.library.value.snippets.firstOrNull { it.id == p.snippetId } }
+        if (pending == null || snippet == null) {
+            id?.let { PendingExpansions.take(it) }
+            finish()
+            return
+        }
+        pendingId = id
+        setContent {
+            TypingHeroTheme {
+                Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.Center) {
+                    ExpandScreen(
+                        pending = pending,
+                        snippet = snippet,
+                        clipboard = clipboard.value,
+                        focused = hasFocus.value,
+                        onDone = { result, index -> finishWith(result, index) },
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onWindowFocusChanged(focused: Boolean) {
+        super.onWindowFocusChanged(focused)
+        if (focused) {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.value = cm.primaryClip?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+            hasFocus.value = true
+        }
+    }
+
+    private fun finishWith(result: RenderResult?, index: Int) {
+        if (completed) return
+        completed = true
+        val id = pendingId ?: return finish()
+        val service = ExpanderService.instance
+        if (service != null) service.complete(id, result, index) else PendingExpansions.take(id)
+        finish()
+    }
+
+    override fun onDestroy() {
+        // Leaving without inserting (back, home, another app) cancels the expansion.
+        if (!completed && isFinishing) pendingId?.let { PendingExpansions.take(it) }
+        super.onDestroy()
+    }
+
+    companion object {
+        const val EXTRA_ID = "pending_id"
+    }
+}
+
+@Composable
+private fun ExpandScreen(
+    pending: PendingExpansion,
+    snippet: Snippet,
+    clipboard: String?,
+    focused: Boolean,
+    onDone: (RenderResult?, Int) -> Unit,
+) {
+    val lib = LibraryRepository.library.value
+    val lookup: (String) -> Snippet? = { lib.findByKeyword(it) }
+    var templateIndex by remember { mutableStateOf(pending.templateIndex) }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        tonalElevation = 6.dp,
+    ) {
+        Column(Modifier.padding(20.dp)) {
+            Text(snippet.name.ifBlank { snippet.keyword }, style = MaterialTheme.typography.titleLarge)
+            Spacer8()
+            val index = templateIndex
+            if (index == null) {
+                TemplatePicker(snippet) { templateIndex = it }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { onDone(null, -1) }) { Text("Cancel") }
+                }
+            } else {
+                FormStep(pending, snippet, index, clipboard, focused, lookup, onDone)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Spacer8() = Spacer(Modifier.height(8.dp))
+
+@Composable
+private fun TemplatePicker(snippet: Snippet, onPick: (Int) -> Unit) {
+    Text("Choose a version", style = MaterialTheme.typography.labelLarge)
+    Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+        snippet.templates.forEachIndexed { i, t ->
+            Card(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { onPick(i) },
+            ) {
+                Text(
+                    t.ifBlank { "(empty)" },
+                    modifier = Modifier.padding(12.dp),
+                    maxLines = 4,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FormStep(
+    pending: PendingExpansion,
+    snippet: Snippet,
+    index: Int,
+    clipboard: String?,
+    focused: Boolean,
+    lookup: (String) -> Snippet?,
+    onDone: (RenderResult?, Int) -> Unit,
+) {
+    val req = remember(index) { Renderer.requirements(snippet, index, lookup) }
+    val values = remember(index) {
+        mutableStateMapOf<String, String>().apply {
+            req.fields.forEach { f ->
+                put(f.label, when (f) {
+                    is FormField.Text -> f.default
+                    is FormField.Choice -> f.options.firstOrNull().orEmpty()
+                    is FormField.Toggle -> "false"
+                })
+            }
+        }
+    }
+    var contact by remember { mutableStateOf<ContactInfo?>(null) }
+
+    fun render(): RenderResult = Renderer.renderSnippet(
+        snippet, index,
+        RenderEnv(clipboard = clipboard, contact = contact, form = values.toMap(), lookup = lookup),
+        pending.caseStyle,
+    )
+
+    // Nothing to ask: this only came here to read the clipboard, so insert as soon as it is read.
+    if (req.isSilent) {
+        LaunchedEffect(focused, clipboard) {
+            if (focused && clipboard != null) onDone(render(), index)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.padding(end = 12.dp))
+            Text("Reading clipboard…")
+        }
+        return
+    }
+
+    val resolver = LocalContext.current.contentResolver
+    val pickContact = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        res.data?.data?.let { uri -> contact = readContact(uri, resolver) ?: contact }
+    }
+
+    Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
+        req.fields.forEach { field ->
+            when (field) {
+                is FormField.Text -> OutlinedTextField(
+                    value = values[field.label].orEmpty(),
+                    onValueChange = { values[field.label] = it },
+                    label = { Text(field.label) },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                )
+                is FormField.Choice -> {
+                    Text(field.label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        field.options.forEach { opt ->
+                            FilterChip(
+                                selected = values[field.label] == opt,
+                                onClick = { values[field.label] = opt },
+                                label = { Text(opt) },
+                            )
+                        }
+                    }
+                }
+                is FormField.Toggle -> Row(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(field.label, Modifier.weight(1f))
+                    Switch(
+                        checked = values[field.label] == "true",
+                        onCheckedChange = { values[field.label] = it.toString() },
+                    )
+                }
+            }
+        }
+        if (req.needsContact) {
+            OutlinedButton(
+                onClick = {
+                    pickContact.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
+                },
+                modifier = Modifier.padding(vertical = 8.dp),
+            ) { Text(contact?.let { "Contact: ${it.name}" } ?: "Choose contact") }
+        }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        Text("Preview", style = MaterialTheme.typography.labelLarge)
+        Text(render().text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        TextButton(onClick = { onDone(null, index) }) { Text("Cancel") }
+        TextButton(
+            onClick = { onDone(render(), index) },
+            enabled = !req.needsContact || contact != null,
+        ) { Text("Insert", fontWeight = FontWeight.Bold) }
+    }
+}
+
+/** Reads the name and number of a picked phone row. The pick grants read access to that row only. */
+private fun readContact(uri: Uri, cr: ContentResolver): ContactInfo? {
+    val cols = arrayOf(
+        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+        ContactsContract.CommonDataKinds.Phone.NUMBER,
+    )
+    return try {
+        cr.query(uri, cols, null, null, null)?.use { c ->
+            if (!c.moveToFirst()) return null
+            ContactInfo(name = c.getString(0).orEmpty(), phone = c.getString(1).orEmpty())
+        }
+    } catch (_: SecurityException) {
+        null
+    }
+}
