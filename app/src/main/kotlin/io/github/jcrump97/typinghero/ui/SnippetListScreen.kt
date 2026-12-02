@@ -38,6 +38,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -52,6 +53,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jcrump97.typinghero.data.LibraryRepository
 import io.github.jcrump97.typinghero.engine.LibraryOps
 import io.github.jcrump97.typinghero.engine.SnippetSearch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val ALL = "__all"
 private const val NONE = "__none"
@@ -69,6 +73,7 @@ fun SnippetListScreen(
     var folder by rememberSaveable { mutableStateOf(ALL) }
     val enabled = rememberServiceEnabled()
     val duplicates = remember(lib) { LibraryOps.duplicateKeywords(lib) }
+    val unreadable by LibraryRepository.unreadable.collectAsStateWithLifecycle()
 
     val shown = remember(lib, query, folder) {
         val inFolder = when (folder) {
@@ -101,6 +106,7 @@ fun SnippetListScreen(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(bottom = 96.dp),
         ) {
+            if (unreadable != null) item { UnreadableBanner() }
             if (!enabled) item { ServiceBanner() }
             if (!lib.settings.expansionEnabled) item {
                 Text(
@@ -164,6 +170,36 @@ fun SnippetListScreen(
                     modifier = Modifier.clickable { onOpen(s.id) },
                 )
                 HorizontalDivider()
+            }
+        }
+    }
+}
+
+/** Shown after the library file couldn't be read and the starter snippets were loaded instead. */
+@Composable
+private fun UnreadableBanner() {
+    val scope = rememberCoroutineScope()
+    var message by remember { mutableStateOf<String?>(null) }
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row {
+                Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+                Text("Your snippets couldn't be read", style = MaterialTheme.typography.titleMedium)
+            }
+            Text(
+                message ?: ("The saved file was damaged or from a newer version, so the example snippets were loaded. " +
+                    "The file is kept. Restoring replaces what's in the list now."),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {
+                    scope.launch { message = withContext(Dispatchers.IO) { LibraryRepository.restoreUnreadable() } }
+                }) { Text("Try to restore") }
+                TextButton(onClick = { LibraryRepository.dismissUnreadable() }) { Text("Dismiss") }
             }
         }
     }
