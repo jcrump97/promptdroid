@@ -1,0 +1,107 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const scriptsDir = dirname(fileURLToPath(import.meta.url));
+const script = join(scriptsDir, 'create-signing-key.sh');
+
+// Runs the script with stand-ins for gh and keytool, so nothing reaches GitHub. The gh stand-in
+// writes each secret it is given to a log file instead.
+function run({ backupDir, existingSecrets = '', setup = () => {} } = {}) {
+  const tmp = mkdtempSync(join(tmpdir(), 'signing-test-'));
+  const bin = join(tmp, 'bin');
+  const log = join(tmp, 'secrets.log');
+  mkdirSync(bin);
+  setup(tmp);
+  writeFileSync(join(bin, 'gh'), `#!/usr/bin/env bash
+if [ "$1 $2" = "secret list" ]; then printf '%s' "$GH_EXISTING"; exit 0; fi
+if [ "$1 $2" = "secret set" ]; then printf '%s=%s\\n' "$3" "$(cat)" >> "$GH_LOG"; exit 0; fi
+exit 1
+`);
+  writeFileSync(join(bin, 'keytool'), `#!/usr/bin/env bash
+while [ $# -gt 0 ]; do case "$1" in -keystore) out="$2"; shift;; esac; shift; done
+printf 'fake-keystore' > "$out"
+`);
+  chmodSync(join(bin, 'gh'), 0o755);
+  chmodSync(join(bin, 'keytool'), 0o755);
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_LOG: log, GH_EXISTING: existingSecrets };
+  if (backupDir === undefined) delete env.BACKUP_DIR;
+  else env.BACKUP_DIR = backupDir.replace('$TMP', tmp);
+  const r = spawnSync('bash', [script, 'owner/repo'], { env, encoding: 'utf8' });
+  const secrets = existsSync(log)
+    ? Object.fromEntries(readFileSync(log, 'utf8').trim().split('\n').map((l) => l.split(/=(.*)/s).slice(0, 2)))
+    : {};
+  return { ...r, secrets, tmp };
+}
+
+test('the key and its passwords are backed up to the folder given, readable only by you', () => {
+  const r = run({ backupDir: '$TMP/backup' });
+  assert.equal(r.status, 0, r.stderr);
+  const dir = join(r.tmp, 'backup');
+  const key = join(dir, 'promptdroid-release.jks');
+  const notes = join(dir, 'promptdroid-signing.txt');
+  assert.equal(readFileSync(key, 'utf8'), 'fake-keystore');
+  assert.equal(statSync(dir).mode & 0o777, 0o700);
+  assert.equal(statSync(key).mode & 0o777, 0o600);
+  assert.equal(statSync(notes).mode & 0o777, 0o600);
+  const text = readFileSync(notes, 'utf8');
+  assert.match(text, new RegExp(`Key alias: ${r.secrets.TH_KEY_ALIAS}\\n`));
+  assert.match(text, new RegExp(`Keystore password: ${r.secrets.TH_KEYSTORE_PASSWORD}\\n`));
+  assert.match(text, new RegExp(`Key password: ${r.secrets.TH_KEY_PASSWORD}\\n`));
+  assert.equal(Buffer.from(r.secrets.TH_KEYSTORE_BASE64, 'base64').toString(), 'fake-keystore');
+});
+
+test('no password is printed', () => {
+  const r = run({ backupDir: '$TMP/backup' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.secrets.TH_KEYSTORE_PASSWORD.length >= 20);
+  assert.ok(!(r.stdout + r.stderr).includes(r.secrets.TH_KEYSTORE_PASSWORD));
+  assert.match(r.stdout, /password manager/);
+});
+
+test('without a backup folder nothing is created', () => {
+  const r = run();
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /BACKUP_DIR/);
+  assert.deepEqual(r.secrets, {});
+});
+
+test('a backup folder inside the repository is refused', () => {
+  const r = run({ backupDir: join(scriptsDir, '..', 'key-backup') });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /outside the repository/);
+  assert.deepEqual(r.secrets, {});
+  assert.ok(!existsSync(join(scriptsDir, '..', 'key-backup')));
+});
+
+test('an existing backup is never overwritten', () => {
+  const r = run({
+    backupDir: '$TMP/backup',
+    setup: (tmp) => {
+      mkdirSync(join(tmp, 'backup'));
+      writeFileSync(join(tmp, 'backup', 'promptdroid-signing.txt'), 'old');
+    },
+  });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /already/);
+  assert.deepEqual(r.secrets, {});
+  assert.equal(readFileSync(join(r.tmp, 'backup', 'promptdroid-signing.txt'), 'utf8'), 'old');
+});
+
+test('the secrets are only set once the backup is written', () => {
+  // A plain file where a folder should be makes writing the backup fail.
+  const r = run({ backupDir: '$TMP/file/backup', setup: (tmp) => writeFileSync(join(tmp, 'file'), '') });
+  assert.notEqual(r.status, 0);
+  assert.deepEqual(r.secrets, {});
+});
+
+test('an existing signing key is never replaced', () => {
+  const r = run({ backupDir: '$TMP/backup', existingSecrets: 'TH_KEYSTORE_BASE64\tUpdated 2026-12-01\n' });
+  assert.notEqual(r.status, 0);
+  assert.deepEqual(r.secrets, {});
+  assert.ok(!existsSync(join(r.tmp, 'backup')));
+});
