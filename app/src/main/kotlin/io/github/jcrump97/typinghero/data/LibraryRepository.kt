@@ -4,17 +4,14 @@ import android.content.Context
 import android.util.Log
 import io.github.jcrump97.typinghero.engine.BackupCodec
 import io.github.jcrump97.typinghero.engine.KeywordIndex
+import io.github.jcrump97.typinghero.engine.LatestSaver
 import io.github.jcrump97.typinghero.engine.Library
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.Executors
 
 /**
  * The one copy of the snippet library, shared by the app screens and the accessibility service
@@ -24,9 +21,15 @@ object LibraryRepository {
     private const val TAG = "LibraryRepository"
     private const val FILE = "library.json"
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val saveRequests = Channel<Library>(Channel.CONFLATED)
     private lateinit var file: File
+
+    // Reads the library when it writes, so a save requested on one thread can't overwrite a newer
+    // library changed on another.
+    private val saver = LatestSaver(
+        current = { _library.value },
+        write = ::writeNow,
+        executor = Executors.newSingleThreadExecutor(),
+    )
 
     private val _library = MutableStateFlow(Library())
     val library: StateFlow<Library> = _library.asStateFlow()
@@ -38,9 +41,6 @@ object LibraryRepository {
         if (::file.isInitialized) return
         file = File(context.filesDir, FILE)
         _library.value = load() ?: Seed.library().also { writeNow(it) }
-        scope.launch {
-            for (lib in saveRequests) writeNow(lib)
-        }
     }
 
     /** The keyword index for the current library, rebuilt only when the library changes. */
@@ -53,7 +53,7 @@ object LibraryRepository {
     /** Applies [change] atomically and saves the result. */
     fun update(change: (Library) -> Library) {
         _library.update(change)
-        saveRequests.trySend(_library.value)
+        saver.request()
     }
 
     /** Replaces the whole library (restore). */
