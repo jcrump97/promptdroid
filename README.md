@@ -53,7 +53,7 @@ Auto-send after expanding, keyboard actions after expanding (like pressing Enter
 
 Typing Hero has no internet permission. The accessibility service reads the text field you are typing in to find keywords and never reads password fields. Nothing is stored except your snippets, settings and how often each snippet is used.
 
-A few apps refuse text typed in by an accessibility service. There Typing Hero pastes the expansion instead, then puts back what you had copied. If Android doesn't let it read your clipboard at that moment, it clears the clipboard instead, so the snippet doesn't stay there.
+A few apps refuse text typed in by an accessibility service. There Typing Hero pastes the expansion instead, then clears the clipboard so the snippet doesn't stay there. On Android 9 and lower it puts back what you had copied. On Android 10 and later it usually can't read your clipboard, so what you had copied before is lost.
 
 ## Signing
 

@@ -149,10 +149,7 @@ class ExpandActivity : ComponentActivity() {
         finish()
     }
 
-    /**
-     * Quick Access with no field to type in: copy the result here, while this dialog still has focus
-     * (Android lets only the focused app write the clipboard).
-     */
+    /** Quick Access with no field to type in: copy the result, which only this dialog holds. */
     private fun copyResult(id: String, result: RenderResult?, index: Int) {
         val pending = PendingExpansions.take(id) ?: return
         if (result == null) return
