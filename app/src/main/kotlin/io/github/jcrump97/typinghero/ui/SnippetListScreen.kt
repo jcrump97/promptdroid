@@ -108,7 +108,7 @@ fun SnippetListScreen(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(bottom = 96.dp),
         ) {
-            if (unreadable != null) item { UnreadableBanner() }
+            unreadable?.let { aside -> item { UnreadableBanner(partlyRestored = LibraryRepository.isPartlyRestored(aside)) } }
             if (!enabled) item { ServiceBanner() }
             if (!lib.settings.expansionEnabled) item {
                 Text(
@@ -179,7 +179,7 @@ fun SnippetListScreen(
 
 /** Shown after the library file couldn't be read and the starter snippets were loaded instead. */
 @Composable
-private fun UnreadableBanner() {
+private fun UnreadableBanner(partlyRestored: Boolean) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
@@ -207,16 +207,21 @@ private fun UnreadableBanner() {
                 Text("Your snippets couldn't be read", style = MaterialTheme.typography.titleMedium)
             }
             Text(
-                message ?: ("The saved file was damaged or from a newer version, so the example snippets were loaded. " +
+                message ?: if (partlyRestored) {
+                    "Some snippets in your old file couldn't be read and were left out when it was restored. " +
+                        "Save a copy of the file to keep them, or dismiss this."
+                } else ("The saved file was damaged or from a newer version, so the example snippets were loaded. " +
                     "The file is kept. Restoring brings back every snippet that can still be read and replaces " +
                     "what's in the list now. Save a copy to keep the file outside the app."),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = {
-                    scope.launch { message = withContext(Dispatchers.IO) { LibraryRepository.restoreUnreadable() } }
-                }) { Text("Restore") }
+                if (!partlyRestored) {
+                    TextButton(onClick = {
+                        scope.launch { message = withContext(Dispatchers.IO) { LibraryRepository.restoreUnreadable() } }
+                    }) { Text("Restore") }
+                }
                 TextButton(onClick = { saveCopy.launch("typing-hero-unreadable.json") }) { Text("Save a copy") }
                 TextButton(onClick = { LibraryRepository.dismissUnreadable() }) { Text("Dismiss") }
             }

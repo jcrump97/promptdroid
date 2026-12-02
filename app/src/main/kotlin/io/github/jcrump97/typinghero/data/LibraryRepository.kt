@@ -25,6 +25,7 @@ object LibraryRepository {
     private const val FILE = "library.json"
     private const val UNREADABLE = "$FILE.corrupt-"
     private const val SEEN = ".kept"
+    private const val RESTORED = ".restored"
 
     private lateinit var file: File
 
@@ -83,6 +84,8 @@ object LibraryRepository {
      */
     fun restoreUnreadable(): String {
         val aside = _unreadable.value ?: return "Nothing to restore"
+        // Restoring again would replace everything added or edited since the first restore.
+        if (isPartlyRestored(aside)) return "That file was already restored."
         val text = try {
             aside.readText()
         } catch (e: Exception) {
@@ -103,7 +106,10 @@ object LibraryRepository {
                     markSeen(aside)
                     return restored
                 }
-                // The file stays offered, so the snippets left out can still be saved with it.
+                // The file stays offered, so the snippets left out can still be saved with it, but only
+                // for saving: restoring it again would undo whatever the user changes from now on.
+                val restoredAside = File(aside.path + RESTORED)
+                _unreadable.value = if (aside.renameTo(restoredAside)) restoredAside else aside
                 return "$restored ${salvaged.droppedSnippets} couldn't be read and were left out. " +
                     "Save a copy to keep them, then dismiss this."
             }
@@ -124,6 +130,9 @@ object LibraryRepository {
         val aside = _unreadable.value ?: throw FileNotFoundException("No unreadable library")
         aside.inputStream().use { it.copyTo(out) }
     }
+
+    /** True once [aside] was restored except for the snippets that couldn't be read. */
+    fun isPartlyRestored(aside: File): Boolean = aside.name.endsWith(RESTORED)
 
     /** Keeps the moved-aside file but stops asking about it. */
     fun dismissUnreadable() {
