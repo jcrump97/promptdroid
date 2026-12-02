@@ -16,6 +16,7 @@ import android.widget.Toast
 import io.github.jcrump97.typinghero.data.Clipboard
 import io.github.jcrump97.typinghero.data.LibraryRepository
 import io.github.jcrump97.typinghero.engine.CaseStyle
+import io.github.jcrump97.typinghero.engine.InsertRange
 import io.github.jcrump97.typinghero.engine.LibraryOps
 import io.github.jcrump97.typinghero.engine.RenderEnv
 import io.github.jcrump97.typinghero.engine.RenderResult
@@ -198,6 +199,11 @@ class ExpanderService : AccessibilityService() {
         }, RETURN_DELAY_MS)
     }
 
+    private fun copyText(text: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Typing Hero", text))
+    }
+
     private fun copy(snippet: Snippet) {
         Clipboard.copySnippet(this, snippet)
         toast("Copied ${snippet.keyword}")
@@ -225,7 +231,14 @@ class ExpanderService : AccessibilityService() {
         if (!TextFields.isTypingTarget(node) || node.packageName?.toString() == packageName) return false
 
         val text = TextFields.textOf(node).toString()
-        val (from, to) = locate(target, node, text)
+        val range = InsertRange.locate(text, target.start, target.end, target.typed, TextFields.selectionEnd(node, text))
+        if (range == null) {
+            // The keyword is no longer where it was typed: never write somewhere the user didn't type.
+            copyText(result.text)
+            toast("Copied the expansion, since the keyword moved")
+            return false
+        }
+        val (from, to) = range
         val newText = text.substring(0, from) + result.text + text.substring(to)
         val caret = from + (result.cursor ?: result.text.length)
 
@@ -246,26 +259,6 @@ class ExpanderService : AccessibilityService() {
         val pasted = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
         if (pasted && result.cursor != null) select(node, caret, caret)
         return pasted
-    }
-
-    /**
-     * The range to replace. The field may have changed while a form was open, so the recorded
-     * range is checked against the text before it is trusted.
-     */
-    private fun locate(target: Target, node: AccessibilityNodeInfo, text: String): Pair<Int, Int> {
-        val typed = target.typed
-        if (target.end <= text.length && text.regionMatches(target.start, typed, 0, typed.length, ignoreCase = true) &&
-            target.end - target.start == typed.length
-        ) {
-            return target.start to target.end
-        }
-        val sel = TextFields.selectionEnd(node, text)
-        if (typed.isEmpty()) return sel to sel
-        if (sel >= typed.length && text.regionMatches(sel - typed.length, typed, 0, typed.length, ignoreCase = true)) {
-            return (sel - typed.length) to sel
-        }
-        val at = text.lastIndexOf(typed, ignoreCase = true)
-        return if (at >= 0) at to at + typed.length else sel to sel
     }
 
     private fun select(node: AccessibilityNodeInfo, start: Int, end: Int) {
