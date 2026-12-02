@@ -11,7 +11,7 @@ A private text expander for Android. Type a short keyword like `,addr` in any ap
 
 Updates install over the old version and keep your snippets, as long as they come from this repository's builds (they are signed with the same key).
 
-The app was first built as Typing Hero. A Typing Hero build installs as a separate app, so to move your snippets: in Typing Hero, open Settings and tap **Back up**, install PromptDroid, tap **Restore** in its Settings and pick that file, then uninstall Typing Hero.
+The app was first built as Typing Hero. A Typing Hero build installs as a separate app, so to move your snippets: turn off Typing Hero under Accessibility (otherwise both apps expand the same keywords), then in Typing Hero open Settings and tap **Back up**, install PromptDroid, tap **Restore** in its Settings and pick that file, then uninstall Typing Hero.
 
 ## Using it
 
