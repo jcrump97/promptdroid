@@ -7,12 +7,11 @@ import android.content.Intent
 import android.widget.Toast
 import io.github.jcrump97.typinghero.data.LibraryRepository
 import io.github.jcrump97.typinghero.engine.CaseStyle
+import io.github.jcrump97.typinghero.engine.ExpansionPlan
 import io.github.jcrump97.typinghero.engine.LibraryOps
 import io.github.jcrump97.typinghero.engine.RenderEnv
 import io.github.jcrump97.typinghero.engine.Renderer
 import io.github.jcrump97.typinghero.engine.Snippet
-import io.github.jcrump97.typinghero.engine.TemplateChoice
-import io.github.jcrump97.typinghero.engine.TemplateSelector
 import io.github.jcrump97.typinghero.service.PendingExpansion
 import io.github.jcrump97.typinghero.service.PendingExpansions
 
@@ -25,20 +24,17 @@ object SnippetCopy {
      */
     fun copy(context: Context, snippet: Snippet) {
         val lib = LibraryRepository.library.value
-        val choice = TemplateSelector.select(snippet)
-        if (choice is TemplateChoice.Chosen) {
-            val req = Renderer.requirements(snippet, choice.index) { lib.findByKeyword(it) }
-            if (req.isSilent && !req.needsClipboard) {
-                val text = Renderer.renderSnippet(snippet, choice.index, RenderEnv(lookup = { lib.findByKeyword(it) })).text
-                copyText(context, text)
-                LibraryRepository.update { LibraryOps.recordUse(it, snippet.id, choice.updated) }
-                Toast.makeText(context, "Copied ${snippet.keyword}", Toast.LENGTH_SHORT).show()
-                return
-            }
+        val plan = ExpansionPlan.of(snippet) { lib.findByKeyword(it) }
+        if (plan is ExpansionPlan.Now) {
+            val text = Renderer.renderSnippet(snippet, plan.index, RenderEnv(lookup = { lib.findByKeyword(it) })).text
+            copyText(context, text)
+            LibraryRepository.update { LibraryOps.recordUse(it, snippet.id, plan.updated) }
+            Toast.makeText(context, "Copied ${snippet.keyword}", Toast.LENGTH_SHORT).show()
+            return
         }
-        val chosen = choice as? TemplateChoice.Chosen
+        val ask = plan as ExpansionPlan.Ask
         val id = PendingExpansions.put { id ->
-            PendingExpansion(id, target = null, snippet.id, chosen?.index, CaseStyle.AS_IS, chosen?.updated)
+            PendingExpansion(id, target = null, snippet.id, ask.index, CaseStyle.AS_IS, ask.updated)
         }
         context.startActivity(
             Intent(context, ExpandActivity::class.java)
