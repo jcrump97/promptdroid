@@ -42,7 +42,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -89,15 +94,19 @@ class ExpandActivity : ComponentActivity() {
         setContent {
             TypingHeroTheme {
                 Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.Center) {
-                    ExpandScreen(
-                        pending = pending,
-                        snippet = snippet,
-                        clipboard = clipboard.value,
-                        focused = hasFocus.value,
-                        onNeedClipboard = ::readClipboard,
-                        onPickContact = { pickingContact = true },
-                        onDone = { result, index -> finishWith(result, index) },
-                    )
+                    // Keyed by the expansion, so state saved for rotation never carries over to a newer
+                    // expansion that replaced this one (onNewIntent recreates the activity).
+                    key(pending.id) {
+                        ExpandScreen(
+                            pending = pending,
+                            snippet = snippet,
+                            clipboard = clipboard.value,
+                            focused = hasFocus.value,
+                            onNeedClipboard = ::readClipboard,
+                            onPickContact = { pickingContact = true },
+                            onDone = { result, index -> finishWith(result, index) },
+                        )
+                    }
                 }
             }
         }
@@ -172,7 +181,8 @@ private fun ExpandScreen(
 ) {
     val lib = LibraryRepository.library.value
     val lookup: (String) -> Snippet? = { lib.findByKeyword(it) }
-    var templateIndex by remember { mutableStateOf(pending.templateIndex) }
+    // Saved, like the fill-ins and the contact below, so rotating the phone keeps what the user chose.
+    var templateIndex by rememberSaveable { mutableStateOf(pending.templateIndex) }
 
     Surface(
         modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -234,7 +244,7 @@ private fun FormStep(
         if (req.needsClipboard && focused) onNeedClipboard()
     }
     val clipboardReady = !req.needsClipboard || clipboard != null
-    val values = remember(index) {
+    val values = rememberSaveable(index, saver = FormValuesSaver) {
         mutableStateMapOf<String, String>().apply {
             req.fields.forEach { f ->
                 put(f.label, when (f) {
@@ -245,7 +255,7 @@ private fun FormStep(
             }
         }
     }
-    var contact by remember { mutableStateOf<ContactInfo?>(null) }
+    var contact by rememberSaveable(stateSaver = ContactSaver) { mutableStateOf<ContactInfo?>(null) }
 
     fun render(): RenderResult = Renderer.renderSnippet(
         snippet, index,
@@ -325,6 +335,16 @@ private fun FormStep(
         ) { Text("Insert", fontWeight = FontWeight.Bold) }
     }
 }
+
+private val FormValuesSaver: Saver<SnapshotStateMap<String, String>, Any> = listSaver(
+    save = { map -> map.flatMap { (k, v) -> listOf(k, v) } },
+    restore = { flat -> mutableStateMapOf<String, String>().apply { flat.chunked(2).forEach { (k, v) -> put(k, v) } } },
+)
+
+private val ContactSaver: Saver<ContactInfo?, Any> = listSaver(
+    save = { c -> if (c == null) emptyList() else listOf(c.name, c.phone) },
+    restore = { l -> if (l.size == 2) ContactInfo(name = l[0], phone = l[1]) else null },
+)
 
 /** Reads the name and number of a picked phone row. The pick grants read access to that row only. */
 private fun readContact(uri: Uri, cr: ContentResolver): ContactInfo? {
