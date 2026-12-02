@@ -22,7 +22,8 @@ class Target(
 /** An expansion waiting on the user (a pick, fill-in fields, a contact, or clipboard access). */
 data class PendingExpansion(
     val id: String,
-    val target: Target,
+    /** Null when the result is copied rather than inserted (Quick Access with no field to type in). */
+    val target: Target?,
     val snippetId: String,
     /** Null when the user must pick the template. */
     val templateIndex: Int?,

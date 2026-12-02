@@ -17,7 +17,6 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
-import io.github.jcrump97.typinghero.data.Clipboard
 import io.github.jcrump97.typinghero.data.LibraryRepository
 import io.github.jcrump97.typinghero.engine.CaseStyle
 import io.github.jcrump97.typinghero.engine.InsertRange
@@ -30,6 +29,7 @@ import io.github.jcrump97.typinghero.engine.TemplateChoice
 import io.github.jcrump97.typinghero.engine.TemplateSelector
 import io.github.jcrump97.typinghero.ui.ExpandActivity
 import io.github.jcrump97.typinghero.ui.QuickAccessActivity
+import io.github.jcrump97.typinghero.ui.SnippetCopy
 
 /**
  * Watches text fields in other apps and replaces a typed keyword with its snippet.
@@ -189,8 +189,9 @@ class ExpanderService : AccessibilityService() {
     fun complete(id: String, result: RenderResult?, templateIndex: Int) {
         val pending = PendingExpansions.take(id) ?: return
         if (result == null) return
+        val target = pending.target ?: return
         handler.postDelayed({
-            if (insert(pending.target, result)) {
+            if (insert(target, result)) {
                 recordUse(pending.snippetId, pending.roundRobin?.takeIf { pending.templateIndex == templateIndex })
             }
         }, RETURN_DELAY_MS)
@@ -215,14 +216,8 @@ class ExpanderService : AccessibilityService() {
         }, RETURN_DELAY_MS)
     }
 
-    private fun copyText(text: String) {
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("Typing Hero", text))
-    }
-
     private fun copy(snippet: Snippet) {
-        Clipboard.copySnippet(this, snippet)
-        toast("Copied ${snippet.keyword}")
+        SnippetCopy.copy(this, snippet)
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
@@ -250,7 +245,7 @@ class ExpanderService : AccessibilityService() {
         val range = InsertRange.locate(text, target.start, target.end, target.typed, TextFields.selectionEnd(node, text))
         if (range == null) {
             // The keyword is no longer where it was typed: never write somewhere the user didn't type.
-            copyText(result.text)
+            SnippetCopy.copyText(this, result.text)
             toast("Copied the expansion, since the keyword moved")
             return false
         }

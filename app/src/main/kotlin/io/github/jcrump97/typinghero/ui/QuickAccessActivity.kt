@@ -1,7 +1,6 @@
 package io.github.jcrump97.typinghero.ui
 
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
@@ -36,7 +35,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.jcrump97.typinghero.data.Clipboard
 import io.github.jcrump97.typinghero.data.LibraryRepository
 import io.github.jcrump97.typinghero.engine.Snippet
 import io.github.jcrump97.typinghero.engine.SnippetSearch
@@ -72,8 +70,7 @@ class QuickAccessActivity : ComponentActivity() {
         if (service != null) {
             service.insertFromQuickAccess(snippet)
         } else {
-            Clipboard.copySnippet(this, snippet)
-            Toast.makeText(this, "Copied ${snippet.keyword}", Toast.LENGTH_SHORT).show()
+            SnippetCopy.copy(this, snippet)
         }
         finish()
     }

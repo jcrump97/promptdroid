@@ -60,6 +60,7 @@ import io.github.jcrump97.typinghero.data.LibraryRepository
 import io.github.jcrump97.typinghero.engine.ContactInfo
 import io.github.jcrump97.typinghero.engine.FormField
 import io.github.jcrump97.typinghero.engine.RenderEnv
+import io.github.jcrump97.typinghero.engine.LibraryOps
 import io.github.jcrump97.typinghero.engine.RenderResult
 import io.github.jcrump97.typinghero.engine.Renderer
 import io.github.jcrump97.typinghero.engine.Snippet
@@ -139,9 +140,28 @@ class ExpandActivity : ComponentActivity() {
         if (completed) return
         completed = true
         val id = pendingId ?: return finish()
+        if (PendingExpansions.get(id)?.target == null) {
+            copyResult(id, result, index)
+            return finish()
+        }
         val service = ExpanderService.instance
         if (service != null) service.complete(id, result, index) else PendingExpansions.take(id)
         finish()
+    }
+
+    /**
+     * Quick Access with no field to type in: copy the result here, while this dialog still has focus
+     * (Android lets only the focused app write the clipboard).
+     */
+    private fun copyResult(id: String, result: RenderResult?, index: Int) {
+        val pending = PendingExpansions.take(id) ?: return
+        if (result == null) return
+        SnippetCopy.copyText(this, result.text)
+        LibraryRepository.update {
+            LibraryOps.recordUse(it, pending.snippetId, pending.roundRobin?.takeIf { pending.templateIndex == index })
+        }
+        val keyword = LibraryRepository.library.value.snippets.firstOrNull { it.id == pending.snippetId }?.keyword
+        Toast.makeText(this, "Copied ${keyword.orEmpty()}".trim(), Toast.LENGTH_SHORT).show()
     }
 
     /** Called with true just before the contact picker opens, and false if it couldn't open. */
@@ -354,7 +374,7 @@ private fun FormStep(
         TextButton(
             onClick = { onDone(render(), index) },
             enabled = clipboardReady && (!req.needsContact || contact != null),
-        ) { Text("Insert", fontWeight = FontWeight.Bold) }
+        ) { Text(if (pending.target == null) "Copy" else "Insert", fontWeight = FontWeight.Bold) }
     }
 }
 
