@@ -3,13 +3,16 @@ package io.github.jcrump97.typinghero.service
 import android.accessibilityservice.AccessibilityButtonController
 import android.accessibilityservice.AccessibilityService
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -267,10 +270,39 @@ class ExpanderService : AccessibilityService() {
         // Fallback for fields that refuse SET_TEXT: select the keyword and paste over it.
         suppressText = null
         select(node, from, to)
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("Typing Hero", result.text))
-        val pasted = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+        val pasted = pasteThroughClipboard(node, result.text)
         if (pasted && result.cursor != null) select(node, caret, caret)
+        return pasted
+    }
+
+    /**
+     * Pastes [text] into [node] by way of the clipboard, then puts back what the user had copied. Android
+     * 10+ usually won't let the service read the clipboard from the background; then the expansion is
+     * cleared off it instead, so it doesn't linger there or turn up in the next `{clipboard}`.
+     */
+    private fun pasteThroughClipboard(node: AccessibilityNodeInfo, text: String): Boolean {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val previous = try {
+            clipboard.primaryClip
+        } catch (_: SecurityException) {
+            null
+        }
+        val clip = ClipData.newPlainText("Typing Hero", text)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // Keeps the system's clipboard preview from showing the snippet.
+            clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        }
+        clipboard.setPrimaryClip(clip)
+        val pasted = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+        handler.postDelayed({
+            try {
+                when {
+                    previous != null -> clipboard.setPrimaryClip(previous)
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> clipboard.clearPrimaryClip()
+                }
+            } catch (_: RuntimeException) {
+            }
+        }, CLIPBOARD_RESTORE_DELAY_MS)
         return pasted
     }
 
@@ -284,6 +316,9 @@ class ExpanderService : AccessibilityService() {
 
     companion object {
         private const val RETURN_DELAY_MS = 350L
+
+        /** Long enough for the target app to finish reading the clipboard for the paste. */
+        private const val CLIPBOARD_RESTORE_DELAY_MS = 500L
 
         /** The running service, or null when it is turned off. */
         @Volatile

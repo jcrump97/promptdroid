@@ -30,4 +30,4 @@
 - Android 13+ blocks the accessibility setting for sideloaded apps until *Allow restricted settings* is chosen in App info.
 - Android 10+ only lets a focused app read the clipboard, which is why `{clipboard}` snippets briefly show `ExpandActivity`.
 - With a hardware keyboard there is usually no keyboard window, so the service also accepts typing while `Configuration.hardKeyboardHidden` says a hardware keyboard is connected. The other checks (typed input, focused field, focused window) still apply.
-- Some apps refuse `ACTION_SET_TEXT` (certain web views and custom editors). The paste fallback puts the expansion on the clipboard.
+- Some apps refuse `ACTION_SET_TEXT` (certain web views and custom editors). The paste fallback puts the expansion on the clipboard (marked sensitive on Android 13+), pastes, and half a second later puts back what the user had copied. The service usually can't read the clipboard from the background on Android 10+; then it clears the expansion off the clipboard instead, and what the user had copied is lost.

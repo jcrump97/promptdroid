@@ -53,6 +53,8 @@ Auto-send after expanding, keyboard actions after expanding (like pressing Enter
 
 Typing Hero has no internet permission. The accessibility service reads the text field you are typing in to find keywords and never reads password fields. Nothing is stored except your snippets, settings and how often each snippet is used.
 
+A few apps refuse text typed in by an accessibility service. There Typing Hero pastes the expansion instead, then puts back what you had copied. If Android doesn't let it read your clipboard at that moment, it clears the clipboard instead, so the snippet doesn't stay there.
+
 ## Signing
 
 CI signs release APKs with a key kept only in the repository's Actions secrets (`TH_KEYSTORE_BASE64`, `TH_KEYSTORE_PASSWORD`, `TH_KEY_ALIAS`, `TH_KEY_PASSWORD`). To create them once, run on a computer with a JDK and the GitHub CLI signed in:
