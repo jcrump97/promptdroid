@@ -1,0 +1,22 @@
+# CLAUDE.md — Fast-Context Guide
+
+The engineering rules for every AI coding tool are in `AGENTS.md`, loaded here so they are written once:
+
+@AGENTS.md
+
+What follows is specific to Claude Code.
+
+## Quick Commands
+- **Engine tests**: `./gradlew :engine:test`
+- **Debug APK**: `./gradlew :app:assembleDebug` (needs the Android SDK; output in `app/build/outputs/apk/debug/`)
+- **Signing key (once)**: `scripts/create-signing-key.sh` stores the key in repo secrets and refuses to replace an existing one.
+- **Signed release APK**: built by CI (`.github/workflows/build.yml`) from repository secrets. Locally, set `TH_KEYSTORE_PATH`, `TH_KEYSTORE_PASSWORD`, `TH_KEY_ALIAS`, `TH_KEY_PASSWORD` and run `./gradlew :app:assembleRelease`.
+- **Message check**: `node scripts/check-commit-messages.mjs origin/main..HEAD`; its tests: `node --test scripts/*.test.mjs`
+- **Review a pull request (in a session that did not write it)**: `/review-pr <number>`
+
+## Pre-Commit Checklist
+1. **Skeptical audit**: Is the logic in `:engine` with a test? Could an existing engine function do it?
+2. **Caller audit**: Any new side effect in an existing function? List its callers (AGENTS.md §3).
+3. **Security**: No password fields touched, no new permission, no network, no secret in the repo.
+4. **Docs**: A row in `documentation/AUDIT_LEDGER.md`; README and `ARCHITECTURE.md` still true.
+5. **Message**: `(type) Description`, with no AI attribution trailer or footer.

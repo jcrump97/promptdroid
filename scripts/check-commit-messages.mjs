@@ -1,0 +1,94 @@
+#!/usr/bin/env node
+/**
+ * Checks commit messages, and a pull request's title and description, against AGENTS.md §2:
+ * a type tag at the start, and no AI attribution trailer or footer. CI runs it on every PR.
+ *
+ *   node scripts/check-commit-messages.mjs <base>..<head>
+ *   BASE_SHA=... HEAD_SHA=... [PR_TITLE=...] [PR_BODY=...] node scripts/check-commit-messages.mjs
+ *
+ * Merge commits are skipped.
+ */
+import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+
+export const PREFIXES = ['feat', 'fix', 'doc', 'chore', 'test', 'refactor', 'security', 'perf'];
+// AI tools named in a footer. Every one of them is also refused in a co-author trailer.
+export const FOOTER_TOOLS = ['claude', 'anthropic', 'copilot', 'gemini', 'openai', 'chatgpt', 'codex', 'devin'];
+// Refused in a co-author trailer only: "cursor" is too common a word in this app (the cursor variable) to
+// refuse after "created by" in prose.
+export const TRAILER_TOOLS = [...FOOTER_TOOLS, 'cursor'];
+
+// Spaces or tabs (non-breaking spaces included), or one line break, for a footer wrapped onto two lines.
+const gap = '(?:[^\\S\\r\\n]+|[^\\S\\r\\n]*\\r?\\n[^\\S\\r\\n]*)';
+// A co-author trailer at the start of a line, and a "generated with/by", "created with/by" or "written
+// with/by/using" footer anywhere in a line, the tool name possibly in emphasis, a link or quotes. Each name must
+// stand alone (emphasis marks may touch it), so identifiers that only start like one pass.
+export const ATTRIBUTION_PATTERN =
+  `^co-authored-by:.*(?<![a-z0-9])(${TRAILER_TOOLS.join('|')})(?![a-z0-9])|` +
+  `(?<![a-z0-9])(generated|created|written)${gap}(with|by|using)${gap}[*_\\["\`]*(${FOOTER_TOOLS.join('|')})(?![a-z0-9])`;
+
+const subject = new RegExp(`^\\((${PREFIXES.join('|')})\\) .+`);
+const attribution = new RegExp(ATTRIBUTION_PATTERN, 'im');
+
+/**
+ * True when [text] carries an attribution. The one exemption is quoting the rule: a quote, in double quotes
+ * or backticks, that opens and closes on the same line and holds the "generated with" phrase itself.
+ */
+const quotes = /"[^"\r\n]*"|`[^`\r\n]*`/g; // pairs quote marks from the start of each line
+const phrase = /\b(generated|created|written)\b/i;
+function hasAttribution(text) {
+  return attribution.test((text ?? '').replace(quotes, (quote) => (phrase.test(quote) ? '""' : quote)));
+}
+
+/** The problems with one commit message; empty when it is fine. */
+export function checkMessage(message) {
+  const problems = [];
+  const first = message.split(/\r?\n/, 1)[0];
+  if (!subject.test(first)) problems.push(`must start with a type tag, e.g. "(fix) Describe the change" (got: ${first})`);
+  if (hasAttribution(message)) problems.push('carries an AI attribution trailer or footer');
+  return problems;
+}
+
+/** A pull request title is the first line of the squash commit, so it needs the same type tag. */
+export function checkPrTitle(title) {
+  const problems = [];
+  if (!subject.test(title ?? '')) problems.push(`the title must start with a type tag (got: ${title ?? ''})`);
+  if (hasAttribution(title)) problems.push('the title carries an AI attribution');
+  return problems;
+}
+
+/** A pull request description may not carry an attribution footer either. */
+export function checkPrBody(body) {
+  return hasAttribution(body) ? ['the description carries an AI attribution footer'] : [];
+}
+
+function main() {
+  const range = process.argv[2] ??
+    (process.env.BASE_SHA && process.env.HEAD_SHA ? `${process.env.BASE_SHA}..${process.env.HEAD_SHA}` : null);
+  if (!range || !/^[\w./~^-]+\.\.[\w./~^-]+$/.test(range)) {
+    console.error('Usage: node scripts/check-commit-messages.mjs <base>..<head>');
+    process.exit(2);
+  }
+  const log = execFileSync('git', ['log', '--no-merges', '--format=%H%x00%B%x01', range], { encoding: 'utf8' });
+  const commits = log.split('\x01').map((c) => c.trim()).filter(Boolean);
+  let failed = 0;
+  for (const commit of commits) {
+    const [hash, message = ''] = commit.split('\x00');
+    for (const problem of checkMessage(message.trim())) {
+      console.error(`[commit ${hash.slice(0, 7)}] ${problem}`);
+      failed += 1;
+    }
+  }
+  const pr = [
+    ...(process.env.PR_TITLE === undefined ? [] : checkPrTitle(process.env.PR_TITLE)),
+    ...checkPrBody(process.env.PR_BODY),
+  ];
+  for (const problem of pr) {
+    console.error(`[pull request] ${problem}`);
+    failed += 1;
+  }
+  if (failed > 0) process.exit(1);
+  console.log(`${commits.length} commit message(s) checked.`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

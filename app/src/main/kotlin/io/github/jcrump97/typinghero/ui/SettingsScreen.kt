@@ -1,0 +1,307 @@
+package io.github.jcrump97.typinghero.ui
+
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.jcrump97.typinghero.BuildConfig
+import io.github.jcrump97.typinghero.data.LibraryRepository
+import io.github.jcrump97.typinghero.engine.BackupCodec
+import io.github.jcrump97.typinghero.engine.CsvCodec
+import io.github.jcrump97.typinghero.engine.Folder
+import io.github.jcrump97.typinghero.engine.Library
+import io.github.jcrump97.typinghero.engine.LibraryOps
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val lib by LibraryRepository.library.collectAsStateWithLifecycle()
+    val enabled = rememberServiceEnabled()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var renaming by remember { mutableStateOf<Folder?>(null) }
+    var deleting by remember { mutableStateOf<Folder?>(null) }
+    var restoring by remember { mutableStateOf<Library?>(null) }
+
+    fun say(msg: String) = scope.launch { snackbar.showSnackbar(msg) }
+
+    val exportCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.io({ say(it) }) {
+            val lib = LibraryRepository.library.value
+            write(context, uri, CsvCodec.export(lib))
+            val merged = CsvCodec.mergedOnImport(lib)
+            if (merged.isEmpty()) {
+                "Exported ${lib.snippets.size} snippets"
+            } else {
+                "Exported ${lib.snippets.size} snippets. ${merged.joinToString()} is used by more than one snippet, " +
+                    "so importing this file joins them into one. Use Back up to keep them apart."
+            }
+        }
+    }
+    val importCsv = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.io({ say(it) }) {
+            val parsed = CsvCodec.import(read(context, uri))
+            if (parsed.refused) return@io "That file doesn't look like a snippet CSV, so nothing was imported."
+            var added = 0
+            var updated = 0
+            LibraryRepository.update { l ->
+                LibraryOps.mergeImport(l, parsed.snippets).also { added = it.added; updated = it.updated }.library
+            }
+            buildString {
+                append("Added $added, updated $updated")
+                if (parsed.skippedRows > 0) append(", skipped ${parsed.skippedRows} rows")
+            }
+        }
+    }
+    val backup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.io({ say(it) }) {
+            write(context, uri, BackupCodec.encode(LibraryRepository.library.value))
+            "Backup saved"
+        }
+    }
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            try {
+                val text = withContext(Dispatchers.IO) { read(context, uri) }
+                restoring = BackupCodec.decode(text)
+            } catch (e: Exception) {
+                say("Can't restore: ${e.message ?: "unreadable file"}")
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Settings") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+            Section("Expansion")
+            ListItem(
+                headlineContent = { Text("Accessibility service") },
+                supportingContent = { Text(if (enabled) "On" else "Off. Tap to turn on.") },
+                modifier = Modifier.clickable { ServiceStatus.openAccessibilitySettings(context) },
+            )
+            ListItem(
+                headlineContent = { Text("Allow restricted settings") },
+                supportingContent = {
+                    Text("Android 13+ only: if the switch above is greyed out, open App info, tap ⋮, choose Allow restricted settings.")
+                },
+                modifier = Modifier.clickable { ServiceStatus.openAppInfo(context) },
+            )
+            Toggle("Expand keywords", lib.settings.expansionEnabled) { v ->
+                LibraryRepository.update { it.copy(settings = it.settings.copy(expansionEnabled = v)) }
+            }
+            Toggle("Show suggestions while typing", lib.settings.suggestionsEnabled) { v ->
+                LibraryRepository.update { it.copy(settings = it.settings.copy(suggestionsEnabled = v)) }
+            }
+            if (lib.settings.suggestionsEnabled) {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    Text("Suggest after ${lib.settings.suggestionMinChars} characters", style = MaterialTheme.typography.bodyMedium)
+                    Slider(
+                        value = lib.settings.suggestionMinChars.toFloat(),
+                        onValueChange = { v ->
+                            val n = v.toInt()
+                            if (n != lib.settings.suggestionMinChars) {
+                                LibraryRepository.update { it.copy(settings = it.settings.copy(suggestionMinChars = n)) }
+                            }
+                        },
+                        valueRange = 1f..5f,
+                        steps = 3,
+                    )
+                }
+            }
+
+            HorizontalDivider()
+            Section("Folders")
+            if (lib.folders.isEmpty()) Text(
+                "No folders. Add one from a snippet's Folder menu.",
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            lib.folders.sortedBy { it.name.lowercase() }.forEach { f ->
+                ListItem(
+                    headlineContent = { Text(f.name) },
+                    supportingContent = { Text("${lib.snippets.count { it.folderId == f.id }} snippets") },
+                    trailingContent = {
+                        Row {
+                            IconButton(onClick = { renaming = f }) { Icon(Icons.Default.Edit, contentDescription = "Rename ${f.name}") }
+                            IconButton(onClick = { deleting = f }) { Icon(Icons.Default.Delete, contentDescription = "Delete ${f.name}") }
+                        }
+                    },
+                )
+            }
+
+            HorizontalDivider()
+            Section("Import and export")
+            ListItem(
+                headlineContent = { Text("Export CSV") },
+                supportingContent = { Text("For spreadsheets and other apps. Back up keeps everything else.") },
+                modifier = Modifier.clickable { exportCsv.launch("typing-hero-${LocalDate.now()}.csv") },
+            )
+            ListItem(
+                headlineContent = { Text("Import CSV") },
+                supportingContent = { Text("Adds new keywords and updates ones you already have") },
+                modifier = Modifier.clickable { importCsv.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel")) },
+            )
+            ListItem(
+                headlineContent = { Text("Back up") },
+                supportingContent = { Text("Everything, including settings, as one file") },
+                modifier = Modifier.clickable { backup.launch("typing-hero-backup-${LocalDate.now()}.json") },
+            )
+            ListItem(
+                headlineContent = { Text("Restore") },
+                supportingContent = { Text("Replaces everything with a backup file") },
+                modifier = Modifier.clickable { restore.launch(arrayOf("application/json", "text/*", "application/octet-stream")) },
+            )
+
+            HorizontalDivider()
+            Text(
+                "Typing Hero ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}). Your snippets stay on this phone.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(16.dp),
+            )
+        }
+    }
+
+    renaming?.let { f ->
+        var name by remember(f.id) { mutableStateOf(f.name) }
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text("Rename folder") },
+            text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank(), onClick = {
+                    LibraryRepository.update { LibraryOps.renameFolder(it, f.id, name) }
+                    renaming = null
+                }) { Text("Rename") }
+            },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
+        )
+    }
+    deleting?.let { f ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete folder ${f.name}?") },
+            text = { Text("Its snippets are kept and move to No folder.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    LibraryRepository.update { LibraryOps.deleteFolder(it, f.id) }
+                    deleting = null
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
+    }
+    restoring?.let { backupLib ->
+        AlertDialog(
+            onDismissRequest = { restoring = null },
+            title = { Text("Restore backup?") },
+            text = {
+                Text("This replaces your ${lib.snippets.size} snippets with the ${backupLib.snippets.size} in the backup.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    LibraryRepository.replace(backupLib)
+                    restoring = null
+                    say("Restored ${backupLib.snippets.size} snippets")
+                }) { Text("Replace") }
+            },
+            dismissButton = { TextButton(onClick = { restoring = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun Section(title: String) = Text(
+    title,
+    style = MaterialTheme.typography.titleSmall,
+    color = MaterialTheme.colorScheme.primary,
+    modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+)
+
+@Composable
+private fun Toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+/** Runs [work] off the main thread and reports its message, or the error, through [say]. */
+private fun CoroutineScope.io(say: (String) -> Unit, work: suspend () -> String) = launch {
+    val msg = try {
+        withContext(Dispatchers.IO) { work() }
+    } catch (e: Exception) {
+        "Failed: ${e.message ?: e.javaClass.simpleName}"
+    }
+    say(msg)
+}
+
+private fun read(context: Context, uri: Uri): String =
+    context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+        ?: error("Can't open the file")
+
+private fun write(context: Context, uri: Uri, text: String) {
+    context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+        ?: error("Can't write the file")
+}
