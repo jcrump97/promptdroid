@@ -15,6 +15,8 @@ class Target(
     val start: Int,
     val end: Int,
     val typed: String,
+    /** The app that owns the field. A fallback field from any other app is never written to. */
+    val packageName: String?,
 )
 
 /** An expansion waiting on the user (a pick, fill-in fields, a contact, or clipboard access). */

@@ -68,6 +68,9 @@ class ExpandActivity : ComponentActivity() {
 
     private var pendingId: String? = null
     private var completed = false
+
+    /** True while the contact picker is open, so leaving for it does not cancel the expansion. */
+    private var pickingContact = false
     private val clipboard = mutableStateOf<String?>(null)
     private val hasFocus = mutableStateOf(false)
 
@@ -90,6 +93,7 @@ class ExpandActivity : ComponentActivity() {
                         snippet = snippet,
                         clipboard = clipboard.value,
                         focused = hasFocus.value,
+                        onPickContact = { pickingContact = true },
                         onDone = { result, index -> finishWith(result, index) },
                     )
                 }
@@ -116,8 +120,28 @@ class ExpandActivity : ComponentActivity() {
         finish()
     }
 
+    override fun onResume() {
+        super.onResume()
+        pickingContact = false
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Leaving without inserting (back, home, another app) cancels the expansion and closes the
+        // dialog, so it can never come back later and write into whatever field has focus then.
+        if (!isChangingConfigurations && !pickingContact) finishWith(null, -1)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // A newer expansion replaces this one.
+        if (!completed) pendingId?.let { PendingExpansions.take(it) }
+        completed = true
+        setIntent(intent)
+        recreate()
+    }
+
     override fun onDestroy() {
-        // Leaving without inserting (back, home, another app) cancels the expansion.
         if (!completed && isFinishing) pendingId?.let { PendingExpansions.take(it) }
         super.onDestroy()
     }
@@ -133,6 +157,7 @@ private fun ExpandScreen(
     snippet: Snippet,
     clipboard: String?,
     focused: Boolean,
+    onPickContact: () -> Unit,
     onDone: (RenderResult?, Int) -> Unit,
 ) {
     val lib = LibraryRepository.library.value
@@ -154,7 +179,7 @@ private fun ExpandScreen(
                     TextButton(onClick = { onDone(null, -1) }) { Text("Cancel") }
                 }
             } else {
-                FormStep(pending, snippet, index, clipboard, focused, lookup, onDone)
+                FormStep(pending, snippet, index, clipboard, focused, lookup, onPickContact, onDone)
             }
         }
     }
@@ -190,6 +215,7 @@ private fun FormStep(
     clipboard: String?,
     focused: Boolean,
     lookup: (String) -> Snippet?,
+    onPickContact: () -> Unit,
     onDone: (RenderResult?, Int) -> Unit,
 ) {
     val req = remember(index) { Renderer.requirements(snippet, index, lookup) }
@@ -265,6 +291,7 @@ private fun FormStep(
         if (req.needsContact) {
             OutlinedButton(
                 onClick = {
+                    onPickContact()
                     pickContact.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
                 },
                 modifier = Modifier.padding(vertical = 8.dp),

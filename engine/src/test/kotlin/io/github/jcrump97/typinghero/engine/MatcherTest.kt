@@ -95,4 +95,36 @@ class MatcherTest {
         val r = SnippetSearch.filter(listOf(c, a, b), "home")
         assertEquals(listOf(",home", "addr", ",z"), r.map { it.keyword })
     }
+
+    @Test fun typedKeywordExpands() {
+        val idx = KeywordIndex(listOf(s(",thx")))
+        // The user typed "x" at index 6 of "ok ,thx".
+        assertEquals(3, idx.matchTyped("ok ,thx", fromIndex = 6, addedCount = 1)!!.start)
+        // A keyboard that commits the whole keyword at once.
+        assertEquals(0, idx.matchTyped(",thx", fromIndex = 0, addedCount = 4)!!.start)
+    }
+
+    @Test fun deletingDownToAKeywordDoesNotExpand() {
+        val idx = KeywordIndex(listOf(s("btw")))
+        // "btw." with the "." deleted: nothing was added.
+        assertNull(idx.matchTyped("btw", fromIndex = 3, addedCount = 0))
+    }
+
+    @Test fun keywordMustEndWhereTheAddedTextEnds() {
+        val idx = KeywordIndex(listOf(s(",thx")))
+        // "!" typed after an existing ",thx": the keyword ends before the new text ends.
+        assertNull(idx.matchTyped(",thx!", fromIndex = 4, addedCount = 1))
+    }
+
+    @Test fun longInsertionsDoNotExpand() {
+        val idx = KeywordIndex(listOf(s(",thx")))
+        val draft = "a".repeat(KeywordIndex.MAX_ADDED) + " ,thx"
+        assertNull(idx.matchTyped(draft, fromIndex = 0, addedCount = draft.length))
+    }
+
+    @Test fun badEventRangeDoesNotExpand() {
+        val idx = KeywordIndex(listOf(s(",thx")))
+        assertNull(idx.matchTyped(",thx", fromIndex = -1, addedCount = 4))
+        assertNull(idx.matchTyped(",thx", fromIndex = 2, addedCount = 4))
+    }
 }

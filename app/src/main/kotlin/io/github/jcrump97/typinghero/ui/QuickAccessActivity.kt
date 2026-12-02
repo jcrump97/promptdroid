@@ -1,8 +1,5 @@
 package io.github.jcrump97.typinghero.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -39,9 +36,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.jcrump97.typinghero.data.Clipboard
 import io.github.jcrump97.typinghero.data.LibraryRepository
-import io.github.jcrump97.typinghero.engine.RenderEnv
-import io.github.jcrump97.typinghero.engine.Renderer
 import io.github.jcrump97.typinghero.engine.Snippet
 import io.github.jcrump97.typinghero.engine.SnippetSearch
 import io.github.jcrump97.typinghero.service.ExpanderService
@@ -49,8 +45,8 @@ import io.github.jcrump97.typinghero.ui.theme.TypingHeroTheme
 
 /**
  * Search every snippet and insert one where the cursor was, without remembering its keyword.
- * Opened from the accessibility button or the Quick Settings tile. When the expander is off it
- * copies the snippet instead.
+ * Opened from the accessibility button or the Quick Settings tile. When the expander is off, or
+ * no other app's field has focus, it copies the snippet instead.
  */
 class QuickAccessActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,18 +60,21 @@ class QuickAccessActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        // Quick Access is a one-shot search: once it is out of sight it closes, so it never comes
+        // back later over another app.
+        if (!isChangingConfigurations) finish()
+    }
+
     private fun pick(snippet: Snippet) {
         val service = ExpanderService.instance
-        if (service != null && service.insertAtCursor(snippet.id)) {
-            finish()
-            return
+        if (service != null) {
+            service.insertFromQuickAccess(snippet)
+        } else {
+            Clipboard.copySnippet(this, snippet)
+            Toast.makeText(this, "Copied ${snippet.keyword}", Toast.LENGTH_SHORT).show()
         }
-        // No field to insert into: copy it.
-        val lib = LibraryRepository.library.value
-        val text = Renderer.renderSnippet(snippet, 0, RenderEnv(lookup = { lib.findByKeyword(it) })).text
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("Typing Hero", text))
-        Toast.makeText(this, "Copied ${snippet.keyword}", Toast.LENGTH_SHORT).show()
         finish()
     }
 }

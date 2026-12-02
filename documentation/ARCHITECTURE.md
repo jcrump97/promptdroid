@@ -19,13 +19,15 @@
 
 - **Engine** (`engine/`): pure Kotlin, no Android. Everything that can be unit tested lives here.
 - **LibraryRepository**: one `StateFlow<Library>` shared by the screens and the service (same process). Saves are conflated and written atomically (temp file, then rename). A file that fails to parse is moved aside and the app starts from the examples.
-- **Pending expansions**: an expansion that needs the user is stored in `PendingExpansions` under a random id and handed to `ExpandActivity` by that id. Leaving the dialog any way but Insert drops it. The service waits about 350 ms after the dialog closes so the original app has its window back, then re-finds the keyword in the field before replacing it.
+- **What triggers an expansion**: only a text change that adds at most 64 characters, in the focused field, while a keyboard window is showing, where the keyword ends exactly where the added text ends (`KeywordIndex.matchTyped`). Deleting, undo, a restored draft or an app setting its own field's text in the background never expands.
+- **Pending expansions**: an expansion that needs the user is stored in `PendingExpansions` under a random id and handed to `ExpandActivity` by that id. Leaving the dialog any way but Insert (back, home, another app; anything that stops it except rotation or the contact picker) cancels it and closes the dialog. A newer request replaces an older one. The service waits about 350 ms after the dialog closes so the original app has its window back, then re-finds the keyword in the field before replacing it.
 - **Suppressing our own edit**: after a `SET_TEXT`, the service ignores the change event whose text equals what it just wrote, so an expansion never re-triggers itself.
 - **Round robin**: the template position advances only when the expansion is actually inserted.
-- **Quick Access**: the service remembers the last editable field it saw; Quick Access inserts at its cursor, or copies the snippet when there is no field or the service is off.
+- **Quick Access**: after Quick Access closes, the service looks up the field that has focus in the active window and inserts at its cursor. With no field, only Typing Hero's own, or the service off, it copies the snippet instead; it never types into a password field. A fallback field is only used if it belongs to the same app as the original target.
 
 ## Android constraints
 
 - Android 13+ blocks the accessibility setting for sideloaded apps until *Allow restricted settings* is chosen in App info.
 - Android 10+ only lets a focused app read the clipboard, which is why `{clipboard}` snippets briefly show `ExpandActivity`.
+- Expansion needs the on-screen keyboard: with only a hardware keyboard there is no keyboard window and nothing expands.
 - Some apps refuse `ACTION_SET_TEXT` (certain web views and custom editors). The paste fallback puts the expansion on the clipboard.

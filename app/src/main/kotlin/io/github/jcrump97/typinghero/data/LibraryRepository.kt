@@ -65,7 +65,8 @@ object LibraryRepository {
             BackupCodec.decode(file.readText())
         } catch (e: Exception) {
             // Keep the unreadable file for recovery and start fresh rather than crash.
-            Log.e(TAG, "Library file unreadable; moved aside", e)
+            // Log only the error type: parser messages quote the file, which holds the user's snippets.
+            Log.e(TAG, "Library file unreadable (${e.javaClass.simpleName}); moved aside")
             file.renameTo(File(file.parentFile, "$FILE.corrupt-${System.currentTimeMillis()}"))
             null
         }
@@ -80,7 +81,7 @@ object LibraryRepository {
                 tmp.renameTo(file)
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Could not save library", e)
+            Log.e(TAG, "Could not save library (${e.javaClass.simpleName})")
         }
     }
 }

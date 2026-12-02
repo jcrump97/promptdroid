@@ -11,6 +11,9 @@ import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import android.widget.Toast
+import io.github.jcrump97.typinghero.data.Clipboard
 import io.github.jcrump97.typinghero.data.LibraryRepository
 import io.github.jcrump97.typinghero.engine.CaseStyle
 import io.github.jcrump97.typinghero.engine.LibraryOps
@@ -37,9 +40,6 @@ class ExpanderService : AccessibilityService() {
 
     /** The text we last wrote, so the change event it raises is not matched again. */
     private var suppressText: String? = null
-
-    /** The last editable field the user was in, for Quick Access. */
-    private var lastField: AccessibilityNodeInfo? = null
 
     private var buttonCallback: AccessibilityButtonController.AccessibilityButtonCallback? = null
 
@@ -70,11 +70,6 @@ class ExpanderService : AccessibilityService() {
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> onTextChanged(event)
             AccessibilityEvent.TYPE_VIEW_FOCUSED,
-            AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED -> {
-                val node = event.source
-                if (TextFields.isTypingTarget(node)) lastField = node
-                if (event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED) overlay.hide()
-            }
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> overlay.hide()
         }
     }
@@ -86,11 +81,12 @@ class ExpanderService : AccessibilityService() {
             return
         }
         val node = event.source ?: return
-        if (!TextFields.isTypingTarget(node)) {
+        // Only the field the user is typing in, with the keyboard up: an app setting text in a
+        // field on its own, in the background or without a keyboard, never triggers an expansion.
+        if (!TextFields.isTypingTarget(node) || !node.isFocused || !keyboardShowing()) {
             overlay.hide()
             return
         }
-        lastField = node
         val text = TextFields.textOf(node)
         if (suppressText != null && text.toString() == suppressText) {
             suppressText = null
@@ -100,26 +96,39 @@ class ExpanderService : AccessibilityService() {
 
         val index = LibraryRepository.index()
         if (index.isEmpty) return
-        val cursor = TextFields.cursorAfter(event, node, text)
+        val pkg = event.packageName?.toString()
 
-        val match = index.match(text, cursor)
+        val match = index.matchTyped(text, event.fromIndex, event.addedCount)
         if (match != null) {
             overlay.hide()
-            start(Target(node, match.start, match.end, match.typed), match.snippet, match.caseStyle)
+            start(Target(node, match.start, match.end, match.typed, pkg), match.snippet, match.caseStyle)
             return
         }
 
-        if (!lib.settings.suggestionsEnabled) return
+        if (!lib.settings.suggestionsEnabled || event.addedCount <= 0) {
+            overlay.hide()
+            return
+        }
+        val cursor = TextFields.cursorAfter(event, node, text)
         val suggestions = index.suggest(text, cursor, lib.settings.suggestionMinChars)
         if (suggestions.isEmpty()) {
             overlay.hide()
         } else {
             overlay.show(node, suggestions) { s ->
                 overlay.hide()
-                start(Target(node, s.start, cursor, text.subSequence(s.start, cursor).toString()), s.snippet, CaseStyle.AS_IS)
+                val typed = text.subSequence(s.start, cursor).toString()
+                start(Target(node, s.start, cursor, typed, pkg), s.snippet, CaseStyle.AS_IS)
             }
         }
     }
+
+    /** Whether a keyboard window is on screen. */
+    private fun keyboardShowing(): Boolean =
+        try {
+            windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+        } catch (_: RuntimeException) {
+            false
+        }
 
     /** Begins an expansion of [snippet] into [target]. */
     fun start(target: Target, snippet: Snippet, caseStyle: CaseStyle) {
@@ -157,20 +166,31 @@ class ExpanderService : AccessibilityService() {
         }, RETURN_DELAY_MS)
     }
 
-    /** Quick Access picked [snippetId]: insert it at the cursor of the last field. */
-    fun insertAtCursor(snippetId: String): Boolean {
-        val field = lastField ?: return false
-        val snippet = LibraryRepository.library.value.snippets.firstOrNull { it.id == snippetId } ?: return false
+    /**
+     * Quick Access picked [snippet]: once Quick Access has closed, insert it at the cursor of the
+     * field that then has focus. With no field (or only Typing Hero's own), copy it instead.
+     */
+    fun insertFromQuickAccess(snippet: Snippet) {
         handler.postDelayed({
-            field.refresh()
-            val text = TextFields.textOf(field)
-            val at = TextFields.selectionEnd(field, text)
-            start(Target(field, at, at, ""), snippet, CaseStyle.AS_IS)
+            val field = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            val pkg = field?.packageName?.toString()
+            when {
+                field == null || pkg == packageName || !field.isEditable -> copy(snippet)
+                field.isPassword -> toast("Typing Hero doesn't type into password fields")
+                else -> {
+                    val at = TextFields.selectionEnd(field, TextFields.textOf(field))
+                    start(Target(field, at, at, "", pkg), snippet, CaseStyle.AS_IS)
+                }
+            }
         }, RETURN_DELAY_MS)
-        return true
     }
 
-    fun hasField(): Boolean = lastField != null
+    private fun copy(snippet: Snippet) {
+        Clipboard.copySnippet(this, snippet)
+        toast("Copied ${snippet.keyword}")
+    }
+
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
     private fun openQuickAccess() {
         overlay.hide()
@@ -187,8 +207,9 @@ class ExpanderService : AccessibilityService() {
     private fun insert(target: Target, result: RenderResult): Boolean {
         val node = target.node?.takeIf { it.refresh() }
             ?: rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                ?.takeIf { it.packageName?.toString() == target.packageName }
             ?: return false
-        if (!TextFields.isTypingTarget(node)) return false
+        if (!TextFields.isTypingTarget(node) || node.packageName?.toString() == packageName) return false
 
         val text = TextFields.textOf(node).toString()
         val (from, to) = locate(target, node, text)

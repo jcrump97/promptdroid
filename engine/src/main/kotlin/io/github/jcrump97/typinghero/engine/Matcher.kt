@@ -68,6 +68,19 @@ class KeywordIndex(snippets: List<Snippet>) {
     }
 
     /**
+     * The keyword the user just finished typing, from a text change that inserted [addedCount]
+     * characters at [fromIndex]. Only a change that adds text, no more than [MAX_ADDED] characters,
+     * can expand, and the keyword must end where the added text ends. Deleting, undoing or an app
+     * restoring a long draft never expands.
+     */
+    fun matchTyped(text: CharSequence, fromIndex: Int, addedCount: Int): Match? {
+        if (addedCount <= 0 || addedCount > MAX_ADDED || fromIndex < 0) return null
+        val end = fromIndex + addedCount
+        if (end > text.length) return null
+        return match(text, end)
+    }
+
+    /**
      * Snippets whose keyword starts with what the user is typing right before [cursor], most used first.
      * A keyword that is already complete is not suggested: it expands on its own.
      */
@@ -105,6 +118,9 @@ class KeywordIndex(snippets: List<Snippet>) {
     }
 
     companion object {
+        /** The most text one change may add and still expand: enough for a pasted or committed keyword. */
+        const val MAX_ADDED = 64
+
         fun caseStyleOf(typed: String, keyword: String): CaseStyle {
             if (typed == keyword) return CaseStyle.AS_IS
             val typedLetters = typed.filter { it.isLetter() }
