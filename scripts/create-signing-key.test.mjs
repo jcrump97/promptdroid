@@ -23,12 +23,13 @@ if [ "$1 $2" = "secret set" ]; then printf '%s=%s\\n' "$3" "$(cat)" >> "$GH_LOG"
 exit 1
 `);
   writeFileSync(join(bin, 'keytool'), `#!/usr/bin/env bash
+printf '%s\\n' "$@" > "$KT_ARGS"
 while [ $# -gt 0 ]; do case "$1" in -keystore) out="$2"; shift;; esac; shift; done
 printf 'fake-keystore' > "$out"
 `);
   chmodSync(join(bin, 'gh'), 0o755);
   chmodSync(join(bin, 'keytool'), 0o755);
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_LOG: log, GH_EXISTING: existingSecrets, GH_LIST_FAIL: listFails ? '1' : '' };
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_LOG: log, GH_EXISTING: existingSecrets, GH_LIST_FAIL: listFails ? '1' : '', KT_ARGS: join(tmp, 'keytool-args') };
   if (backupDir === undefined) delete env.BACKUP_DIR;
   else env.BACKUP_DIR = backupDir.replace('$TMP', tmp);
   const r = spawnSync('bash', [script, 'owner/repo'], { env, encoding: 'utf8' });
@@ -148,4 +149,13 @@ test('when the existing secrets can not be listed, nothing is replaced', () => {
   assert.match(r.stderr, /couldn't list/i);
   assert.deepEqual(r.secrets, {});
   assert.ok(!existsSync(join(r.tmp, 'backup')));
+});
+
+test('the password is handed to keytool through the environment, not its command line', () => {
+  const r = run({ backupDir: '$TMP/backup' });
+  assert.equal(r.status, 0, r.stderr);
+  const args = readFileSync(join(r.tmp, 'keytool-args'), 'utf8').split('\n');
+  assert.ok(!args.some((a) => a.includes(r.secrets.TH_KEYSTORE_PASSWORD)));
+  assert.ok(args.includes('-storepass:env'));
+  assert.ok(args.includes('-keypass:env'));
 });

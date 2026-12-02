@@ -74,9 +74,11 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 pass="$(openssl rand -base64 32 | tr -d '/+=' | cut -c1-32)"
 
-keytool -genkeypair -v -keystore "$work/release.jks" -storetype PKCS12 \
+# The password goes through the environment, since other accounts on the computer can read a
+# program's command line while it runs.
+PD_SIGNING_PASS="$pass" keytool -genkeypair -v -keystore "$work/release.jks" -storetype PKCS12 \
   -alias "$alias_name" -keyalg RSA -keysize 4096 -validity 10000 \
-  -storepass "$pass" -keypass "$pass" \
+  -storepass:env PD_SIGNING_PASS -keypass:env PD_SIGNING_PASS \
   -dname "CN=PromptDroid, O=Personal" >/dev/null 2>&1
 
 # The backup comes first: if it can't be written, no secret is set and nothing is lost.
