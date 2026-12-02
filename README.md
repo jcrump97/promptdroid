@@ -16,7 +16,7 @@ Updates install over the old version and keep your snippets, as long as they com
 - **Snippets** have a keyword, optional name and folder, and one or more versions of text. With several versions, Typing Hero uses the first, asks you, picks at random, or takes turns.
 - **Expanding** happens as you type the keyword's last character, with the on-screen keyboard or a connected one. Deleting back to a keyword never expands it. A keyword that starts another one (`,a` and `,addr`) expands first, so the editor warns you about it.
 - **Case follows you:** typing `,ADDR` gives the text in capitals, `,Addr` capitalizes the first letter. Turn on *Match case exactly* to switch this off.
-- **Suggestions** appear above the field as you type the start of a keyword. Tap one to insert it.
+- **Suggestions** appear above the field as you type the start of a keyword. Tap one to insert it. They go away when the page scrolls or focus moves.
 - **Quick Access** searches all snippets and inserts one at the cursor. Open it from the accessibility shortcut button, or add the **Typing Hero** tile to Quick Settings. If the service is off or no text field has focus, it copies the snippet instead.
 - **Import and export** CSV (`keyword,name,folder,template,mode,case_sensitive,enabled,word_boundary,transforms`; one row per version) and **back up / restore** everything as JSON, from Settings. Only keyword and template are required, so other apps' CSVs import too. Snippets that share a keyword come back from a CSV as one snippet, so use a backup to move a whole library. A file where most rows can't be read is refused.
 

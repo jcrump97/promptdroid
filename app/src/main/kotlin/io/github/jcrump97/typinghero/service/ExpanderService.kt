@@ -71,8 +71,12 @@ class ExpanderService : AccessibilityService() {
         if (event.packageName?.toString() == packageName) return
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> onTextChanged(event)
+            // The suggestion row is placed once, from the field's position, so anything that moves the
+            // field (focus, a new screen, scrolling) takes it away rather than leave it floating.
             AccessibilityEvent.TYPE_VIEW_FOCUSED,
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> overlay.hide()
+            // A text field scrolls its own text as it grows; only a page or list scrolling moves the field.
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> if (event.source?.isEditable != true) overlay.hide()
         }
     }
 
