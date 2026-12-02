@@ -10,6 +10,9 @@ import java.math.RoundingMode
 object MathEval {
     class MathException(message: String) : Exception(message)
 
+    /** The deepest nesting of brackets, signs and powers accepted, so a huge expression can't overflow the stack. */
+    const val MAX_NESTING = 200
+
     fun evaluate(expression: String): Double {
         val p = Parser(expression.replace(",", ""))
         val v = p.parseExpression()
@@ -32,6 +35,17 @@ object MathEval {
 
     private class Parser(val s: String) {
         var i = 0
+        var nesting = 0
+
+        /** Runs [block] one level deeper, refusing to go past [MAX_NESTING]. */
+        inline fun <T> deeper(block: () -> T): T {
+            if (++nesting > MAX_NESTING) throw MathException("Too deeply nested")
+            try {
+                return block()
+            } finally {
+                nesting--
+            }
+        }
 
         fun atEnd() = i >= s.length
         fun peek() = s[i]
@@ -79,7 +93,7 @@ object MathEval {
             skipSpaces()
             if (!atEnd() && peek() == '^') {
                 i++
-                return Math.pow(base, parseFactor())
+                return Math.pow(base, deeper { parseFactor() })
             }
             return base
         }
@@ -88,11 +102,11 @@ object MathEval {
             skipSpaces()
             if (atEnd()) throw MathException("Expression ends early")
             return when (peek()) {
-                '-' -> { i++; -parseUnary() }
-                '+' -> { i++; parseUnary() }
+                '-' -> { i++; -deeper { parseUnary() } }
+                '+' -> { i++; deeper { parseUnary() } }
                 '(' -> {
                     i++
-                    val v = parseExpression()
+                    val v = deeper { parseExpression() }
                     skipSpaces()
                     if (atEnd() || peek() != ')') throw MathException("Missing ')'")
                     i++

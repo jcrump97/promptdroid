@@ -20,8 +20,14 @@ import java.util.Locale
  */
 data class DateSpec(val shifts: List<String>, val pattern: String?) {
 
-    fun resolve(now: ZonedDateTime, locale: Locale): ZonedDateTime =
-        shifts.fold(now) { t, s -> applyShift(t, s, locale) }
+    /** Applies the shifts to [now]; returns null when a shift is too large to represent. */
+    fun resolve(now: ZonedDateTime, locale: Locale): ZonedDateTime? = try {
+        shifts.fold(now) { t, s -> applyShift(t, s, locale) ?: return null }
+    } catch (e: java.time.DateTimeException) {
+        null
+    } catch (e: ArithmeticException) {
+        null
+    }
 
     companion object {
         private val SHIFT = Regex("""[+-]\d+[smhdwMy]|sow|eow|som|eom|soy|eoy|today|(?:next|last)-(?:mon|tue|wed|thu|fri|sat|sun)""")
@@ -45,9 +51,9 @@ data class DateSpec(val shifts: List<String>, val pattern: String?) {
             return DateSpec(shifts, rest.ifEmpty { null })
         }
 
-        private fun applyShift(t: ZonedDateTime, s: String, locale: Locale): ZonedDateTime {
+        private fun applyShift(t: ZonedDateTime, s: String, locale: Locale): ZonedDateTime? {
             if (s[0] == '+' || s[0] == '-') {
-                val amount = s.substring(0, s.length - 1).toLong()
+                val amount = s.substring(0, s.length - 1).toLongOrNull() ?: return null
                 val unit = when (s.last()) {
                     's' -> ChronoUnit.SECONDS
                     'm' -> ChronoUnit.MINUTES

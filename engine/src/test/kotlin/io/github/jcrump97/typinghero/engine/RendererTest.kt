@@ -55,6 +55,24 @@ class RendererTest {
 
     @Test fun badDatePatternLeftAsTyped() = assertEquals("{date:qqqqqqq}", r("{date:qqqqqqq}"))
 
+    @Test fun outOfRangeDateShiftLeftAsTyped() {
+        assertEquals("{date:+1000000000y}", r("{date:+1000000000y}"))
+        assertEquals("{date:+99999999999999999999d}", r("{date:+99999999999999999999d}"))
+        assertEquals("{daterange:today..+1000000000y}", r("{daterange:today..+1000000000y}"))
+    }
+
+    @Test fun deeplyNestedMathIsAnErrorNotACrash() {
+        val deep = "(".repeat(5000) + "1" + ")".repeat(5000)
+        assertEquals("#ERR", r("{math:$deep}"))
+        assertEquals("#ERR", r("{math:" + "-".repeat(5000) + "1}"))
+        assertEquals("#ERR", r("{math:" + "2^".repeat(5000) + "1}"))
+    }
+
+    @Test fun deeplyNestedVariablesDoNotCrash() {
+        val deep = "{math:".repeat(3000) + "1" + "}".repeat(3000)
+        r(deep) // must return, whatever it renders
+    }
+
     @Test fun dateRange() = assertEquals("Dec 1 – Dec 7", r("{daterange:today..+6d:MMM d}"))
 
     @Test fun clipboard() {

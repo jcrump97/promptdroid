@@ -56,6 +56,7 @@ data class Requirements(
 object Renderer {
     /** Marks the cursor during rendering; removed from the final text. */
     const val CURSOR_MARK = ''
+    /** How deep includes and variables nested in arguments go; [requirementsOf] uses the same limit. */
     private const val MAX_DEPTH = 8
 
     const val DEFAULT_DATE = "MMM d, yyyy"
@@ -109,7 +110,7 @@ object Renderer {
 
     /** Renders an argument that may hold nested variables, then removes escapes. */
     private fun arg(raw: String?, env: RenderEnv, including: Set<String>, depth: Int): String =
-        if (raw == null) "" else TemplateParser.unescape(render(raw, env, including, depth))
+        if (raw == null) "" else TemplateParser.unescape(render(raw, env, including, depth + 1))
 
     /** Returns null for an unknown variable, which is then left as typed. */
     private fun evaluate(v: VarNode, env: RenderEnv, including: Set<String>, depth: Int): String? {
@@ -122,7 +123,8 @@ object Renderer {
                     "time" -> DEFAULT_TIME
                     else -> DEFAULT_DATETIME
                 }
-                DateSpec.format(spec.resolve(env.now, env.locale), pattern, env.locale) ?: v.raw
+                val time = spec.resolve(env.now, env.locale) ?: return v.raw
+                DateSpec.format(time, pattern, env.locale) ?: v.raw
             }
             "daterange" -> dateRange(arg(v.arg, env, including, depth), env) ?: v.raw
             "clipboard" -> env.clipboard.orEmpty()
@@ -183,8 +185,8 @@ object Renderer {
         val to = DateSpec.parse(spec.substring(dots + 2))
         if (from.pattern != null) return null
         val pattern = to.pattern ?: DEFAULT_DATE
-        val a = DateSpec.format(from.resolve(env.now, env.locale), pattern, env.locale) ?: return null
-        val b = DateSpec.format(to.resolve(env.now, env.locale), pattern, env.locale) ?: return null
+        val a = DateSpec.format(from.resolve(env.now, env.locale) ?: return null, pattern, env.locale) ?: return null
+        val b = DateSpec.format(to.resolve(env.now, env.locale) ?: return null, pattern, env.locale) ?: return null
         return "$a – $b"
     }
 
