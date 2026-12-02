@@ -6,7 +6,7 @@
 # Usage: BACKUP_DIR=~/promptdroid-key scripts/create-signing-key.sh [owner/repo]
 #        (default repo: jcrump97/typing-hero)
 #
-# BACKUP_DIR must be a folder outside the repository. The script writes the key
+# BACKUP_DIR must be a new folder outside the repository; the script makes it. It writes the key
 # (promptdroid-release.jks) and its alias and passwords (promptdroid-signing.txt) there, readable
 # only by you, before it sets any secret. GitHub never shows a secret again, so this backup is the
 # only way to recover the key: move both files into your password manager, then delete the folder.
@@ -41,8 +41,8 @@ esac
 
 key_file="$backup/promptdroid-release.jks"
 notes_file="$backup/promptdroid-signing.txt"
-if [ -e "$key_file" ] || [ -e "$notes_file" ]; then
-  echo "A key backup is already in $backup. Move it somewhere safe or pick another folder." >&2
+if [ -e "$backup" ] || [ -L "$backup" ]; then
+  echo "$backup already exists. Give BACKUP_DIR a new folder name; the script makes the folder, so deleting it afterwards removes only the backup." >&2
   exit 1
 fi
 
@@ -63,8 +63,8 @@ keytool -genkeypair -v -keystore "$work/release.jks" -storetype PKCS12 \
   -dname "CN=PromptDroid, O=Personal" >/dev/null 2>&1
 
 # The backup comes first: if it can't be written, no secret is set and nothing is lost.
-mkdir -p "$backup"
-chmod 700 "$backup"
+mkdir -p "$(dirname "$backup")"
+mkdir -m 700 "$backup"
 cp "$work/release.jks" "$key_file"
 cat > "$notes_file" <<NOTES
 PromptDroid release signing key for $repo, made $(date -u +%Y-%m-%d).

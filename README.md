@@ -65,7 +65,7 @@ CI signs release APKs with a key kept in the repository's Actions secrets (`TH_K
 BACKUP_DIR=~/promptdroid-key scripts/create-signing-key.sh
 ```
 
-`BACKUP_DIR` must be outside the repository. The script saves the key (`promptdroid-release.jks`) and its alias and passwords (`promptdroid-signing.txt`) there, readable only by you, before it sets any secret. GitHub never shows a secret again, so that backup is the only copy you can get back: move both files into your password manager, then delete the folder. Without the key, a new build can't install over the app.
+`BACKUP_DIR` must be a new folder outside the repository; the script makes it and saves the key (`promptdroid-release.jks`) and its alias and passwords (`promptdroid-signing.txt`) there, readable only by you, before it sets any secret. GitHub never shows a secret again, so that backup is the only copy you can get back: move both files into your password manager, then delete the folder. Without the key, a new build can't install over the app.
 
 Until the secrets exist, the Build workflow still runs the tests and produces a **debug** APK (`…-debug.apk`) for trying the app. Debug builds are signed with a throwaway key, so uninstall a debug build before installing a signed one (back up your snippets first in Settings).
 

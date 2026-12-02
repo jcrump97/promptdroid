@@ -105,3 +105,19 @@ test('an existing signing key is never replaced', () => {
   assert.deepEqual(r.secrets, {});
   assert.ok(!existsSync(join(r.tmp, 'backup')));
 });
+
+test('a folder that already exists is refused, so deleting it afterwards is safe', () => {
+  const r = run({
+    backupDir: '$TMP/Documents',
+    setup: (tmp) => {
+      mkdirSync(join(tmp, 'Documents'), { mode: 0o755 });
+      writeFileSync(join(tmp, 'Documents', 'taxes.pdf'), 'mine');
+    },
+  });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /already exists/);
+  assert.deepEqual(r.secrets, {});
+  assert.equal(statSync(join(r.tmp, 'Documents')).mode & 0o777, 0o755);
+  assert.equal(readFileSync(join(r.tmp, 'Documents', 'taxes.pdf'), 'utf8'), 'mine');
+  assert.ok(!existsSync(join(r.tmp, 'Documents', 'promptdroid-signing.txt')));
+});
