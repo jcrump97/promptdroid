@@ -65,8 +65,9 @@ object LibraryOps {
     }
 
     /**
-     * Merges CSV rows: a snippet with the same keyword gets the imported templates, name, folder and
-     * mode; anything else is added. Usage counts and ids of existing snippets are kept.
+     * Merges CSV rows: a snippet with the same keyword gets the imported templates, name, folder, mode and
+     * any of enabled, word boundary and transforms the file has; anything else is added. Usage counts and
+     * ids of existing snippets are kept.
      */
     fun mergeImport(library: Library, imported: List<ImportedSnippet>, now: Long = System.currentTimeMillis()): MergeResult {
         var lib = library
@@ -84,6 +85,9 @@ object LibraryOps {
                         templates = item.templates,
                         mode = item.mode,
                         caseSensitive = item.caseSensitive,
+                        enabled = item.enabled ?: existing.enabled,
+                        wordBoundary = item.wordBoundary ?: existing.wordBoundary,
+                        transforms = item.transforms ?: existing.transforms,
                         nextIndex = 0,
                         updatedAt = now,
                     ),
@@ -100,6 +104,9 @@ object LibraryOps {
                         templates = item.templates,
                         mode = item.mode,
                         caseSensitive = item.caseSensitive,
+                        enabled = item.enabled ?: true,
+                        wordBoundary = item.wordBoundary ?: true,
+                        transforms = item.transforms.orEmpty(),
                         updatedAt = now,
                     ),
                 )

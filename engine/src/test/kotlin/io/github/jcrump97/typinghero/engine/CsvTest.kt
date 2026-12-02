@@ -48,13 +48,83 @@ class CsvTest {
     }
 
     @Test fun skipsRowsWithoutKeywordOrTemplate() {
-        val r = CsvCodec.import("keyword,template\n,lonely\nhas space,x\nok\nfine,yes\n")
-        assertEquals(listOf("fine"), r.snippets.map { it.keyword })
+        val r = CsvCodec.import("keyword,template\n,lonely\nhas space,x\nok\nfine,yes\ngood,1\nalso,2\n")
+        assertEquals(listOf("fine", "good", "also"), r.snippets.map { it.keyword })
         assertEquals(3, r.skippedRows)
     }
 
     @Test fun stripsByteOrderMark() {
         val s = CsvCodec.import("﻿keyword,text\nk,v\n").snippets.single()
         assertEquals("k", s.keyword)
+    }
+
+    @Test fun roundTripKeepsEnabledWordBoundaryAndTransforms() {
+        val lib = Library(
+            snippets = listOf(
+                Snippet(id = "1", keyword = ",off", templates = listOf("x"), enabled = false, wordBoundary = false,
+                    transforms = listOf("trim", "upper")),
+                Snippet(id = "2", keyword = ",on", templates = listOf("y")),
+            ),
+        )
+        val imported = CsvCodec.import(CsvCodec.export(lib)).snippets
+        assertEquals(false, imported[0].enabled)
+        assertEquals(false, imported[0].wordBoundary)
+        assertEquals(listOf("trim", "upper"), imported[0].transforms)
+        assertEquals(true, imported[1].enabled)
+        assertEquals(true, imported[1].wordBoundary)
+        assertEquals(emptyList<String>(), imported[1].transforms)
+
+        // Merged back into the library, the imported values replace the old ones.
+        val merged = LibraryOps.mergeImport(
+            Library(snippets = listOf(Snippet(id = "1", keyword = ",off", templates = listOf("old")))),
+            imported,
+        ).library.snippets.first { it.keyword == ",off" }
+        assertEquals(false, merged.enabled)
+        assertEquals(false, merged.wordBoundary)
+        assertEquals(listOf("trim", "upper"), merged.transforms)
+    }
+
+    @Test fun olderCsvWithoutTheNewColumnsKeepsExistingValues() {
+        val imported = CsvCodec.import("keyword,template\n\",off\",new\n").snippets
+        val merged = LibraryOps.mergeImport(
+            Library(snippets = listOf(Snippet(id = "1", keyword = ",off", enabled = false, transforms = listOf("upper")))),
+            imported,
+        ).library.snippets.single()
+        assertEquals(listOf("new"), merged.templates)
+        assertEquals(false, merged.enabled)
+        assertEquals(listOf("upper"), merged.transforms)
+    }
+
+    @Test fun aBackupImportedAsCsvAddsNothing() {
+        val backup = BackupCodec.encode(
+            Library(
+                folders = listOf(Folder("f", "Work")),
+                snippets = listOf(
+                    Snippet(id = "1", keyword = ",a", name = "A", templates = listOf("one", "two")),
+                    Snippet(id = "2", keyword = ",b", templates = listOf("three")),
+                ),
+            ),
+        )
+        val r = CsvCodec.import(backup)
+        assertEquals(true, r.refused)
+        assertEquals(emptyList<ImportedSnippet>(), r.snippets)
+    }
+
+    @Test fun mostlyUnreadableFileIsRefused() {
+        val r = CsvCodec.import("keyword,template\nok,fine\n,x\n,y\n")
+        assertEquals(true, r.refused)
+        assertEquals(emptyList<ImportedSnippet>(), r.snippets)
+        assertEquals(false, CsvCodec.import("keyword,template\nok,fine\nalso,good\n,x\n").refused)
+    }
+
+    @Test fun duplicateKeywordsAreReportedOnExport() {
+        val lib = Library(
+            snippets = listOf(
+                Snippet(id = "1", keyword = ",d", templates = listOf("a")),
+                Snippet(id = "2", keyword = ",d", templates = listOf("b")),
+                Snippet(id = "3", keyword = ",e", templates = listOf("c")),
+            ),
+        )
+        assertEquals(setOf(",d"), CsvCodec.mergedOnImport(lib))
     }
 }

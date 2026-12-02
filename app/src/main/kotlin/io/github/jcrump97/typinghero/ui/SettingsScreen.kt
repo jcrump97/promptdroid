@@ -74,14 +74,22 @@ fun SettingsScreen(onBack: () -> Unit) {
     val exportCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         scope.io({ say(it) }) {
-            write(context, uri, CsvCodec.export(LibraryRepository.library.value))
-            "Exported ${LibraryRepository.library.value.snippets.size} snippets"
+            val lib = LibraryRepository.library.value
+            write(context, uri, CsvCodec.export(lib))
+            val merged = CsvCodec.mergedOnImport(lib)
+            if (merged.isEmpty()) {
+                "Exported ${lib.snippets.size} snippets"
+            } else {
+                "Exported ${lib.snippets.size} snippets. ${merged.joinToString()} is used by more than one snippet, " +
+                    "so importing this file joins them into one. Use Back up to keep them apart."
+            }
         }
     }
     val importCsv = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         scope.io({ say(it) }) {
             val parsed = CsvCodec.import(read(context, uri))
+            if (parsed.refused) return@io "That file doesn't look like a snippet CSV, so nothing was imported."
             var added = 0
             var updated = 0
             LibraryRepository.update { l ->
@@ -183,7 +191,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             Section("Import and export")
             ListItem(
                 headlineContent = { Text("Export CSV") },
-                supportingContent = { Text("keyword, name, folder, template, mode, case_sensitive") },
+                supportingContent = { Text("For spreadsheets and other apps. Back up keeps everything else.") },
                 modifier = Modifier.clickable { exportCsv.launch("typing-hero-${LocalDate.now()}.csv") },
             )
             ListItem(

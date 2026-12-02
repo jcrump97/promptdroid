@@ -8,16 +8,26 @@ data class ImportedSnippet(
     val templates: List<String>,
     val mode: SelectionMode,
     val caseSensitive: Boolean,
+    /** Null when the file has no such column; the merge then keeps the existing value or the default. */
+    val enabled: Boolean? = null,
+    val wordBoundary: Boolean? = null,
+    val transforms: List<String>? = null,
 )
 
-data class CsvImport(val snippets: List<ImportedSnippet>, val skippedRows: Int)
+/**
+ * The result of reading a CSV. [refused] is true when most rows could not be read, which usually means
+ * the file is not a snippet CSV at all (a backup picked by mistake); [snippets] is then empty.
+ */
+data class CsvImport(val snippets: List<ImportedSnippet>, val skippedRows: Int, val refused: Boolean = false)
 
 /**
  * CSV import and export (RFC 4180). One row per template; rows sharing a keyword become one snippet
  * with several templates. Header names are matched loosely, so CSVs from other expanders import too.
  */
 object CsvCodec {
-    val HEADER = listOf("keyword", "name", "folder", "template", "mode", "case_sensitive")
+    val HEADER = listOf(
+        "keyword", "name", "folder", "template", "mode", "case_sensitive", "enabled", "word_boundary", "transforms",
+    )
 
     private val KEYWORD_NAMES = setOf("keyword", "shortcut", "trigger", "abbreviation", "abbr", "key")
     private val TEMPLATE_NAMES = setOf("template", "text", "content", "snippet", "phrase", "expansion", "value")
@@ -30,12 +40,21 @@ object CsvCodec {
         for (s in library.snippets) {
             val folder = library.folderName(s.folderId).orEmpty()
             for (t in s.templates) {
-                val row = listOf(s.keyword, s.name, folder, t, s.mode.name.lowercase(), s.caseSensitive.toString())
+                val row = listOf(
+                    s.keyword, s.name, folder, t, s.mode.name.lowercase(), s.caseSensitive.toString(),
+                    s.enabled.toString(), s.wordBoundary.toString(), s.transforms.joinToString(" "),
+                )
                 sb.append(row.joinToString(",") { quote(it) }).append("\r\n")
             }
         }
         return sb.toString()
     }
+
+    /**
+     * Keywords shared by more than one snippet. Import groups rows by keyword, so these snippets come back
+     * from an exported CSV as one snippet with all their versions.
+     */
+    fun mergedOnImport(library: Library): Set<String> = LibraryOps.duplicateKeywords(library)
 
     fun import(csv: String): CsvImport {
         val rows = parse(csv.removePrefix("﻿")).filter { r -> r.any { it.isNotBlank() } }
@@ -50,6 +69,9 @@ object CsvCodec {
         val folderCol = if (hasHeader) col(FOLDER_NAMES) else 3
         val modeCol = if (hasHeader) header.indexOf("mode") else -1
         val caseCol = if (hasHeader) header.indexOf("case_sensitive") else -1
+        val enabledCol = if (hasHeader) header.indexOf("enabled") else -1
+        val boundaryCol = if (hasHeader) header.indexOf("word_boundary") else -1
+        val transformsCol = if (hasHeader) header.indexOf("transforms") else -1
 
         val grouped = LinkedHashMap<String, ImportedSnippet>()
         var skipped = 0
@@ -70,11 +92,22 @@ object CsvCodec {
                     folder = row.getOrNull(folderCol)?.trim().orEmpty(),
                     templates = listOf(template),
                     mode = row.getOrNull(modeCol)?.let(::modeOf) ?: SelectionMode.FIRST,
-                    caseSensitive = row.getOrNull(caseCol)?.trim()?.lowercase() in setOf("true", "yes", "1"),
+                    caseSensitive = row.getOrNull(caseCol)?.let(::boolOf) ?: false,
+                    enabled = row.getOrNull(enabledCol)?.let(::boolOf),
+                    wordBoundary = row.getOrNull(boundaryCol)?.let(::boolOf),
+                    transforms = row.getOrNull(transformsCol)?.split(' ', ',', '|')?.filter { it.isNotBlank() },
                 )
             }
         }
+        val read = (if (hasHeader) rows.size - 1 else rows.size) - skipped
+        if (skipped > read) return CsvImport(emptyList(), skipped, refused = true)
         return CsvImport(grouped.values.toList(), skipped)
+    }
+
+    private fun boolOf(s: String): Boolean? = when (s.trim().lowercase()) {
+        "true", "yes", "1" -> true
+        "false", "no", "0" -> false
+        else -> null
     }
 
     private fun modeOf(s: String): SelectionMode? = when (s.trim().lowercase().replace('-', '_').replace(' ', '_')) {
