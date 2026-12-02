@@ -155,7 +155,7 @@ fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit) {
             else -> null
         }
         if (error != null) return
-        LibraryRepository.update { LibraryOps.upsert(it, s) }
+        LibraryRepository.update { LibraryOps.applyEdit(it, s) }
         onClose()
     }
 

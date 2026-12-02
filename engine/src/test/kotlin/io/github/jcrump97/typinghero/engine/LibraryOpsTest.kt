@@ -69,4 +69,25 @@ class LibraryOpsTest {
             }
         }
     }
+
+    @Test fun applyEditKeepsUsageChangedWhileEditing() {
+        val opened = Snippet(id = "r", keyword = ",rr", templates = listOf("a", "b", "c"), mode = SelectionMode.ROUND_ROBIN)
+        // The service expands the snippet twice while the editor is open.
+        val used = LibraryOps.recordUse(
+            LibraryOps.recordUse(Library(snippets = listOf(opened)), "r", opened.copy(nextIndex = 1)),
+            "r",
+            opened.copy(nextIndex = 2),
+        )
+        val saved = LibraryOps.applyEdit(used, opened.copy(name = "Renamed", templates = listOf("a", "b", "c", "d")))
+        val s = saved.snippets.single()
+        assertEquals("Renamed", s.name)
+        assertEquals(listOf("a", "b", "c", "d"), s.templates)
+        assertEquals(2, s.useCount)
+        assertEquals(2, s.nextIndex)
+    }
+
+    @Test fun applyEditAddsANewSnippet() {
+        val added = LibraryOps.applyEdit(base, Snippet(id = "n", keyword = ",new", useCount = 0))
+        assertEquals(listOf("a", "n"), added.snippets.map { it.id })
+    }
 }

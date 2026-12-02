@@ -16,6 +16,16 @@ object LibraryOps {
         return library.copy(snippets = list)
     }
 
+    /**
+     * Saves an edit made in the editor. The editor owns everything but the usage fields, which the
+     * service may have moved while the editor was open, so [Snippet.useCount] and [Snippet.nextIndex]
+     * are kept from the library's current copy. A snippet not in the library is added as given.
+     */
+    fun applyEdit(library: Library, edited: Snippet): Library {
+        val current = library.snippets.firstOrNull { it.id == edited.id } ?: return upsert(library, edited)
+        return upsert(library, edited.copy(useCount = current.useCount, nextIndex = current.nextIndex))
+    }
+
     fun delete(library: Library, snippetId: String): Library =
         library.copy(snippets = library.snippets.filterNot { it.id == snippetId })
 
