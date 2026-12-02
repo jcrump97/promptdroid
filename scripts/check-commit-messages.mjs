@@ -31,13 +31,17 @@ const subject = new RegExp(`^\\((${PREFIXES.join('|')})\\) .+`);
 const attribution = new RegExp(ATTRIBUTION_PATTERN, 'im');
 
 /**
- * True when [text] carries an attribution. The one exemption is quoting the rule: a quote, in double quotes
- * or backticks, that opens and closes on the same line and holds the "generated with" phrase itself.
+ * True when [text] carries an attribution. The one exemption is quoting the rule: a quote mark, double or
+ * backtick, straight before the "generated with" phrase, with the tool name inside the quote and the same
+ * mark closing it later on the line. The opening mark must touch the phrase, so a stray quote mark
+ * elsewhere on the line (an inch mark, an unclosed code span) can never turn a footer into a quote.
  */
-const quotes = /"[^"\r\n]*"|`[^`\r\n]*`/g; // pairs quote marks from the start of each line
-const phrase = /\b(generated|created|written)\b/i;
+const quotedRule = new RegExp(
+  `(["\`])(?:generated|created|written)(?![a-z0-9])[^"\`\r\n]*(?<![a-z0-9])(?:${FOOTER_TOOLS.join('|')})(?![a-z0-9])[^"\`\r\n]*\\1`,
+  'gi',
+);
 function hasAttribution(text) {
-  return attribution.test((text ?? '').replace(quotes, (quote) => (phrase.test(quote) ? '""' : quote)));
+  return attribution.test((text ?? '').replace(quotedRule, '""'));
 }
 
 /** The problems with one commit message; empty when it is fine. */
