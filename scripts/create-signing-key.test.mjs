@@ -11,14 +11,14 @@ const script = join(scriptsDir, 'create-signing-key.sh');
 
 // Runs the script with stand-ins for gh and keytool, so nothing reaches GitHub. The gh stand-in
 // writes each secret it is given to a log file instead.
-function run({ backupDir, existingSecrets = '', setup = () => {} } = {}) {
+function run({ backupDir, existingSecrets = '', listFails = false, setup = () => {} } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'signing-test-'));
   const bin = join(tmp, 'bin');
   const log = join(tmp, 'secrets.log');
   mkdirSync(bin);
   setup(tmp);
   writeFileSync(join(bin, 'gh'), `#!/usr/bin/env bash
-if [ "$1 $2" = "secret list" ]; then printf '%s' "$GH_EXISTING"; exit 0; fi
+if [ "$1 $2" = "secret list" ]; then [ -n "$GH_LIST_FAIL" ] && exit 1; printf '%s' "$GH_EXISTING"; exit 0; fi
 if [ "$1 $2" = "secret set" ]; then printf '%s=%s\\n' "$3" "$(cat)" >> "$GH_LOG"; exit 0; fi
 exit 1
 `);
@@ -28,7 +28,7 @@ printf 'fake-keystore' > "$out"
 `);
   chmodSync(join(bin, 'gh'), 0o755);
   chmodSync(join(bin, 'keytool'), 0o755);
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_LOG: log, GH_EXISTING: existingSecrets };
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_LOG: log, GH_EXISTING: existingSecrets, GH_LIST_FAIL: listFails ? '1' : '' };
   if (backupDir === undefined) delete env.BACKUP_DIR;
   else env.BACKUP_DIR = backupDir.replace('$TMP', tmp);
   const r = spawnSync('bash', [script, 'owner/repo'], { env, encoding: 'utf8' });
@@ -140,4 +140,12 @@ test('the files a backup holds are ignored by git', () => {
     const ignored = spawnSync('git', ['check-ignore', '-q', '--no-index', file], { cwd: join(scriptsDir, '..') });
     assert.equal(ignored.status, 0, file);
   }
+});
+
+test('when the existing secrets can not be listed, nothing is replaced', () => {
+  const r = run({ backupDir: '$TMP/backup', listFails: true });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /couldn't list/i);
+  assert.deepEqual(r.secrets, {});
+  assert.ok(!existsSync(join(r.tmp, 'backup')));
 });

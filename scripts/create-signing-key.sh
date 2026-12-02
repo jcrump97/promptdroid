@@ -58,7 +58,12 @@ if [ -e "$backup" ] || [ -L "$backup" ]; then
   exit 1
 fi
 
-if gh secret list --repo "$repo" | grep -q '^TH_KEYSTORE_BASE64'; then
+# A failed listing must not read as "no key yet", or the script would replace the key.
+if ! existing_secrets="$(gh secret list --repo "$repo")"; then
+  echo "Couldn't list the secrets of $repo, so the script can't tell whether a signing key exists. Check \`gh auth status\` and that you can admin $repo, then try again." >&2
+  exit 1
+fi
+if printf '%s\n' "$existing_secrets" | grep -q '^TH_KEYSTORE_BASE64'; then
   echo "TH_KEYSTORE_BASE64 already exists in $repo. Replacing it would stop updates installing over the current app." >&2
   echo "Delete the secret first if you really mean to start with a new key." >&2
   exit 1
