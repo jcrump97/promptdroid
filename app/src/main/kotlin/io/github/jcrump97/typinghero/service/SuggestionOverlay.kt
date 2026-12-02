@@ -52,9 +52,10 @@ class SuggestionOverlay(private val service: AccessibilityService) {
         // Above the field when there is room, else just below it.
         p.y = if (field.top - height - dp(4) > dp(24)) field.top - height - dp(4) else (field.bottom + dp(4)).coerceAtMost(screenH - height)
         p.width = WindowManager.LayoutParams.WRAP_CONTENT
+        val view = root ?: return
         try {
-            if (root?.isAttachedToWindow == true) wm.updateViewLayout(root, p) else wm.addView(root, p)
-            root?.visibility = View.VISIBLE
+            if (view.isAttachedToWindow) wm.updateViewLayout(view, p) else wm.addView(view, p)
+            view.visibility = View.VISIBLE
         } catch (_: RuntimeException) {
             // The window token can go away mid-update; the next keystroke tries again.
         }

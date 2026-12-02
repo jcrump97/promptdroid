@@ -103,6 +103,7 @@ private fun QuickAccess(onPick: (Snippet) -> Unit) {
             )
             LazyColumn(Modifier.heightIn(max = 460.dp)) {
                 items(results, key = { it.id }) { s ->
+                    val folder = lib.folderName(s.folderId)
                     ListItem(
                         headlineContent = { Text(s.keyword) },
                         supportingContent = {
@@ -112,7 +113,11 @@ private fun QuickAccess(onPick: (Snippet) -> Unit) {
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
-                        overlineContent = lib.folderName(s.folderId)?.let { { Text(it) } },
+                        overlineContent = if (folder != null) {
+                            { Text(folder) }
+                        } else {
+                            null
+                        },
                         modifier = Modifier.clickable { onPick(s) },
                     )
                 }

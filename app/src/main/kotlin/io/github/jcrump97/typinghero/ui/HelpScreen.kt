@@ -56,7 +56,7 @@ private val SECTIONS: List<Pair<String, List<Entry>>> = listOf(
     ),
     "Special characters" to listOf(
         Entry("{{  }}", "A literal { or }"),
-        Entry("\;  \\:  \\|  \\}", "Inside a variable, a backslash keeps ; : | } as text"),
+        Entry("\\;  \\:  \\|  \\}", "Inside a variable, a backslash keeps ; : | } as text"),
     ),
     "Keywords" to listOf(
         Entry(",addr  ADDR  Addr", "Typing a keyword in caps or Title case expands in the same case"),
