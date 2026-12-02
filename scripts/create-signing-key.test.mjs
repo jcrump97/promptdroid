@@ -121,3 +121,23 @@ test('a folder that already exists is refused, so deleting it afterwards is safe
   assert.equal(readFileSync(join(r.tmp, 'Documents', 'taxes.pdf'), 'utf8'), 'mine');
   assert.ok(!existsSync(join(r.tmp, 'Documents', 'promptdroid-signing.txt')));
 });
+
+test('a backup folder that reaches the repository through .. or other letter case is refused', () => {
+  const repoRoot = join(scriptsDir, '..');
+  const name = repoRoot.split('/').pop();
+  const target = join(repoRoot, 'key-backup');
+  for (const dir of [`${repoRoot}/../nope/../${name}/key-backup`, `${repoRoot.toUpperCase()}/key-backup`]) {
+    const r = run({ backupDir: dir });
+    assert.notEqual(r.status, 0, dir);
+    assert.match(r.stderr, /outside the repository|\.\./, dir);
+    assert.deepEqual(r.secrets, {});
+    assert.ok(!existsSync(target), dir);
+  }
+});
+
+test('the files a backup holds are ignored by git', () => {
+  for (const file of ['promptdroid-signing.txt', 'promptdroid-release.jks', 'key/promptdroid-signing.txt']) {
+    const ignored = spawnSync('git', ['check-ignore', '-q', '--no-index', file], { cwd: join(scriptsDir, '..') });
+    assert.equal(ignored.status, 0, file);
+  }
+});

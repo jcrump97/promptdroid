@@ -28,16 +28,28 @@ if [ -z "${BACKUP_DIR:-}" ]; then
 fi
 
 case "$BACKUP_DIR" in /*) backup="$BACKUP_DIR" ;; *) backup="$PWD/$BACKUP_DIR" ;; esac
-# Resolve the deepest folder that already exists, so a symlink can't point back into the repository.
-existing="$backup"
-while [ ! -d "$existing" ]; do existing="$(dirname "$existing")"; done
-resolved="$(cd "$existing" && pwd -P)${backup#"$existing"}"
-case "$resolved/" in
-  "$repo_root/"*)
-    echo "BACKUP_DIR must be outside the repository, so the key is never committed." >&2
+backup="${backup%/}"
+# A . or .. after a folder that doesn't exist yet can't be resolved here, so neither is allowed.
+case "/$backup/" in
+  */./* | */../*)
+    echo "BACKUP_DIR can't contain . or .. folders; give the full path, like ~/promptdroid-key." >&2
     exit 1
     ;;
 esac
+
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+# True when $1 is the repository or inside it. Letter case is ignored, since macOS and Windows ignore it.
+in_repo() {
+  case "$(lower "$1")/" in "$(lower "$repo_root")/"*) return 0 ;; esac
+  return 1
+}
+# Resolve the deepest folder that already exists, so a symlink can't point back into the repository.
+existing="$backup"
+while [ ! -d "$existing" ]; do existing="$(dirname "$existing")"; done
+if in_repo "$(cd "$existing" && pwd -P)${backup#"$existing"}"; then
+  echo "BACKUP_DIR must be outside the repository, so the key is never committed." >&2
+  exit 1
+fi
 
 key_file="$backup/promptdroid-release.jks"
 notes_file="$backup/promptdroid-signing.txt"
@@ -65,6 +77,11 @@ keytool -genkeypair -v -keystore "$work/release.jks" -storetype PKCS12 \
 # The backup comes first: if it can't be written, no secret is set and nothing is lost.
 mkdir -p "$(dirname "$backup")"
 mkdir -m 700 "$backup"
+if in_repo "$(cd "$backup" && pwd -P)"; then
+  rmdir "$backup"
+  echo "BACKUP_DIR must be outside the repository, so the key is never committed." >&2
+  exit 1
+fi
 cp "$work/release.jks" "$key_file"
 cat > "$notes_file" <<NOTES
 PromptDroid release signing key for $repo, made $(date -u +%Y-%m-%d).
