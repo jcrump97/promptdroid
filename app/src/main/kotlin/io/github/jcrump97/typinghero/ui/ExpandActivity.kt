@@ -1,12 +1,15 @@
 package io.github.jcrump97.typinghero.ui
 
+import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.ContactsContract
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -77,6 +80,9 @@ class ExpandActivity : ComponentActivity() {
 
     /** True while the contact picker is open, so leaving for it does not cancel the expansion. */
     private var pickingContact = false
+
+    /** When the contact picker was opened, to drop an expansion the user walked away from. */
+    private var pickerOpenedAt = 0L
     private val clipboard = mutableStateOf<String?>(null)
     private val hasFocus = mutableStateOf(false)
 
@@ -103,7 +109,7 @@ class ExpandActivity : ComponentActivity() {
                             clipboard = clipboard.value,
                             focused = hasFocus.value,
                             onNeedClipboard = ::readClipboard,
-                            onPickContact = { pickingContact = true },
+                            onPickContact = ::onPickContact,
                             onDone = { result, index -> finishWith(result, index) },
                         )
                     }
@@ -138,9 +144,20 @@ class ExpandActivity : ComponentActivity() {
         finish()
     }
 
+    /** Called with true just before the contact picker opens, and false if it couldn't open. */
+    private fun onPickContact(opening: Boolean) {
+        pickingContact = opening
+        pickerOpenedAt = SystemClock.elapsedRealtime()
+        if (!opening) Toast.makeText(this, "No app here can pick a contact", Toast.LENGTH_SHORT).show()
+    }
+
     override fun onResume() {
         super.onResume()
+        // Back from the picker after the user left it for a long time (home, another app, screen off):
+        // the field they were typing in is long gone, so drop the expansion rather than insert it now.
+        val abandoned = pickingContact && SystemClock.elapsedRealtime() - pickerOpenedAt > PICKER_TIMEOUT_MS
         pickingContact = false
+        if (abandoned) finishWith(null, -1)
     }
 
     override fun onStop() {
@@ -166,6 +183,7 @@ class ExpandActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_ID = "pending_id"
+        private const val PICKER_TIMEOUT_MS = 5 * 60 * 1000L
     }
 }
 
@@ -176,7 +194,7 @@ private fun ExpandScreen(
     clipboard: String?,
     focused: Boolean,
     onNeedClipboard: () -> Unit,
-    onPickContact: () -> Unit,
+    onPickContact: (Boolean) -> Unit,
     onDone: (RenderResult?, Int) -> Unit,
 ) {
     val lib = LibraryRepository.library.value
@@ -236,7 +254,7 @@ private fun FormStep(
     focused: Boolean,
     lookup: (String) -> Snippet?,
     onNeedClipboard: () -> Unit,
-    onPickContact: () -> Unit,
+    onPickContact: (Boolean) -> Unit,
     onDone: (RenderResult?, Int) -> Unit,
 ) {
     val req = remember(index) { Renderer.requirements(snippet, index, lookup) }
@@ -317,8 +335,12 @@ private fun FormStep(
         if (req.needsContact) {
             OutlinedButton(
                 onClick = {
-                    onPickContact()
-                    pickContact.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
+                    onPickContact(true)
+                    try {
+                        pickContact.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
+                    } catch (_: ActivityNotFoundException) {
+                        onPickContact(false)
+                    }
                 },
                 modifier = Modifier.padding(vertical = 8.dp),
             ) { Text(contact?.let { "Contact: ${it.name}" } ?: "Choose contact") }

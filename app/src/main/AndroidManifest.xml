@@ -26,16 +26,17 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTask"
-            android:taskAffinity="io.github.jcrump97.typinghero.overlay"
+            android:taskAffinity="io.github.jcrump97.typinghero.expand"
             android:theme="@style/Theme.TypingHero.Overlay"
             android:windowSoftInputMode="adjustResize|stateVisible" />
 
+        <!-- Its own task, so opening it never brings back an expand dialog left behind in the background. -->
         <activity
             android:name=".ui.QuickAccessActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTask"
-            android:taskAffinity="io.github.jcrump97.typinghero.overlay"
+            android:taskAffinity="io.github.jcrump97.typinghero.quickaccess"
             android:theme="@style/Theme.TypingHero.Overlay"
             android:windowSoftInputMode="adjustResize|stateVisible" />
 
