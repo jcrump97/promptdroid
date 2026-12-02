@@ -62,7 +62,8 @@ import io.github.jcrump97.typinghero.ui.theme.TypingHeroTheme
 
 /**
  * The small dialog that finishes an expansion needing the user: pick a template, fill in fields,
- * choose a contact. It also reads the clipboard, which Android only allows a focused app to do.
+ * choose a contact. For a template with `{clipboard}` it also reads the clipboard, once, which Android
+ * only allows a focused app to do.
  */
 class ExpandActivity : ComponentActivity() {
 
@@ -93,6 +94,7 @@ class ExpandActivity : ComponentActivity() {
                         snippet = snippet,
                         clipboard = clipboard.value,
                         focused = hasFocus.value,
+                        onNeedClipboard = ::readClipboard,
                         onPickContact = { pickingContact = true },
                         onDone = { result, index -> finishWith(result, index) },
                     )
@@ -103,12 +105,19 @@ class ExpandActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(focused: Boolean) {
         super.onWindowFocusChanged(focused)
-        if (focused) {
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.value = cm.primaryClip?.takeIf { it.itemCount > 0 }
-                ?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
-            hasFocus.value = true
-        }
+        if (focused) hasFocus.value = true
+    }
+
+    /**
+     * Reads the clipboard for a template that uses it. Only called once the dialog has focus and the
+     * template is known, and only the first time, so the system's "pasted from your clipboard" notice
+     * appears only for snippets that really use the clipboard.
+     */
+    private fun readClipboard() {
+        if (clipboard.value != null || !hasFocus.value) return
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.value = cm.primaryClip?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
     }
 
     private fun finishWith(result: RenderResult?, index: Int) {
@@ -157,6 +166,7 @@ private fun ExpandScreen(
     snippet: Snippet,
     clipboard: String?,
     focused: Boolean,
+    onNeedClipboard: () -> Unit,
     onPickContact: () -> Unit,
     onDone: (RenderResult?, Int) -> Unit,
 ) {
@@ -179,7 +189,7 @@ private fun ExpandScreen(
                     TextButton(onClick = { onDone(null, -1) }) { Text("Cancel") }
                 }
             } else {
-                FormStep(pending, snippet, index, clipboard, focused, lookup, onPickContact, onDone)
+                FormStep(pending, snippet, index, clipboard, focused, lookup, onNeedClipboard, onPickContact, onDone)
             }
         }
     }
@@ -215,10 +225,15 @@ private fun FormStep(
     clipboard: String?,
     focused: Boolean,
     lookup: (String) -> Snippet?,
+    onNeedClipboard: () -> Unit,
     onPickContact: () -> Unit,
     onDone: (RenderResult?, Int) -> Unit,
 ) {
     val req = remember(index) { Renderer.requirements(snippet, index, lookup) }
+    LaunchedEffect(req.needsClipboard, focused) {
+        if (req.needsClipboard && focused) onNeedClipboard()
+    }
+    val clipboardReady = !req.needsClipboard || clipboard != null
     val values = remember(index) {
         mutableStateMapOf<String, String>().apply {
             req.fields.forEach { f ->
@@ -238,14 +253,15 @@ private fun FormStep(
         pending.caseStyle,
     )
 
-    // Nothing to ask: this only came here to read the clipboard, so insert as soon as it is read.
+    // Nothing to ask (a picked version with no fill-ins, or one that only needs the clipboard):
+    // insert as soon as the clipboard is read, if it is needed at all.
     if (req.isSilent) {
-        LaunchedEffect(focused, clipboard) {
-            if (focused && clipboard != null) onDone(render(), index)
+        LaunchedEffect(focused, clipboardReady) {
+            if (focused && clipboardReady) onDone(render(), index)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.padding(end = 12.dp))
-            Text("Reading clipboard…")
+            Text(if (req.needsClipboard) "Reading clipboard…" else "Inserting…")
         }
         return
     }
@@ -305,7 +321,7 @@ private fun FormStep(
         TextButton(onClick = { onDone(null, index) }) { Text("Cancel") }
         TextButton(
             onClick = { onDone(render(), index) },
-            enabled = !req.needsContact || contact != null,
+            enabled = clipboardReady && (!req.needsContact || contact != null),
         ) { Text("Insert", fontWeight = FontWeight.Bold) }
     }
 }
