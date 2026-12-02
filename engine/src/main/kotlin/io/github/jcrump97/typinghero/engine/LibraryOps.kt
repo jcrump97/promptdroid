@@ -51,6 +51,20 @@ object LibraryOps {
         library.snippets.groupBy { it.keyword }.filter { it.value.size > 1 }.keys
 
     /**
+     * Enabled keywords, other than snippet [excludeId]'s, that start with [keyword] or that [keyword] starts
+     * with. Expansion fires as soon as a keyword is typed, so the shorter of the two makes the longer one
+     * impossible to type. Case is ignored unless both keywords are case-sensitive, as in matching.
+     */
+    fun prefixConflicts(library: Library, keyword: String, caseSensitive: Boolean, excludeId: String?): List<String> {
+        if (keyword.isEmpty()) return emptyList()
+        return library.snippets.filter { other ->
+            if (other.id == excludeId || !other.enabled || other.keyword.length == keyword.length) return@filter false
+            val ignoreCase = !(other.caseSensitive && caseSensitive)
+            other.keyword.startsWith(keyword, ignoreCase) || keyword.startsWith(other.keyword, ignoreCase)
+        }.map { it.keyword }
+    }
+
+    /**
      * Merges CSV rows: a snippet with the same keyword gets the imported templates, name, folder and
      * mode; anything else is added. Usage counts and ids of existing snippets are kept.
      */

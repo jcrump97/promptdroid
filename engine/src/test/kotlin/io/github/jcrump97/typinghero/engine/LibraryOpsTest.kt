@@ -90,4 +90,22 @@ class LibraryOpsTest {
         val added = LibraryOps.applyEdit(base, Snippet(id = "n", keyword = ",new", useCount = 0))
         assertEquals(listOf("a", "n"), added.snippets.map { it.id })
     }
+
+    @Test fun prefixKeywordsAreReported() {
+        val lib = Library(
+            snippets = listOf(
+                Snippet(id = "1", keyword = ",a"),
+                Snippet(id = "2", keyword = ",addr"),
+                Snippet(id = "3", keyword = ",ADDRESS", caseSensitive = true),
+                Snippet(id = "4", keyword = ",add", enabled = false),
+                Snippet(id = "5", keyword = ",b"),
+            ),
+        )
+        assertEquals(listOf(",a", ",ADDRESS"), LibraryOps.prefixConflicts(lib, ",addr", caseSensitive = false, excludeId = "2"))
+        // Both case-sensitive and differing in case: no conflict.
+        assertEquals(listOf(",a"), LibraryOps.prefixConflicts(lib, ",addr", caseSensitive = true, excludeId = "2"))
+        assertEquals(listOf(",addr", ",ADDRESS"), LibraryOps.prefixConflicts(lib, ",a", caseSensitive = false, excludeId = "1"))
+        assertEquals(emptyList<String>(), LibraryOps.prefixConflicts(lib, ",b", caseSensitive = false, excludeId = "5"))
+        assertEquals(emptyList<String>(), LibraryOps.prefixConflicts(lib, "", caseSensitive = false, excludeId = null))
+    }
 }

@@ -102,6 +102,16 @@ private val TemplatesSaver = listSaver<SnapshotStateList<TextFieldValue>, Any>(
     },
 )
 
+/** Says which keyword can't be typed because a shorter one expands first. */
+private fun prefixWarning(keyword: String, conflicts: List<String>): String {
+    val shorter = conflicts.filter { it.length < keyword.length }
+    val longer = conflicts.filter { it.length > keyword.length }
+    return buildList {
+        if (shorter.isNotEmpty()) add("${shorter.joinToString()} expands before $keyword can be typed.")
+        if (longer.isNotEmpty()) add("$keyword expands before ${longer.joinToString()} can be typed.")
+    }.joinToString(" ")
+}
+
 private fun List<TextFieldValue>.toMutableStateList() = mutableStateListOf<TextFieldValue>().also { it.addAll(this) }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,6 +139,9 @@ fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
 
     val transformList = transforms.split(',').filter { it.isNotBlank() }
+    val conflicts = remember(lib, keyword, caseSensitive) {
+        LibraryOps.prefixConflicts(lib, keyword.trim(), caseSensitive, excludeId = base.id.ifEmpty { null })
+    }
     fun draft(): Snippet = base.copy(
         id = base.id.ifEmpty { LibraryOps.newId() },
         keyword = keyword.trim(),
@@ -193,7 +206,13 @@ fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit) {
                 value = keyword,
                 onValueChange = { keyword = it.filterNot { c -> c == '\n' } },
                 label = { Text("Keyword") },
-                supportingText = { Text(error ?: "What you type to expand, like ,addr") },
+                supportingText = {
+                    Text(
+                        error
+                            ?: conflicts.takeIf { it.isNotEmpty() }?.let { prefixWarning(keyword.trim(), it) }
+                            ?: "What you type to expand, like ,addr",
+                    )
+                },
                 isError = error != null,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
