@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.TypingHero" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.PromptDroid" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowBackground">@color/background</item>
     </style>
 
     <!-- Transparent window over the app being typed in; Compose draws the card. -->
-    <style name="Theme.TypingHero.Overlay" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.PromptDroid.Overlay" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowNoTitle">true</item>

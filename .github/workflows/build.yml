@@ -67,10 +67,10 @@ jobs:
         run: |
           if [ "$SIGNED" = "true" ]; then
             apk=app/build/outputs/apk/release/app-release.apk
-            name="typing-hero-1.0.0-build${GITHUB_RUN_NUMBER}.apk"
+            name="promptdroid-1.0.0-build${GITHUB_RUN_NUMBER}.apk"
           else
             apk=app/build/outputs/apk/debug/app-debug.apk
-            name="typing-hero-1.0.0-build${GITHUB_RUN_NUMBER}-debug.apk"
+            name="promptdroid-1.0.0-build${GITHUB_RUN_NUMBER}-debug.apk"
           fi
           test -f "$apk" || { echo "::error::No APK was produced"; ls -R app/build/outputs/apk; exit 1; }
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
@@ -83,7 +83,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: typing-hero-apk
+          name: promptdroid-apk
           path: dist/*.apk
           if-no-files-found: error
           retention-days: 90
@@ -97,7 +97,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: typing-hero-apk
+          name: promptdroid-apk
           path: dist
       - name: Publish the APK to a GitHub Release
         env:
@@ -108,4 +108,4 @@ jobs:
             exit 1
           fi
           gh release create "$GITHUB_REF_NAME" dist/*.apk \
-            --repo "$GITHUB_REPOSITORY" --title "Typing Hero $GITHUB_REF_NAME" --notes "Signed APK. Install steps are in the README."
+            --repo "$GITHUB_REPOSITORY" --title "PromptDroid $GITHUB_REF_NAME" --notes "Signed APK. Install steps are in the README."

@@ -3,42 +3,108 @@
 # secrets, so CI can build signed APKs that install over each other.
 #
 # Needs: keytool (any JDK 17+), openssl, and the GitHub CLI signed in (`gh auth login`).
-# Usage: scripts/create-signing-key.sh [owner/repo]     (default: jcrump97/typing-hero)
+# Usage: BACKUP_DIR=~/promptdroid-key scripts/create-signing-key.sh [owner/repo]
+#        (default repo: jcrump97/typing-hero)
 #
-# Nothing is printed or written to the repository. The key lives only in the secrets afterwards;
-# pass KEEP_COPY=/path/to/typing-hero.jks to also keep a copy somewhere safe.
+# BACKUP_DIR must be a new folder outside the repository; the script makes it. It writes the key
+# (promptdroid-release.jks) and its alias and passwords (promptdroid-signing.txt) there, readable
+# only by you, before it sets any secret. GitHub never shows a secret again, so this backup is the
+# only way to recover the key: move both files into your password manager, then delete the folder.
+# No password is printed and nothing is written to the repository.
 set -euo pipefail
 
 repo="${1:-jcrump97/typing-hero}"
-alias_name="typinghero"
+alias_name="promptdroid"
+repo_root="$(cd "$(dirname "$0")/.." && pwd -P)"
 
 for cmd in keytool openssl gh base64; do
   command -v "$cmd" >/dev/null || { echo "Missing $cmd" >&2; exit 1; }
 done
 
-if gh secret list --repo "$repo" | grep -q '^TH_KEYSTORE_BASE64'; then
+if [ -z "${BACKUP_DIR:-}" ]; then
+  echo "Set BACKUP_DIR to a folder outside the repository for the key backup, for example:" >&2
+  echo "  BACKUP_DIR=~/promptdroid-key $0 $repo" >&2
+  exit 1
+fi
+
+case "$BACKUP_DIR" in /*) backup="$BACKUP_DIR" ;; *) backup="$PWD/$BACKUP_DIR" ;; esac
+backup="${backup%/}"
+# A . or .. after a folder that doesn't exist yet can't be resolved here, so neither is allowed.
+case "/$backup/" in
+  */./* | */../*)
+    echo "BACKUP_DIR can't contain . or .. folders; give the full path, like ~/promptdroid-key." >&2
+    exit 1
+    ;;
+esac
+
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+# True when $1 is the repository or inside it. Letter case is ignored, since macOS and Windows ignore it.
+in_repo() {
+  case "$(lower "$1")/" in "$(lower "$repo_root")/"*) return 0 ;; esac
+  return 1
+}
+# Resolve the deepest folder that already exists, so a symlink can't point back into the repository.
+existing="$backup"
+while [ ! -d "$existing" ]; do existing="$(dirname "$existing")"; done
+if in_repo "$(cd "$existing" && pwd -P)${backup#"$existing"}"; then
+  echo "BACKUP_DIR must be outside the repository, so the key is never committed." >&2
+  exit 1
+fi
+
+key_file="$backup/promptdroid-release.jks"
+notes_file="$backup/promptdroid-signing.txt"
+if [ -e "$backup" ] || [ -L "$backup" ]; then
+  echo "$backup already exists. Give BACKUP_DIR a new folder name; the script makes the folder, so deleting it afterwards removes only the backup." >&2
+  exit 1
+fi
+
+# A failed listing must not read as "no key yet", or the script would replace the key.
+if ! existing_secrets="$(gh secret list --repo "$repo")"; then
+  echo "Couldn't list the secrets of $repo, so the script can't tell whether a signing key exists. Check \`gh auth status\` and that you can admin $repo, then try again." >&2
+  exit 1
+fi
+if printf '%s\n' "$existing_secrets" | grep -q '^TH_KEYSTORE_BASE64'; then
   echo "TH_KEYSTORE_BASE64 already exists in $repo. Replacing it would stop updates installing over the current app." >&2
   echo "Delete the secret first if you really mean to start with a new key." >&2
   exit 1
 fi
 
+umask 077
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 pass="$(openssl rand -base64 32 | tr -d '/+=' | cut -c1-32)"
 
-keytool -genkeypair -v -keystore "$work/release.jks" -storetype PKCS12 \
+# The password goes through the environment, since other accounts on the computer can read a
+# program's command line while it runs.
+PD_SIGNING_PASS="$pass" keytool -genkeypair -v -keystore "$work/release.jks" -storetype PKCS12 \
   -alias "$alias_name" -keyalg RSA -keysize 4096 -validity 10000 \
-  -storepass "$pass" -keypass "$pass" \
-  -dname "CN=Typing Hero, O=Personal" >/dev/null 2>&1
+  -storepass:env PD_SIGNING_PASS -keypass:env PD_SIGNING_PASS \
+  -dname "CN=PromptDroid, O=Personal" >/dev/null 2>&1
+
+# The backup comes first: if it can't be written, no secret is set and nothing is lost.
+mkdir -p "$(dirname "$backup")"
+mkdir -m 700 "$backup"
+if in_repo "$(cd "$backup" && pwd -P)"; then
+  rmdir "$backup"
+  echo "BACKUP_DIR must be outside the repository, so the key is never committed." >&2
+  exit 1
+fi
+cp "$work/release.jks" "$key_file"
+cat > "$notes_file" <<NOTES
+PromptDroid release signing key for $repo, made $(date -u +%Y-%m-%d).
+Key file: promptdroid-release.jks (PKCS12)
+Key alias: $alias_name
+Keystore password: $pass
+Key password: $pass
+To restore the GitHub secrets, set TH_KEYSTORE_BASE64 to the key file in base64 and the others from these lines.
+NOTES
+chmod 600 "$key_file" "$notes_file"
 
 base64 < "$work/release.jks" | tr -d '\n' | gh secret set TH_KEYSTORE_BASE64 --repo "$repo"
 printf '%s' "$pass" | gh secret set TH_KEYSTORE_PASSWORD --repo "$repo"
 printf '%s' "$pass" | gh secret set TH_KEY_PASSWORD --repo "$repo"
 printf '%s' "$alias_name" | gh secret set TH_KEY_ALIAS --repo "$repo"
 
-if [ -n "${KEEP_COPY:-}" ]; then
-  cp "$work/release.jks" "$KEEP_COPY"
-  echo "Kept a copy of the key at $KEEP_COPY (its password is in the TH_KEYSTORE_PASSWORD secret only)."
-fi
-
 echo "Signing key stored in $repo. Re-run the Build workflow to get a signed APK."
+echo "Backup written to $backup (the key file and its passwords)."
+echo "Move both files into your password manager, then delete that folder."

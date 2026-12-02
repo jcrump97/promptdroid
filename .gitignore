@@ -11,3 +11,5 @@ captures/
 *.keystore
 *.apk
 *.aab
+# Signing key backups (scripts/create-signing-key.sh)
+promptdroid-signing.txt
