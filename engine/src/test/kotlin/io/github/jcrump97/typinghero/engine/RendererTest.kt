@@ -140,6 +140,25 @@ class RendererTest {
         assertEquals("a;b", r("{choice:X=a\\;b;c}"))
     }
 
+    @Test fun everyReadmeEscapeKeepsItsCharacter() {
+        assertEquals("10:30", r("{input:Time=10\\:30}"))
+        assertEquals("a|b", r("{choice:X=a\\|b;c}"))
+        assertEquals("a}b", r("{input:X=a\\}b}"))
+    }
+
+    @Test fun lowerAndCapitalizeTransforms() {
+        val e = env.copy(clipboard = "hello WORLD")
+        assertEquals("hello world", r("{clipboard|lower}", e))
+        assertEquals("Hello WORLD", r("{clipboard|capitalize}", e))
+    }
+
+    @Test fun readmeDateExamplesAsWritten() {
+        assertEquals("Nov 17", r("{date:-2w:MMM d}"))
+        assertEquals("2026-01-01", r("{date:soy:yyyy-MM-dd}"))
+        assertEquals("2026-12-31", r("{date:eoy:yyyy-MM-dd}"))
+        assertEquals("2026-12-01", r("{date:som:yyyy-MM-dd}"))
+    }
+
     @Test fun randomPicksAnOption() {
         val out = r("{random:a;b;c}", env.copy(random = Random(7)))
         assertTrue(out in setOf("a", "b", "c"))
