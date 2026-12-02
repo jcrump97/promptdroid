@@ -78,8 +78,13 @@ class ExpanderService : AccessibilityService() {
             // field (focus, a new screen, scrolling) takes it away rather than leave it floating.
             AccessibilityEvent.TYPE_VIEW_FOCUSED,
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> overlay.hide()
-            // A text field scrolls its own text as it grows; only a page or list scrolling moves the field.
-            AccessibilityEvent.TYPE_VIEW_SCROLLED -> if (event.source?.isEditable != true) overlay.hide()
+            // Only a page or list scrolling in the field's own window moves the field. A text field
+            // scrolls its own text as it grows, and other windows (the keyboard's suggestion strip, the
+            // other side of a split screen) scroll without moving it.
+            AccessibilityEvent.TYPE_VIEW_SCROLLED ->
+                if (overlay.isShowing && event.windowId == overlay.anchorWindowId && event.source?.isEditable != true) {
+                    overlay.hide()
+                }
         }
     }
 

@@ -29,6 +29,13 @@ class SuggestionOverlay(private val service: AccessibilityService) {
     private var row: LinearLayout? = null
     private var params: WindowManager.LayoutParams? = null
 
+    /** Whether the row is on screen. */
+    val isShowing: Boolean get() = root?.isAttachedToWindow == true
+
+    /** The window of the field the row is placed by, or -1 when the row isn't showing. */
+    var anchorWindowId: Int = -1
+        private set
+
     private fun dp(v: Int): Int = TypedValue.applyDimension(
         TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), service.resources.displayMetrics,
     ).toInt()
@@ -43,6 +50,7 @@ class SuggestionOverlay(private val service: AccessibilityService) {
         row.removeAllViews()
         for (s in suggestions) row.addView(chip(s, onPick))
 
+        anchorWindowId = node.windowId
         val field = Rect()
         node.getBoundsInScreen(field)
         val screenH = service.resources.displayMetrics.heightPixels
@@ -62,6 +70,7 @@ class SuggestionOverlay(private val service: AccessibilityService) {
     }
 
     fun hide() {
+        anchorWindowId = -1
         val r = root ?: return
         if (r.isAttachedToWindow) {
             try {
