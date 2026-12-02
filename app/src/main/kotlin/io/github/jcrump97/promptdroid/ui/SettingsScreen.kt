@@ -192,7 +192,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             ListItem(
                 headlineContent = { Text("Export CSV") },
                 supportingContent = { Text("For spreadsheets and other apps. Back up keeps everything else.") },
-                modifier = Modifier.clickable { exportCsv.launch("typing-hero-${LocalDate.now()}.csv") },
+                modifier = Modifier.clickable { exportCsv.launch("promptdroid-${LocalDate.now()}.csv") },
             )
             ListItem(
                 headlineContent = { Text("Import CSV") },
@@ -202,7 +202,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             ListItem(
                 headlineContent = { Text("Back up") },
                 supportingContent = { Text("Everything, including settings, as one file") },
-                modifier = Modifier.clickable { backup.launch("typing-hero-backup-${LocalDate.now()}.json") },
+                modifier = Modifier.clickable { backup.launch("promptdroid-backup-${LocalDate.now()}.json") },
             )
             ListItem(
                 headlineContent = { Text("Restore") },
@@ -212,7 +212,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 
             HorizontalDivider()
             Text(
-                "Typing Hero ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}). Your snippets stay on this phone.",
+                "PromptDroid ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}). Your snippets stay on this phone.",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(16.dp),
             )

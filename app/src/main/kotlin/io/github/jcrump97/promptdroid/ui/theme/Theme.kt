@@ -30,7 +30,7 @@ private val Dark = darkColorScheme(
     tertiaryContainer = Color(0xFF5A4300),
 )
 
-/** App theme. Uses the wallpaper colors on Android 12+ and the Typing Hero violet before that. */
+/** App theme. Uses the wallpaper colors on Android 12+ and the PromptDroid violet before that. */
 @Composable
 fun PromptDroidTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()

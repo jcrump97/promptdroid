@@ -42,8 +42,8 @@ test('other attribution footer wordings are refused', () => {
 });
 
 test('the PR title needs a tag', () => {
-  assert.deepEqual(checkPrTitle('(feat) Typing Hero v1'), []);
-  assert.equal(checkPrTitle('Typing Hero v1').length, 1);
+  assert.deepEqual(checkPrTitle('(feat) PromptDroid v1'), []);
+  assert.equal(checkPrTitle('PromptDroid v1').length, 1);
 });
 
 test('footers naming any listed tool, emphasised or oddly spaced, are refused', () => {

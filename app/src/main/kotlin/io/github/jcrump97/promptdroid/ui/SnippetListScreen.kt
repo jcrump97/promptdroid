@@ -89,7 +89,7 @@ fun SnippetListScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Typing Hero") },
+                title = { Text("PromptDroid") },
                 actions = {
                     IconButton(onClick = onHelp) { Icon(Icons.Default.Info, contentDescription = "Variable guide") }
                     IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, contentDescription = "Settings") }
@@ -222,7 +222,7 @@ private fun UnreadableBanner(partlyRestored: Boolean) {
                         scope.launch { message = withContext(Dispatchers.IO) { LibraryRepository.restoreUnreadable() } }
                     }) { Text("Restore") }
                 }
-                TextButton(onClick = { saveCopy.launch("typing-hero-unreadable.json") }) { Text("Save a copy") }
+                TextButton(onClick = { saveCopy.launch("promptdroid-unreadable.json") }) { Text("Save a copy") }
                 TextButton(onClick = { LibraryRepository.dismissUnreadable() }) { Text("Dismiss") }
             }
         }
@@ -239,10 +239,10 @@ private fun ServiceBanner() {
         Column(Modifier.padding(16.dp)) {
             Row {
                 Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                Text("Typing Hero is off", style = MaterialTheme.typography.titleMedium)
+                Text("PromptDroid is off", style = MaterialTheme.typography.titleMedium)
             }
             Text(
-                "Turn on Typing Hero under Accessibility so it can expand keywords in other apps. " +
+                "Turn on PromptDroid under Accessibility so it can expand keywords in other apps. " +
                     "If the switch is greyed out, open App info, tap the ⋮ menu and choose Allow restricted settings first.",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(vertical = 8.dp),

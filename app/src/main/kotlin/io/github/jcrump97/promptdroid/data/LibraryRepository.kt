@@ -118,7 +118,7 @@ object LibraryRepository {
             "Restored ${lib.snippets.size} snippets"
         } catch (e: BackupCodec.BackupException) {
             if (e.newerVersion) {
-                "That file is from a newer version of Typing Hero. Update the app, then restore it."
+                "That file is from a newer version of PromptDroid. Update the app, then restore it."
             } else {
                 "That file is too damaged to read. It's kept, so you can still save a copy."
             }

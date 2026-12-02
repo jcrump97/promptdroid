@@ -1,23 +1,25 @@
-# Typing Hero
+# PromptDroid
 
 A private text expander for Android. Type a short keyword like `,addr` in any app and it becomes your full address. It works with any keyboard, on-screen or connected, and keeps everything on your phone.
 
 ## Install
 
-1. Open the latest successful run of the **Build** workflow (Actions tab), download the `typing-hero-apk` artifact and unzip it. Tagged versions are also attached to Releases.
-2. Copy `typing-hero-<version>.apk` to the phone and open it. Allow your browser or file manager to install apps when Android asks.
-3. Open **Typing Hero**. The banner at the top takes you to Accessibility settings: choose **Typing Hero** and turn it on.
-4. **Android 13 and later:** if that switch is greyed out or says the setting is restricted, go to Settings › Apps › Typing Hero, tap the **⋮** menu, choose **Allow restricted settings**, then go back to step 3. Android does this for every app installed from a file.
+1. Open the latest successful run of the **Build** workflow (Actions tab), download the `promptdroid-apk` artifact and unzip it. Tagged versions are also attached to Releases.
+2. Copy `promptdroid-<version>.apk` to the phone and open it. Allow your browser or file manager to install apps when Android asks.
+3. Open **PromptDroid**. The banner at the top takes you to Accessibility settings: choose **PromptDroid** and turn it on.
+4. **Android 13 and later:** if that switch is greyed out or says the setting is restricted, go to Settings › Apps › PromptDroid, tap the **⋮** menu, choose **Allow restricted settings**, then go back to step 3. Android does this for every app installed from a file.
 
 Updates install over the old version and keep your snippets, as long as they come from this repository's builds (they are signed with the same key).
 
+The app was first built as Typing Hero. A Typing Hero build installs as a separate app, so to move your snippets: in Typing Hero, open Settings and tap **Back up**, install PromptDroid, tap **Restore** in its Settings and pick that file, then uninstall Typing Hero.
+
 ## Using it
 
-- **Snippets** have a keyword, optional name and folder, and one or more versions of text. With several versions, Typing Hero uses the first, asks you, picks at random, or takes turns.
+- **Snippets** have a keyword, optional name and folder, and one or more versions of text. With several versions, PromptDroid uses the first, asks you, picks at random, or takes turns.
 - **Expanding** happens as you type the keyword's last character, with the on-screen keyboard or a connected one. Deleting back to a keyword never expands it. A keyword that starts another one (`,a` and `,addr`), or sits inside it, expands first, so the editor warns you when one of yours would cut another off.
 - **Case follows you:** typing `,ADDR` gives the text in capitals, `,Addr` capitalizes the first letter. Turn on *Match case exactly* to switch this off.
 - **Suggestions** appear above the field as you type the start of a keyword. Tap one to insert it. They go away when the page scrolls or focus moves.
-- **Quick Access** searches all snippets and inserts one at the cursor. Open it from the accessibility shortcut button, or add the **Typing Hero** tile to Quick Settings. If the service is off or no text field has focus, it copies the snippet instead, the same way it would insert it: it follows the snippet's version mode and asks for any fill-ins, contact or clipboard first.
+- **Quick Access** searches all snippets and inserts one at the cursor. Open it from the accessibility shortcut button, or add the **PromptDroid** tile to Quick Settings. If the service is off or no text field has focus, it copies the snippet instead, the same way it would insert it: it follows the snippet's version mode and asks for any fill-ins, contact or clipboard first.
 - **Import and export** CSV (`keyword,name,folder,template,mode,case_sensitive,enabled,word_boundary,transforms`; one row per version) and **back up / restore** everything as JSON, from Settings. Only keyword and template are required, so other apps' CSVs import too. Snippets that share a keyword come back from a CSV as one snippet, so use a backup to move a whole library. A file where most rows can't be read is refused. If the app's own snippet file is ever damaged, the snippet list offers to restore what can still be read and to save a copy of the file.
 
 ## Variables
@@ -51,9 +53,9 @@ Auto-send after expanding, keyboard actions after expanding (like pressing Enter
 
 ## Privacy
 
-Typing Hero has no internet permission. The accessibility service reads the text field you are typing in to find keywords and never reads password fields. Nothing is stored except your snippets, settings and how often each snippet is used.
+PromptDroid has no internet permission. The accessibility service reads the text field you are typing in to find keywords and never reads password fields. Nothing is stored except your snippets, settings and how often each snippet is used.
 
-A few apps refuse text typed in by an accessibility service. There Typing Hero pastes the expansion instead, then clears the clipboard so the snippet doesn't stay there. On Android 9 and lower it puts back what you had copied. On Android 10 and later it usually can't read your clipboard, so what you had copied before is lost.
+A few apps refuse text typed in by an accessibility service. There PromptDroid pastes the expansion instead, then clears the clipboard so the snippet doesn't stay there. On Android 9 and lower it puts back what you had copied. On Android 10 and later it usually can't read your clipboard, so what you had copied before is lost.
 
 ## Signing
 

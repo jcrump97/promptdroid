@@ -13,7 +13,7 @@ object TextFields {
         return text
     }
 
-    /** A field Typing Hero may act on: editable and not a password. */
+    /** A field PromptDroid may act on: editable and not a password. */
     fun isTypingTarget(node: AccessibilityNodeInfo?): Boolean =
         node != null && node.isEditable && !node.isPassword
 

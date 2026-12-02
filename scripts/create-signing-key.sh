@@ -6,11 +6,11 @@
 # Usage: scripts/create-signing-key.sh [owner/repo]     (default: jcrump97/typing-hero)
 #
 # Nothing is printed or written to the repository. The key lives only in the secrets afterwards;
-# pass KEEP_COPY=/path/to/typing-hero.jks to also keep a copy somewhere safe.
+# pass KEEP_COPY=/path/to/promptdroid.jks to also keep a copy somewhere safe.
 set -euo pipefail
 
 repo="${1:-jcrump97/typing-hero}"
-alias_name="typinghero"
+alias_name="promptdroid"
 
 for cmd in keytool openssl gh base64; do
   command -v "$cmd" >/dev/null || { echo "Missing $cmd" >&2; exit 1; }
@@ -29,7 +29,7 @@ pass="$(openssl rand -base64 32 | tr -d '/+=' | cut -c1-32)"
 keytool -genkeypair -v -keystore "$work/release.jks" -storetype PKCS12 \
   -alias "$alias_name" -keyalg RSA -keysize 4096 -validity 10000 \
   -storepass "$pass" -keypass "$pass" \
-  -dname "CN=Typing Hero, O=Personal" >/dev/null 2>&1
+  -dname "CN=PromptDroid, O=Personal" >/dev/null 2>&1
 
 base64 < "$work/release.jks" | tr -d '\n' | gh secret set TH_KEYSTORE_BASE64 --repo "$repo"
 printf '%s' "$pass" | gh secret set TH_KEYSTORE_PASSWORD --repo "$repo"

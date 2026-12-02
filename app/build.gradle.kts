@@ -14,7 +14,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "io.github.jcrump97.typinghero"
+        applicationId = "io.github.jcrump97.promptdroid"
         minSdk = 26
         targetSdk = 35
         // CI run numbers only go up, so every build installs over the previous one.

@@ -1,6 +1,6 @@
-# AGENTS.md — Engineering Contract for Typing Hero
+# AGENTS.md — Engineering Contract for PromptDroid
 
-> **Purpose**: The rules for any AI coding agent (or person) working on **Typing Hero**, a private Android text expander that replaces typed keywords with snippets in any app.
+> **Purpose**: The rules for any AI coding agent (or person) working on **PromptDroid**, a private Android text expander that replaces typed keywords with snippets in any app.
 
 ## 1. Guiding Principles
 1. **On-device only**: Snippets, settings and usage counts live in app-private storage (`library.json`). The app has no network permission, no analytics and no cloud sync. Do not add the `INTERNET` permission.
@@ -8,7 +8,7 @@
 3. **Logic lives in `:engine`**: Matching, template parsing, variables, transforms, CSV and backup are pure Kotlin in `engine/` with unit tests. `app/` only wires Android to the engine. If logic can be tested without Android, it belongs in the engine.
 4. **Ask the platform, not a permission**: Prefer flows that need no runtime permission (the contact picker instead of `READ_CONTACTS`, an accessibility overlay instead of `SYSTEM_ALERT_WINDOW`). Clipboard reads happen in `ExpandActivity` because Android 10+ blocks background reads.
 5. **No new dependencies without the maintainer's approval.** Everything is in `gradle/libs.versions.toml`.
-6. **Original design**: Typing Hero is inspired by an existing app's features. Do not copy its name in code, its art, icons, copy or layouts.
+6. **Original design**: PromptDroid is inspired by the features of an existing text expander. Do not copy that app's name, art, icons, copy or layouts.
 
 ## 2. Commits & CI
 - **Commit prefix**: Every commit message starts with a type tag: `(feat)`, `(fix)`, `(doc)`, `(chore)`, `(test)`, `(refactor)`, `(security)` or `(perf)`. The pull request title too, since it becomes the squash commit.

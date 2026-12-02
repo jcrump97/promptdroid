@@ -14,6 +14,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "typing-hero"
+rootProject.name = "promptdroid"
 
 include(":engine", ":app")

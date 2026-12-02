@@ -107,6 +107,23 @@ class LibraryOpsTest {
         }
     }
 
+    @Test fun backupErrorsNameTheApp() {
+        for (read in listOf<(String) -> Unit>({ BackupCodec.decode(it) }, { BackupCodec.salvage(it) })) {
+            try {
+                read("not json")
+                fail("read a file that is not JSON")
+            } catch (e: BackupCodec.BackupException) {
+                assertEquals("Not a PromptDroid backup", e.message)
+            }
+            try {
+                read("""{"version":99}""")
+                fail("read a newer version")
+            } catch (e: BackupCodec.BackupException) {
+                assertEquals("This backup is from a newer version of PromptDroid", e.message)
+            }
+        }
+    }
+
     @Test fun applyEditKeepsUsageChangedWhileEditing() {
         val opened = Snippet(id = "r", keyword = ",rr", templates = listOf("a", "b", "c"), mode = SelectionMode.ROUND_ROBIN)
         // The service expands the snippet twice while the editor is open.

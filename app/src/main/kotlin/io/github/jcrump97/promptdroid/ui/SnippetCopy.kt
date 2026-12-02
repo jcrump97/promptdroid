@@ -45,6 +45,6 @@ object SnippetCopy {
 
     fun copyText(context: Context, text: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("Typing Hero", text))
+        cm.setPrimaryClip(ClipData.newPlainText("PromptDroid", text))
     }
 }

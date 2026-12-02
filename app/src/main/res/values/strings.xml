@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Typing Hero</string>
+    <string name="app_name">PromptDroid</string>
     <string name="tile_label">Quick Access</string>
     <string name="accessibility_summary">Expands your keywords into snippets in any app.</string>
-    <string name="accessibility_description">Typing Hero reads the text field you are typing in so it can replace a keyword with its snippet. It only acts on text fields, skips password fields, keeps everything on this phone, and sends nothing anywhere.</string>
+    <string name="accessibility_description">PromptDroid reads the text field you are typing in so it can replace a keyword with its snippet. It only acts on text fields, skips password fields, keeps everything on this phone, and sends nothing anywhere.</string>
 </resources>

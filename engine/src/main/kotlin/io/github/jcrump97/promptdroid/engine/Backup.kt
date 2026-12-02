@@ -34,9 +34,9 @@ object BackupCodec {
         val lib = try {
             json.decodeFromString(Library.serializer(), text)
         } catch (e: SerializationException) {
-            throw BackupException("Not a Typing Hero backup", e)
+            throw BackupException("Not a PromptDroid backup", e)
         } catch (e: IllegalArgumentException) {
-            throw BackupException("Not a Typing Hero backup", e)
+            throw BackupException("Not a PromptDroid backup", e)
         }
         if (lib.version > Library.CURRENT_VERSION) {
             throw newer()
@@ -56,12 +56,12 @@ object BackupCodec {
         val root = try {
             json.parseToJsonElement(text)
         } catch (e: SerializationException) {
-            throw BackupException("Not a Typing Hero backup", e)
-        } as? JsonObject ?: throw BackupException("Not a Typing Hero backup")
+            throw BackupException("Not a PromptDroid backup", e)
+        } as? JsonObject ?: throw BackupException("Not a PromptDroid backup")
         val version = try {
             root["version"]?.jsonPrimitive?.int ?: Library.CURRENT_VERSION
         } catch (e: IllegalArgumentException) {
-            throw BackupException("Not a Typing Hero backup", e)
+            throw BackupException("Not a PromptDroid backup", e)
         }
         if (version > Library.CURRENT_VERSION) throw newer()
 
@@ -84,7 +84,7 @@ object BackupCodec {
         null
     }
 
-    private fun newer() = BackupException("This backup is from a newer version of Typing Hero", newerVersion = true)
+    private fun newer() = BackupException("This backup is from a newer version of PromptDroid", newerVersion = true)
 
     /** A snippet pointing at a missing folder is kept, in no folder. */
     private fun withKnownFolders(lib: Library): Library {

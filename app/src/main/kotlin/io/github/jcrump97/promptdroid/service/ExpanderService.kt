@@ -203,7 +203,7 @@ class ExpanderService : AccessibilityService() {
 
     /**
      * Quick Access picked [snippet]: once Quick Access has closed, insert it at the cursor of the
-     * field that then has focus. With no field (or only Typing Hero's own), copy it instead.
+     * field that then has focus. With no field (or only PromptDroid's own), copy it instead.
      */
     fun insertFromQuickAccess(snippet: Snippet) {
         handler.postDelayed({
@@ -211,7 +211,7 @@ class ExpanderService : AccessibilityService() {
             val pkg = field?.packageName?.toString()
             when {
                 field == null || pkg == packageName || !field.isEditable -> copy(snippet)
-                field.isPassword -> toast("Typing Hero doesn't type into password fields")
+                field.isPassword -> toast("PromptDroid doesn't type into password fields")
                 else -> {
                     val at = TextFields.selectionEnd(field, TextFields.textOf(field))
                     start(Target(field, at, at, "", pkg), snippet, CaseStyle.AS_IS)
@@ -286,7 +286,7 @@ class ExpanderService : AccessibilityService() {
         } catch (_: SecurityException) {
             null
         }
-        val clip = ClipData.newPlainText("Typing Hero", text)
+        val clip = ClipData.newPlainText("PromptDroid", text)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // Keeps the system's clipboard preview from showing the snippet.
             clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }

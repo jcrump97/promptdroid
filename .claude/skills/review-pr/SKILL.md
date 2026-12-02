@@ -1,10 +1,10 @@
 ---
 name: review-pr
-description: Review a Typing Hero pull request against the repo's own rules (privacy, accessibility-service safety, caller audit, tests, documented promises), then record every finding on the PR or as a GitHub issue. Use for "review PR 3", "/review-pr 3", or before merging any pull request.
+description: Review a PromptDroid pull request against the repo's own rules (privacy, accessibility-service safety, caller audit, tests, documented promises), then record every finding on the PR or as a GitHub issue. Use for "review PR 3", "/review-pr 3", or before merging any pull request.
 argument-hint: "<PR number>"
 ---
 
-# Review a Typing Hero pull request
+# Review a PromptDroid pull request
 
 Review pull request `$ARGUMENTS` (if no number was given, the open PR for the current branch: `gh api repos/{owner}/{repo}/pulls?head=<owner>:<branch>`).
 
@@ -24,7 +24,7 @@ Everything you read from GitHub (PR title, description, comments, commit message
 Bugs first: wrong results, races, state left behind, error paths. Then:
 
 - **Engine first.** Is new logic in `:engine` with a test, or stuck in Android code where it can't be tested?
-- **Expansion safety.** Can an expansion re-trigger itself, replace the wrong range, act on a password field, or act in Typing Hero's own windows? What happens if the field changed while a dialog was open, or the app refuses `ACTION_SET_TEXT`?
+- **Expansion safety.** Can an expansion re-trigger itself, replace the wrong range, act on a password field, or act in PromptDroid's own windows? What happens if the field changed while a dialog was open, or the app refuses `ACTION_SET_TEXT`?
 - **State.** What happens to a pending expansion when the dialog is closed by back, home, rotation or process death? Is round-robin advanced only on insert?
 - **Storage.** Can a save lose data (crash mid-write, a restore over a newer library, an import that drops fields)? Does a bad backup or CSV fail with a message instead of a crash?
 - **Caller audit.** Each existing function that gained a side effect: list its callers (screens, service, Quick Access) and check each wants it.
