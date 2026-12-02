@@ -18,23 +18,25 @@ export const FOOTER_TOOLS = ['claude', 'anthropic', 'copilot', 'gemini', 'openai
 // refuse after "created by" in prose.
 export const TRAILER_TOOLS = [...FOOTER_TOOLS, 'cursor'];
 
-const gap = '[^\\S\\r\\n]+'; // spaces or tabs, non-breaking spaces included, but not a line break
+// Spaces or tabs (non-breaking spaces included), or one line break, for a footer wrapped onto two lines.
+const gap = '(?:[^\\S\\r\\n]+|[^\\S\\r\\n]*\\r?\\n[^\\S\\r\\n]*)';
 // A co-author trailer at the start of a line, and a "generated with/by", "created with/by" or "written
-// with/by/using" footer anywhere in a line, the tool name possibly in emphasis or a link. Each name must
+// with/by/using" footer anywhere in a line, the tool name possibly in emphasis, a link or quotes. Each name must
 // stand alone (emphasis marks may touch it), so identifiers that only start like one pass.
 export const ATTRIBUTION_PATTERN =
   `^co-authored-by:.*(?<![a-z0-9])(${TRAILER_TOOLS.join('|')})(?![a-z0-9])|` +
-  `(?<![a-z0-9])(generated|created|written)${gap}(with|by|using)${gap}[*_\\[]*(${FOOTER_TOOLS.join('|')})(?![a-z0-9])`;
+  `(?<![a-z0-9])(generated|created|written)${gap}(with|by|using)${gap}[*_\\["\`]*(${FOOTER_TOOLS.join('|')})(?![a-z0-9])`;
 
 const subject = new RegExp(`^\\((${PREFIXES.join('|')})\\) .+`);
 const attribution = new RegExp(ATTRIBUTION_PATTERN, 'im');
 
 /**
- * True when [text] carries an attribution. The one exemption is a quote that opens and closes on the same
- * line, in double quotes or backticks, which is how a message quotes the rule.
+ * True when [text] carries an attribution. The one exemption is quoting the rule: a quote, in double quotes
+ * or backticks, that opens and closes on the same line and holds the "generated with" phrase itself.
  */
+const quotedRule = /"[^"\r\n]*\b(generated|created|written)\b[^"\r\n]*"|`[^`\r\n]*\b(generated|created|written)\b[^`\r\n]*`/gi;
 function hasAttribution(text) {
-  return attribution.test((text ?? '').replace(/"[^"\r\n]*"|`[^`\r\n]*`/g, '""'));
+  return attribution.test((text ?? '').replace(quotedRule, '""'));
 }
 
 /** The problems with one commit message; empty when it is fine. */

@@ -75,3 +75,11 @@ test('a name that only starts like a tool is fine', () => {
   assert.deepEqual(checkMessage('(fix) Thing\n\nCo-authored-by: Claudette Moore <c@example.com>'), []);
   assert.deepEqual(checkMessage('(fix) Text created by cursor variables keeps its place'), []);
 });
+
+test('quoting only the tool name, or wrapping the footer, is still refused', () => {
+  assert.equal(checkPrBody('Generated with "Claude"').length, 1);
+  assert.equal(checkPrBody('Generated with `Copilot`').length, 1);
+  assert.equal(checkPrBody('Generated with\n[Claude Code](https://claude.com/claude-code)').length, 1);
+  assert.deepEqual(checkPrBody('Generated with care.\n\nClaude reviewed it.'), []);
+  assert.deepEqual(checkPrBody('Says "generated with Claude" in the rule.'), []);
+});
