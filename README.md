@@ -1,6 +1,6 @@
 # Typing Hero
 
-A private text expander for Android. Type a short keyword like `,addr` in any app and it becomes your full address. It works with any on-screen keyboard and keeps everything on your phone. A hardware keyboard on its own doesn't trigger expansions.
+A private text expander for Android. Type a short keyword like `,addr` in any app and it becomes your full address. It works with any keyboard, on-screen or connected, and keeps everything on your phone.
 
 ## Install
 
@@ -14,7 +14,7 @@ Updates install over the old version and keep your snippets, as long as they com
 ## Using it
 
 - **Snippets** have a keyword, optional name and folder, and one or more versions of text. With several versions, Typing Hero uses the first, asks you, picks at random, or takes turns.
-- **Expanding** happens as you type the keyword's last character with the on-screen keyboard. Deleting back to a keyword never expands it. A keyword that starts another one (`,a` and `,addr`) expands first, so the editor warns you about it.
+- **Expanding** happens as you type the keyword's last character, with the on-screen keyboard or a connected one. Deleting back to a keyword never expands it. A keyword that starts another one (`,a` and `,addr`) expands first, so the editor warns you about it.
 - **Case follows you:** typing `,ADDR` gives the text in capitals, `,Addr` capitalizes the first letter. Turn on *Match case exactly* to switch this off.
 - **Suggestions** appear above the field as you type the start of a keyword. Tap one to insert it.
 - **Quick Access** searches all snippets and inserts one at the cursor. Open it from the accessibility shortcut button, or add the **Typing Hero** tile to Quick Settings. If the service is off or no text field has focus, it copies the snippet instead.

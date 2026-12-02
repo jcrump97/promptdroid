@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -85,7 +86,7 @@ class ExpanderService : AccessibilityService() {
         // Only the field the user is typing in, with the keyboard up: an app setting text in a
         // field on its own, in the background, in another split-screen or overlay window, or
         // without a keyboard, never triggers an expansion.
-        if (!TextFields.isTypingTarget(node) || !node.isFocused || !inFocusedWindow(node) || !keyboardShowing()) {
+        if (!TextFields.isTypingTarget(node) || !node.isFocused || !inFocusedWindow(node) || !keyboardInUse()) {
             overlay.hide()
             return
         }
@@ -136,6 +137,13 @@ class ExpanderService : AccessibilityService() {
         } catch (_: RuntimeException) {
             false
         }
+
+    /**
+     * Whether the user can be typing: an on-screen keyboard is showing, or a hardware keyboard is
+     * connected (Android usually hides the on-screen one then).
+     */
+    private fun keyboardInUse(): Boolean =
+        keyboardShowing() || resources.configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
 
     /** Whether a keyboard window is on screen. */
     private fun keyboardShowing(): Boolean =
