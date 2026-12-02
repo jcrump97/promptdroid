@@ -12,22 +12,37 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 export const PREFIXES = ['feat', 'fix', 'doc', 'chore', 'test', 'refactor', 'security', 'perf'];
-// A trailer is refused at the start of a line, and a "generated with/by", "created with/by" or "written
-// with/by/using" footer naming an AI tool anywhere in a line. The one exemption is a mention right after a
-// double quote or a backtick, which is how a message quotes the rule.
+// AI tools named in a footer. Every one of them is also refused in a co-author trailer.
+export const FOOTER_TOOLS = ['claude', 'anthropic', 'copilot', 'gemini', 'openai', 'chatgpt', 'codex', 'devin'];
+// Refused in a co-author trailer only: "cursor" is too common a word in this app (the cursor variable) to
+// refuse after "created by" in prose.
+export const TRAILER_TOOLS = [...FOOTER_TOOLS, 'cursor'];
+
+const gap = '[^\\S\\r\\n]+'; // spaces or tabs, non-breaking spaces included, but not a line break
+// A co-author trailer at the start of a line, and a "generated with/by", "created with/by" or "written
+// with/by/using" footer anywhere in a line, the tool name possibly in emphasis or a link. Each name must
+// stand alone (emphasis marks may touch it), so identifiers that only start like one pass.
 export const ATTRIBUTION_PATTERN =
-  '^co-authored-by:.*(claude|anthropic|copilot|gemini|openai|chatgpt)|' +
-  '(^|[^"`])(generated|created|written) (with|by|using) \\[?(claude|copilot|gemini|chatgpt)';
+  `^co-authored-by:.*(?<![a-z0-9])(${TRAILER_TOOLS.join('|')})(?![a-z0-9])|` +
+  `(?<![a-z0-9])(generated|created|written)${gap}(with|by|using)${gap}[*_\\[]*(${FOOTER_TOOLS.join('|')})(?![a-z0-9])`;
 
 const subject = new RegExp(`^\\((${PREFIXES.join('|')})\\) .+`);
 const attribution = new RegExp(ATTRIBUTION_PATTERN, 'im');
+
+/**
+ * True when [text] carries an attribution. The one exemption is a quote that opens and closes on the same
+ * line, in double quotes or backticks, which is how a message quotes the rule.
+ */
+function hasAttribution(text) {
+  return attribution.test((text ?? '').replace(/"[^"\r\n]*"|`[^`\r\n]*`/g, '""'));
+}
 
 /** The problems with one commit message; empty when it is fine. */
 export function checkMessage(message) {
   const problems = [];
   const first = message.split(/\r?\n/, 1)[0];
   if (!subject.test(first)) problems.push(`must start with a type tag, e.g. "(fix) Describe the change" (got: ${first})`);
-  if (attribution.test(message)) problems.push('carries an AI attribution trailer or footer');
+  if (hasAttribution(message)) problems.push('carries an AI attribution trailer or footer');
   return problems;
 }
 
@@ -35,13 +50,13 @@ export function checkMessage(message) {
 export function checkPrTitle(title) {
   const problems = [];
   if (!subject.test(title ?? '')) problems.push(`the title must start with a type tag (got: ${title ?? ''})`);
-  if (attribution.test(title ?? '')) problems.push('the title carries an AI attribution');
+  if (hasAttribution(title)) problems.push('the title carries an AI attribution');
   return problems;
 }
 
 /** A pull request description may not carry an attribution footer either. */
 export function checkPrBody(body) {
-  return attribution.test(body ?? '') ? ['the description carries an AI attribution footer'] : [];
+  return hasAttribution(body) ? ['the description carries an AI attribution footer'] : [];
 }
 
 function main() {
