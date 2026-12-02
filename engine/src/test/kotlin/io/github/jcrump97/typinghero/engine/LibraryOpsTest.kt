@@ -70,6 +70,43 @@ class LibraryOpsTest {
         }
     }
 
+    @Test fun salvageKeepsTheSnippetsThatCanBeRead() {
+        val json = """{"version":1,"folders":[{"id":"f","name":"Work"},{"id":3}],"snippets":[""" +
+            """{"id":"a","keyword":",a","folderId":"f","templates":["one"]},""" +
+            """{"id":"b","keyword":"","templates":["blank keyword"]},""" +
+            """{"id":"c","keyword":",c","templates":[]},""" +
+            """{"id":"d","keyword":",d","templates":"not a list"},""" +
+            """{"id":"e","keyword":",e","templates":["five"],"useCount":4}],""" +
+            """"settings":{"suggestionMinChars":"x"}}"""
+        val salvaged = BackupCodec.salvage(json)
+        assertEquals(listOf(",a", ",e"), salvaged.library.snippets.map { it.keyword })
+        assertEquals("f", salvaged.library.snippets.first().folderId)
+        assertEquals(4, salvaged.library.snippets.last().useCount)
+        assertEquals(listOf(Folder("f", "Work")), salvaged.library.folders)
+        assertEquals(Settings(), salvaged.library.settings)
+        assertEquals(3, salvaged.droppedSnippets)
+    }
+
+    @Test fun salvageStillRefusesWhatCanNotBeRead() {
+        for (bad in listOf("""{"version":1,"snippets":[{"id":"a","keyword":",a","temp""", "not json", "[1,2]", """{"version":99}""")) {
+            try {
+                BackupCodec.salvage(bad)
+                fail("salvaged: $bad")
+            } catch (e: BackupCodec.BackupException) {
+                // expected
+            }
+        }
+    }
+
+    @Test fun aNewerVersionSaysSo() {
+        try {
+            BackupCodec.salvage("""{"version":99}""")
+            fail("salvaged a newer version")
+        } catch (e: BackupCodec.BackupException) {
+            assertEquals(true, e.newerVersion)
+        }
+    }
+
     @Test fun applyEditKeepsUsageChangedWhileEditing() {
         val opened = Snippet(id = "r", keyword = ",rr", templates = listOf("a", "b", "c"), mode = SelectionMode.ROUND_ROBIN)
         // The service expands the snippet twice while the editor is open.

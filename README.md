@@ -18,7 +18,7 @@ Updates install over the old version and keep your snippets, as long as they com
 - **Case follows you:** typing `,ADDR` gives the text in capitals, `,Addr` capitalizes the first letter. Turn on *Match case exactly* to switch this off.
 - **Suggestions** appear above the field as you type the start of a keyword. Tap one to insert it. They go away when the page scrolls or focus moves.
 - **Quick Access** searches all snippets and inserts one at the cursor. Open it from the accessibility shortcut button, or add the **Typing Hero** tile to Quick Settings. If the service is off or no text field has focus, it copies the snippet instead, the same way it would insert it: it follows the snippet's version mode and asks for any fill-ins, contact or clipboard first.
-- **Import and export** CSV (`keyword,name,folder,template,mode,case_sensitive,enabled,word_boundary,transforms`; one row per version) and **back up / restore** everything as JSON, from Settings. Only keyword and template are required, so other apps' CSVs import too. Snippets that share a keyword come back from a CSV as one snippet, so use a backup to move a whole library. A file where most rows can't be read is refused.
+- **Import and export** CSV (`keyword,name,folder,template,mode,case_sensitive,enabled,word_boundary,transforms`; one row per version) and **back up / restore** everything as JSON, from Settings. Only keyword and template are required, so other apps' CSVs import too. Snippets that share a keyword come back from a CSV as one snippet, so use a backup to move a whole library. A file where most rows can't be read is refused. If the app's own snippet file is ever damaged, the snippet list offers to restore what can still be read and to save a copy of the file.
 
 ## Variables
 

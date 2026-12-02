@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.OutputStream
 import java.util.concurrent.Executors
 
 /**
@@ -77,21 +78,51 @@ object LibraryRepository {
     fun replace(library: Library) = update { library }
 
     /**
-     * Tries the library file that was moved aside again, and on success makes it the library.
-     * Returns what to tell the user.
+     * Brings back what can be read of the library file that was moved aside: all of it if it reads
+     * cleanly now, else every snippet that can still be read. Returns what to tell the user.
      */
     fun restoreUnreadable(): String {
         val aside = _unreadable.value ?: return "Nothing to restore"
+        val text = try {
+            aside.readText()
+        } catch (e: Exception) {
+            return "That file can't be read. It's kept, so you can still save a copy."
+        }
         return try {
-            val lib = BackupCodec.decode(aside.readText())
+            val lib = try {
+                BackupCodec.decode(text)
+            } catch (e: BackupCodec.BackupException) {
+                if (e.newerVersion) throw e
+                val salvaged = BackupCodec.salvage(text)
+                if (salvaged.library.snippets.isEmpty()) {
+                    return "No snippet in that file can be read. It's kept, so you can still save a copy."
+                }
+                replace(salvaged.library)
+                val restored = "Restored ${salvaged.library.snippets.size} snippets."
+                if (salvaged.droppedSnippets == 0) {
+                    markSeen(aside)
+                    return restored
+                }
+                // The file stays offered, so the snippets left out can still be saved with it.
+                return "$restored ${salvaged.droppedSnippets} couldn't be read and were left out. " +
+                    "Save a copy to keep them, then dismiss this."
+            }
             replace(lib)
             markSeen(aside)
             "Restored ${lib.snippets.size} snippets"
         } catch (e: BackupCodec.BackupException) {
-            "That file can't be read either: ${e.message}. It's kept in the app's storage."
-        } catch (e: Exception) {
-            "That file can't be read either. It's kept in the app's storage."
+            if (e.newerVersion) {
+                "That file is from a newer version of Typing Hero. Update the app, then restore it."
+            } else {
+                "That file is too damaged to read. It's kept, so you can still save a copy."
+            }
         }
+    }
+
+    /** Copies the moved-aside library file to [out], so the user can keep it outside the app. */
+    fun copyUnreadableTo(out: OutputStream) {
+        val aside = _unreadable.value ?: throw FileNotFoundException("No unreadable library")
+        aside.inputStream().use { it.copyTo(out) }
     }
 
     /** Keeps the moved-aside file but stops asking about it. */

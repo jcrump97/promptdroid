@@ -1,5 +1,7 @@
 package io.github.jcrump97.typinghero.ui
 
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -179,7 +181,22 @@ fun SnippetListScreen(
 @Composable
 private fun UnreadableBanner() {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
+    val saveCopy = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            message = withContext(Dispatchers.IO) {
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use { LibraryRepository.copyUnreadableTo(it) }
+                        ?: throw java.io.IOException("No file")
+                    "Copy saved. Settings > Restore can read it once it's repaired, or in a newer version."
+                } catch (e: Exception) {
+                    "Couldn't save the copy."
+                }
+            }
+        }
+    }
     Card(
         modifier = Modifier.fillMaxWidth().padding(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
@@ -191,14 +208,16 @@ private fun UnreadableBanner() {
             }
             Text(
                 message ?: ("The saved file was damaged or from a newer version, so the example snippets were loaded. " +
-                    "The file is kept. Restoring replaces what's in the list now."),
+                    "The file is kept. Restoring brings back every snippet that can still be read and replaces " +
+                    "what's in the list now. Save a copy to keep the file outside the app."),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = {
                     scope.launch { message = withContext(Dispatchers.IO) { LibraryRepository.restoreUnreadable() } }
-                }) { Text("Try to restore") }
+                }) { Text("Restore") }
+                TextButton(onClick = { saveCopy.launch("typing-hero-unreadable.json") }) { Text("Save a copy") }
                 TextButton(onClick = { LibraryRepository.dismissUnreadable() }) { Text("Dismiss") }
             }
         }
