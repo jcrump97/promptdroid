@@ -34,9 +34,10 @@ const attribution = new RegExp(ATTRIBUTION_PATTERN, 'im');
  * True when [text] carries an attribution. The one exemption is quoting the rule: a quote, in double quotes
  * or backticks, that opens and closes on the same line and holds the "generated with" phrase itself.
  */
-const quotedRule = /"[^"\r\n]*\b(generated|created|written)\b[^"\r\n]*"|`[^`\r\n]*\b(generated|created|written)\b[^`\r\n]*`/gi;
+const quotes = /"[^"\r\n]*"|`[^`\r\n]*`/g; // pairs quote marks from the start of each line
+const phrase = /\b(generated|created|written)\b/i;
 function hasAttribution(text) {
-  return attribution.test((text ?? '').replace(quotedRule, '""'));
+  return attribution.test((text ?? '').replace(quotes, (quote) => (phrase.test(quote) ? '""' : quote)));
 }
 
 /** The problems with one commit message; empty when it is fine. */
