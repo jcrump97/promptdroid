@@ -62,6 +62,7 @@ import io.github.jcrump97.typinghero.engine.FormField
 import io.github.jcrump97.typinghero.engine.RenderEnv
 import io.github.jcrump97.typinghero.engine.LibraryOps
 import io.github.jcrump97.typinghero.engine.RenderResult
+import io.github.jcrump97.typinghero.engine.ServiceRules
 import io.github.jcrump97.typinghero.engine.Renderer
 import io.github.jcrump97.typinghero.engine.Snippet
 import io.github.jcrump97.typinghero.service.ExpanderService
@@ -172,7 +173,7 @@ class ExpandActivity : ComponentActivity() {
         super.onResume()
         // Back from the picker after the user left it for a long time (home, another app, screen off):
         // the field they were typing in is long gone, so drop the expansion rather than insert it now.
-        val abandoned = pickingContact && SystemClock.elapsedRealtime() - pickerOpenedAt > PICKER_TIMEOUT_MS
+        val abandoned = ServiceRules.pickerAbandoned(pickingContact, pickerOpenedAt, SystemClock.elapsedRealtime())
         pickingContact = false
         if (abandoned) finishWith(null, -1)
     }
@@ -200,7 +201,6 @@ class ExpandActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_ID = "pending_id"
-        private const val PICKER_TIMEOUT_MS = 5 * 60 * 1000L
     }
 }
 

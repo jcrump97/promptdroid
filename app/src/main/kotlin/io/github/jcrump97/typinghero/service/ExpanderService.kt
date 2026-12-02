@@ -25,6 +25,7 @@ import io.github.jcrump97.typinghero.engine.LibraryOps
 import io.github.jcrump97.typinghero.engine.RenderEnv
 import io.github.jcrump97.typinghero.engine.RenderResult
 import io.github.jcrump97.typinghero.engine.Renderer
+import io.github.jcrump97.typinghero.engine.ServiceRules
 import io.github.jcrump97.typinghero.engine.Snippet
 import io.github.jcrump97.typinghero.ui.ExpandActivity
 import io.github.jcrump97.typinghero.ui.QuickAccessActivity
@@ -81,7 +82,9 @@ class ExpanderService : AccessibilityService() {
             // scrolls its own text as it grows, and other windows (the keyboard's suggestion strip, the
             // other side of a split screen) scroll without moving it.
             AccessibilityEvent.TYPE_VIEW_SCROLLED ->
-                if (overlay.isShowing && event.windowId == overlay.anchorWindowId && event.source?.isEditable != true) {
+                if (overlay.isShowing &&
+                    ServiceRules.scrollHidesSuggestions(true, overlay.anchorWindowId, event.windowId, event.source?.isEditable)
+                ) {
                     overlay.hide()
                 }
         }
@@ -97,7 +100,7 @@ class ExpanderService : AccessibilityService() {
         // Only the field the user is typing in, with the keyboard up: an app setting text in a
         // field on its own, in the background, in another split-screen or overlay window, or
         // without a keyboard, never triggers an expansion.
-        if (!TextFields.isTypingTarget(node) || !node.isFocused || !inFocusedWindow(node) || !keyboardInUse()) {
+        if (!TextFields.isTypingTarget(node) || !isTyping(node)) {
             overlay.hide()
             return
         }
@@ -140,21 +143,24 @@ class ExpanderService : AccessibilityService() {
      * Whether [node] sits in the window that has input focus. A field can be focused inside its
      * own window while another window (split screen, an overlay) is the one being typed in.
      */
-    private fun inFocusedWindow(node: AccessibilityNodeInfo): Boolean =
+    /**
+     * Whether [node] is where the user is typing (see [ServiceRules.isTyping]). The window with input
+     * focus, not the active window: with TalkBack on, that follows the finger onto the keyboard. A
+     * hardware keyboard counts too, since Android usually hides the on-screen one then.
+     */
+    private fun isTyping(node: AccessibilityNodeInfo): Boolean =
         try {
-            val window = node.window
-            // Not the active window: with TalkBack on, that follows the finger onto the keyboard.
-            if (window != null) window.isFocused else node.windowId == windows.firstOrNull { it.isFocused }?.id
+            ServiceRules.isTyping(
+                fieldFocused = node.isFocused,
+                windowFocused = node.window?.isFocused,
+                fieldWindowId = node.windowId,
+                focusedWindowId = windows.firstOrNull { it.isFocused }?.id,
+                keyboardShowing = keyboardShowing(),
+                hardKeyboard = resources.configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO,
+            )
         } catch (_: RuntimeException) {
             false
         }
-
-    /**
-     * Whether the user can be typing: an on-screen keyboard is showing, or a hardware keyboard is
-     * connected (Android usually hides the on-screen one then).
-     */
-    private fun keyboardInUse(): Boolean =
-        keyboardShowing() || resources.configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
 
     /** Whether a keyboard window is on screen. */
     private fun keyboardShowing(): Boolean =
@@ -292,9 +298,10 @@ class ExpanderService : AccessibilityService() {
         val pasted = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
         handler.postDelayed({
             try {
-                when {
-                    previous != null -> clipboard.setPrimaryClip(previous)
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> clipboard.clearPrimaryClip()
+                when (ServiceRules.afterPaste(previous != null, Build.VERSION.SDK_INT)) {
+                    ServiceRules.AfterPaste.PUT_BACK -> previous?.let(clipboard::setPrimaryClip)
+                    ServiceRules.AfterPaste.CLEAR -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) clipboard.clearPrimaryClip()
+                    ServiceRules.AfterPaste.LEAVE -> Unit
                 }
             } catch (_: RuntimeException) {
             }
