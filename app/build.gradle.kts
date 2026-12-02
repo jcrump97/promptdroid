@@ -10,7 +10,7 @@ plugins {
 val keystorePath: String? = System.getenv("TH_KEYSTORE_PATH")
 
 android {
-    namespace = "io.github.jcrump97.typinghero"
+    namespace = "io.github.jcrump97.promptdroid"
     compileSdk = 35
 
     defaultConfig {

@@ -2,13 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application
-        android:name=".TypingHeroApp"
+        android:name=".PromptDroidApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.TypingHero">
+        android:theme="@style/Theme.PromptDroid">
 
         <activity
             android:name=".ui.MainActivity"
@@ -26,8 +26,8 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTask"
-            android:taskAffinity="io.github.jcrump97.typinghero.expand"
-            android:theme="@style/Theme.TypingHero.Overlay"
+            android:taskAffinity="io.github.jcrump97.promptdroid.expand"
+            android:theme="@style/Theme.PromptDroid.Overlay"
             android:windowSoftInputMode="adjustResize|stateVisible" />
 
         <!-- Its own task, so opening it never brings back an expand dialog left behind in the background. -->
@@ -36,8 +36,8 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTask"
-            android:taskAffinity="io.github.jcrump97.typinghero.quickaccess"
-            android:theme="@style/Theme.TypingHero.Overlay"
+            android:taskAffinity="io.github.jcrump97.promptdroid.quickaccess"
+            android:theme="@style/Theme.PromptDroid.Overlay"
             android:windowSoftInputMode="adjustResize|stateVisible" />
 
         <service
