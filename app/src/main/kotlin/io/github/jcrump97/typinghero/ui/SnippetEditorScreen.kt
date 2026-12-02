@@ -102,7 +102,7 @@ private val TemplatesSaver = listSaver<SnapshotStateList<TextFieldValue>, Any>(
     },
 )
 
-/** Says which keyword can't be typed because a shorter one expands first. */
+/** Says which keyword can't be typed because a shorter one expands while it is typed. */
 private fun prefixWarning(keyword: String, conflicts: List<String>): String {
     val shorter = conflicts.filter { it.length < keyword.length }
     val longer = conflicts.filter { it.length > keyword.length }
@@ -139,8 +139,9 @@ fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
 
     val transformList = transforms.split(',').filter { it.isNotBlank() }
-    val conflicts = remember(lib, keyword, caseSensitive) {
-        LibraryOps.prefixConflicts(lib, keyword.trim(), caseSensitive, excludeId = base.id.ifEmpty { null })
+    val conflicts = remember(lib, keyword, caseSensitive, wordBoundary, enabled) {
+        val edited = base.copy(keyword = keyword.trim(), caseSensitive = caseSensitive, wordBoundary = wordBoundary, enabled = enabled)
+        LibraryOps.keywordClashes(lib, edited, excludeId = base.id.ifEmpty { null })
     }
     fun draft(): Snippet = base.copy(
         id = base.id.ifEmpty { LibraryOps.newId() },

@@ -101,11 +101,37 @@ class LibraryOpsTest {
                 Snippet(id = "5", keyword = ",b"),
             ),
         )
-        assertEquals(listOf(",a", ",ADDRESS"), LibraryOps.prefixConflicts(lib, ",addr", caseSensitive = false, excludeId = "2"))
-        // Both case-sensitive and differing in case: no conflict.
-        assertEquals(listOf(",a"), LibraryOps.prefixConflicts(lib, ",addr", caseSensitive = true, excludeId = "2"))
-        assertEquals(listOf(",addr", ",ADDRESS"), LibraryOps.prefixConflicts(lib, ",a", caseSensitive = false, excludeId = "1"))
-        assertEquals(emptyList<String>(), LibraryOps.prefixConflicts(lib, ",b", caseSensitive = false, excludeId = "5"))
-        assertEquals(emptyList<String>(), LibraryOps.prefixConflicts(lib, "", caseSensitive = false, excludeId = null))
+        fun clashes(keyword: String, id: String?, caseSensitive: Boolean = false) =
+            LibraryOps.keywordClashes(lib, Snippet(id = id ?: "", keyword = keyword, caseSensitive = caseSensitive), excludeId = id)
+        // Typing ,ADDRESS exactly types ",ADDR", which expands ,addr unless ,addr is case-sensitive.
+        assertEquals(listOf(",a", ",ADDRESS"), clashes(",addr", "2"))
+        assertEquals(listOf(",a"), clashes(",addr", "2", caseSensitive = true))
+        assertEquals(listOf(",addr", ",ADDRESS"), clashes(",a", "1"))
+        assertEquals(emptyList<String>(), clashes(",b", "5"))
+        assertEquals(emptyList<String>(), clashes("", null))
+    }
+
+    @Test fun clashesFollowTheShorterKeywordsCaseRule() {
+        val lib = Library(snippets = listOf(Snippet(id = "1", keyword = ",A", caseSensitive = true)))
+        // Typing ",addr" exactly never types ",A".
+        assertEquals(emptyList<String>(), LibraryOps.keywordClashes(lib, Snippet(id = "2", keyword = ",addr"), excludeId = "2"))
+        assertEquals(listOf(",A"), LibraryOps.keywordClashes(lib, Snippet(id = "2", keyword = ",Addr"), excludeId = "2"))
+    }
+
+    @Test fun keywordsInsideAnotherAreReported() {
+        val lib = Library(
+            snippets = listOf(
+                Snippet(id = "1", keyword = ";x"),
+                Snippet(id = "2", keyword = "dd", wordBoundary = false),
+                Snippet(id = "3", keyword = "dr"),
+            ),
+        )
+        assertEquals(listOf(";x"), LibraryOps.keywordClashes(lib, Snippet(id = "9", keyword = ",a;xy"), excludeId = "9"))
+        // "dd" may expand mid-word; "dr" only after a space, and its end is the end of ",addr" anyway.
+        assertEquals(listOf("dd"), LibraryOps.keywordClashes(lib, Snippet(id = "9", keyword = ",addr"), excludeId = "9"))
+        // The reverse: the edited keyword cuts off a longer one.
+        assertEquals(listOf(",a;xy"), LibraryOps.keywordClashes(
+            Library(snippets = listOf(Snippet(id = "9", keyword = ",a;xy"))), Snippet(id = "1", keyword = ";x"), excludeId = "1",
+        ))
     }
 }

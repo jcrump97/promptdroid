@@ -51,17 +51,26 @@ object LibraryOps {
         library.snippets.groupBy { it.keyword }.filter { it.value.size > 1 }.keys
 
     /**
-     * Enabled keywords, other than snippet [excludeId]'s, that start with [keyword] or that [keyword] starts
-     * with. Expansion fires as soon as a keyword is typed, so the shorter of the two makes the longer one
-     * impossible to type. Case is ignored unless both keywords are case-sensitive, as in matching.
+     * Enabled keywords, other than snippet [excludeId]'s, that clash with [edited]'s: a shorter keyword that
+     * expands while the longer one is being typed, so the longer one can't be typed. Expansion fires for any
+     * keyword that ends at the cursor, so a keyword inside another one clashes too, not only one at its
+     * start. Typing is checked with the matcher itself, so case and "only after a space" work as when
+     * typing: each keyword is typed as stored, after a space.
      */
-    fun prefixConflicts(library: Library, keyword: String, caseSensitive: Boolean, excludeId: String?): List<String> {
-        if (keyword.isEmpty()) return emptyList()
-        return library.snippets.filter { other ->
-            if (other.id == excludeId || !other.enabled || other.keyword.length == keyword.length) return@filter false
-            val ignoreCase = !(other.caseSensitive && caseSensitive)
-            other.keyword.startsWith(keyword, ignoreCase) || keyword.startsWith(other.keyword, ignoreCase)
-        }.map { it.keyword }
+    fun keywordClashes(library: Library, edited: Snippet, excludeId: String?): List<String> {
+        if (edited.keyword.isEmpty()) return emptyList()
+        return library.snippets
+            .filter { it.id != excludeId && it.enabled && it.keyword.isNotEmpty() }
+            .filter { cutsOff(it, edited) || cutsOff(edited, it) }
+            .map { it.keyword }
+    }
+
+    /** True when [short] expands somewhere while [long]'s keyword is typed, before it is complete. */
+    private fun cutsOff(short: Snippet, long: Snippet): Boolean {
+        if (short.keyword.length >= long.keyword.length) return false
+        val index = KeywordIndex(listOf(short))
+        val typed = " " + long.keyword
+        return (short.keyword.length until long.keyword.length).any { length -> index.match(typed, length + 1) != null }
     }
 
     /**
