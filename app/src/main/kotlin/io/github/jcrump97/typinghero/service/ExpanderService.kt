@@ -131,7 +131,8 @@ class ExpanderService : AccessibilityService() {
     private fun inFocusedWindow(node: AccessibilityNodeInfo): Boolean =
         try {
             val window = node.window
-            if (window != null) window.isFocused else node.windowId == rootInActiveWindow?.windowId
+            // Not the active window: with TalkBack on, that follows the finger onto the keyboard.
+            if (window != null) window.isFocused else node.windowId == windows.firstOrNull { it.isFocused }?.id
         } catch (_: RuntimeException) {
             false
         }
