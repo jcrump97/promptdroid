@@ -82,8 +82,9 @@ class ExpanderService : AccessibilityService() {
             // scrolls its own text as it grows, and other windows (the keyboard's suggestion strip, the
             // other side of a split screen) scroll without moving it.
             AccessibilityEvent.TYPE_VIEW_SCROLLED ->
-                if (overlay.isShowing &&
-                    ServiceRules.scrollHidesSuggestions(true, overlay.anchorWindowId, event.windowId, event.source?.isEditable)
+                if (ServiceRules.scrollHidesSuggestions(overlay.isShowing, overlay.anchorWindowId, event.windowId) {
+                        event.source?.isEditable
+                    }
                 ) {
                     overlay.hide()
                 }
@@ -140,32 +141,28 @@ class ExpanderService : AccessibilityService() {
     }
 
     /**
-     * Whether [node] sits in the window that has input focus. A field can be focused inside its
-     * own window while another window (split screen, an overlay) is the one being typed in.
-     */
-    /**
      * Whether [node] is where the user is typing (see [ServiceRules.isTyping]). The window with input
      * focus, not the active window: with TalkBack on, that follows the finger onto the keyboard. A
-     * hardware keyboard counts too, since Android usually hides the on-screen one then.
+     * hardware keyboard counts too, since Android usually hides the on-screen one then. The window list
+     * is read at most once, and only when the field's own window doesn't settle it.
      */
     private fun isTyping(node: AccessibilityNodeInfo): Boolean =
         try {
+            val windowList by lazy(LazyThreadSafetyMode.NONE) {
+                try {
+                    windows
+                } catch (_: RuntimeException) {
+                    emptyList()
+                }
+            }
             ServiceRules.isTyping(
                 fieldFocused = node.isFocused,
-                windowFocused = node.window?.isFocused,
+                windowFocused = { node.window?.isFocused },
                 fieldWindowId = node.windowId,
-                focusedWindowId = windows.firstOrNull { it.isFocused }?.id,
-                keyboardShowing = keyboardShowing(),
+                focusedWindowId = { windowList.firstOrNull { it.isFocused }?.id },
+                keyboardShowing = { windowList.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } },
                 hardKeyboard = resources.configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO,
             )
-        } catch (_: RuntimeException) {
-            false
-        }
-
-    /** Whether a keyboard window is on screen. */
-    private fun keyboardShowing(): Boolean =
-        try {
-            windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
         } catch (_: RuntimeException) {
             false
         }

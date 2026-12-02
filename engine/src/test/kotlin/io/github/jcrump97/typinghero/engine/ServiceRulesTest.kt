@@ -21,7 +21,7 @@ class ServiceRulesTest {
             focusedWindowId: Int? = 7,
             keyboardShowing: Boolean = true,
             hardKeyboard: Boolean = false,
-        ) = ServiceRules.isTyping(fieldFocused, windowFocused, fieldWindowId, focusedWindowId, keyboardShowing, hardKeyboard)
+        ) = ServiceRules.isTyping(fieldFocused, { windowFocused }, fieldWindowId, { focusedWindowId }, { keyboardShowing }, hardKeyboard)
         assertTrue(typing())
         assertFalse(typing(fieldFocused = false))
         assertFalse(typing(windowFocused = false))
@@ -33,12 +33,32 @@ class ServiceRulesTest {
         assertTrue(typing(keyboardShowing = false, hardKeyboard = true))
     }
 
+    @Test fun windowsAreOnlyLookedUpWhenNeeded() {
+        var lookups = 0
+        fun <T> counted(value: T): () -> T = { lookups++; value }
+        // An unfocused field: nothing else is asked.
+        assertFalse(ServiceRules.isTyping(false, counted(true), 7, counted(7), counted(true), false))
+        assertEquals(0, lookups)
+        // The field's window is known: the window list isn't needed for it.
+        assertTrue(ServiceRules.isTyping(true, counted(true), 7, counted(7), counted(true), false))
+        assertEquals(2, lookups)
+        // A hardware keyboard: the keyboard window isn't looked for.
+        lookups = 0
+        assertTrue(ServiceRules.isTyping(true, counted(true), 7, counted(7), counted(false), true))
+        assertEquals(1, lookups)
+        // Another window's scroll never asks its app about the view.
+        lookups = 0
+        assertFalse(ServiceRules.scrollHidesSuggestions(true, 4, 9, counted(false)))
+        assertFalse(ServiceRules.scrollHidesSuggestions(false, 4, 4, counted(false)))
+        assertEquals(0, lookups)
+    }
+
     @Test fun onlyAScrollInTheFieldsWindowHidesSuggestions() {
-        assertTrue(ServiceRules.scrollHidesSuggestions(showing = true, anchorWindowId = 4, eventWindowId = 4, sourceEditable = false))
-        assertTrue(ServiceRules.scrollHidesSuggestions(showing = true, anchorWindowId = 4, eventWindowId = 4, sourceEditable = null))
-        assertFalse(ServiceRules.scrollHidesSuggestions(showing = true, anchorWindowId = 4, eventWindowId = 4, sourceEditable = true))
-        assertFalse(ServiceRules.scrollHidesSuggestions(showing = true, anchorWindowId = 4, eventWindowId = 9, sourceEditable = false))
-        assertFalse(ServiceRules.scrollHidesSuggestions(showing = false, anchorWindowId = 4, eventWindowId = 4, sourceEditable = false))
+        assertTrue(ServiceRules.scrollHidesSuggestions(showing = true, anchorWindowId = 4, eventWindowId = 4, sourceEditable = { false }))
+        assertTrue(ServiceRules.scrollHidesSuggestions(showing = true, anchorWindowId = 4, eventWindowId = 4, sourceEditable = { null }))
+        assertFalse(ServiceRules.scrollHidesSuggestions(showing = true, anchorWindowId = 4, eventWindowId = 4, sourceEditable = { true }))
+        assertFalse(ServiceRules.scrollHidesSuggestions(showing = true, anchorWindowId = 4, eventWindowId = 9, sourceEditable = { false }))
+        assertFalse(ServiceRules.scrollHidesSuggestions(showing = false, anchorWindowId = 4, eventWindowId = 4, sourceEditable = { false }))
     }
 
     @Test fun afterAPasteTheClipboardIsPutBackOrCleared() {
