@@ -168,3 +168,22 @@ test('with no repository given, the secrets go to jcrump97/promptdroid', () => {
   for (const repo of repos) assert.equal(repo, 'jcrump97/promptdroid');
   assert.match(r.stdout, /Signing key stored in jcrump97\/promptdroid\./);
 });
+
+// Git Bash on Windows, run from PowerShell: BACKUP_DIR comes in as C:/... or C:\..., which the
+// script turns into a Unix path with cygpath. The stand-in maps the C: drive to the test folder.
+for (const [label, dir] of [['forward', 'C:/backup'], ['back', 'C:\\backup']]) {
+  test(`a Windows drive path with ${label} slashes counts as outside the repository`, () => {
+    const r = run({
+      backupDir: dir,
+      setup: (tmp) => {
+        const cyg = join(tmp, 'bin', 'cygpath');
+        writeFileSync(cyg, `#!/usr/bin/env bash
+p="$2"; p="\${p//\\\\//}"; printf '%s\\n' "${tmp}\${p#[Cc]:}"
+`);
+        chmodSync(cyg, 0o755);
+      },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(readFileSync(join(r.tmp, 'backup', 'promptdroid-release.jks'), 'utf8'), 'fake-keystore');
+  });
+}

@@ -65,6 +65,12 @@ CI signs release APKs with a key kept in the repository's Actions secrets (`TH_K
 BACKUP_DIR=~/promptdroid-key scripts/create-signing-key.sh
 ```
 
+On Windows, from PowerShell in the repository folder (Git for Windows provides `bash.exe` and `openssl`; the JDK and the GitHub CLI must be on `PATH`):
+
+```
+$env:BACKUP_DIR = "$HOME\promptdroid-key"; & "$env:ProgramFiles\Git\bin\bash.exe" scripts/create-signing-key.sh
+```
+
 `BACKUP_DIR` must be a new folder outside the repository; the script makes it and saves the key (`promptdroid-release.jks`) and its alias and passwords (`promptdroid-signing.txt`) there, readable only by you, before it sets any secret. GitHub never shows a secret again, so that backup is the only copy you can get back: move both files into your password manager, then delete the folder. Without the key, a new build can't install over the app.
 
 To publish a release, push a version tag from `main`, for example `git tag v1.0.0 && git push origin v1.0.0`. The Build workflow builds the APK signed with that key, names it `promptdroid-1.0.0.apk` (Android shows `1.0.0` as the version) and attaches it to a GitHub Release for the tag. A tag that isn't a version like `v1.0.0`, or a tag pushed before the secrets exist, fails the run with the reason and publishes nothing.
