@@ -22,15 +22,16 @@ if [ "$head" != "$GITHUB_SHA" ]; then
   exit 0
 fi
 
+# Point the tag at this commit first, making it if it's missing. GitHub ignores --target for a tag
+# that already exists, so a tag left by a release deleted on the web would pin a new one to it.
+if ! gh api -X PATCH "repos/$repo/git/refs/tags/$tag" -f sha="$GITHUB_SHA" -F force=true >/dev/null 2>&1; then
+  gh api -X POST "repos/$repo/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
+fi
+
 if ! gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
   gh release create "$tag" "$@" --repo "$repo" --target "$GITHUB_SHA" --prerelease --latest=false \
     --title "$title" --notes "$NOTES"
   exit 0
-fi
-
-# Move the tag to this commit, or make it if only the release is left.
-if ! gh api -X PATCH "repos/$repo/git/refs/tags/$tag" -f sha="$GITHUB_SHA" -F force=true >/dev/null 2>&1; then
-  gh api -X POST "repos/$repo/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
 fi
 
 old_assets="$(gh release view "$tag" --repo "$repo" --json assets --jq '.assets[].name')"

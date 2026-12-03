@@ -49,9 +49,12 @@ esac
 const writes = (calls) => calls.filter((c) => !c.startsWith('api repos/') && !c.startsWith('release view'));
 
 test('with no pre-release yet, it creates main-latest at this commit, never marked Latest', () => {
+  // A tag left behind by a release deleted on the web would otherwise pin the new release to its old
+  // commit (GitHub ignores --target for an existing tag), so the tag is moved here first.
   const r = run();
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(writes(r.calls), [
+    `api -X PATCH repos/owner/repo/git/refs/tags/main-latest -f sha=${SHA} -F force=true`,
     `release create main-latest dist/promptdroid-main.80.apk --repo owner/repo --target ${SHA} --prerelease --latest=false --title PromptDroid main (main.80) --notes Signed build of main.`,
   ]);
 });
