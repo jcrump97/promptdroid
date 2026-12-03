@@ -4,7 +4,7 @@
 #
 # Needs: keytool (any JDK 17+), openssl, and the GitHub CLI signed in (`gh auth login`).
 # Usage: BACKUP_DIR=~/promptdroid-key scripts/create-signing-key.sh [owner/repo]
-#        (default repo: jcrump97/typing-hero)
+#        (default repo: jcrump97/promptdroid)
 #
 # BACKUP_DIR must be a new folder outside the repository; the script makes it. It writes the key
 # (promptdroid-release.jks) and its alias and passwords (promptdroid-signing.txt) there, readable
@@ -13,7 +13,7 @@
 # No password is printed and nothing is written to the repository.
 set -euo pipefail
 
-repo="${1:-jcrump97/typing-hero}"
+repo="${1:-jcrump97/promptdroid}"
 alias_name="promptdroid"
 repo_root="$(cd "$(dirname "$0")/.." && pwd -P)"
 

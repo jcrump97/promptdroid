@@ -11,7 +11,7 @@ const script = join(scriptsDir, 'create-signing-key.sh');
 
 // Runs the script with stand-ins for gh and keytool, so nothing reaches GitHub. The gh stand-in
 // writes each secret it is given to a log file instead.
-function run({ backupDir, existingSecrets = '', listFails = false, setup = () => {} } = {}) {
+function run({ backupDir, existingSecrets = '', listFails = false, setup = () => {}, args = ['owner/repo'] } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'signing-test-'));
   const bin = join(tmp, 'bin');
   const log = join(tmp, 'secrets.log');
@@ -19,7 +19,7 @@ function run({ backupDir, existingSecrets = '', listFails = false, setup = () =>
   setup(tmp);
   writeFileSync(join(bin, 'gh'), `#!/usr/bin/env bash
 if [ "$1 $2" = "secret list" ]; then [ -n "$GH_LIST_FAIL" ] && exit 1; printf '%s' "$GH_EXISTING"; exit 0; fi
-if [ "$1 $2" = "secret set" ]; then printf '%s=%s\\n' "$3" "$(cat)" >> "$GH_LOG"; exit 0; fi
+if [ "$1 $2" = "secret set" ]; then printf '%s=%s\\n' "$3" "$(cat)" >> "$GH_LOG"; printf '%s\\n' "$5" >> "$GH_REPOS"; exit 0; fi
 exit 1
 `);
   writeFileSync(join(bin, 'keytool'), `#!/usr/bin/env bash
@@ -29,10 +29,10 @@ printf 'fake-keystore' > "$out"
 `);
   chmodSync(join(bin, 'gh'), 0o755);
   chmodSync(join(bin, 'keytool'), 0o755);
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_LOG: log, GH_EXISTING: existingSecrets, GH_LIST_FAIL: listFails ? '1' : '', KT_ARGS: join(tmp, 'keytool-args') };
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_LOG: log, GH_REPOS: join(tmp, 'repos.log'), GH_EXISTING: existingSecrets, GH_LIST_FAIL: listFails ? '1' : '', KT_ARGS: join(tmp, 'keytool-args') };
   if (backupDir === undefined) delete env.BACKUP_DIR;
   else env.BACKUP_DIR = backupDir.replace('$TMP', tmp);
-  const r = spawnSync('bash', [script, 'owner/repo'], { env, encoding: 'utf8' });
+  const r = spawnSync('bash', [script, ...args], { env, encoding: 'utf8' });
   const secrets = existsSync(log)
     ? Object.fromEntries(readFileSync(log, 'utf8').trim().split('\n').map((l) => l.split(/=(.*)/s).slice(0, 2)))
     : {};
@@ -158,4 +158,13 @@ test('the password is handed to keytool through the environment, not its command
   assert.ok(!args.some((a) => a.includes(r.secrets.TH_KEYSTORE_PASSWORD)));
   assert.ok(args.includes('-storepass:env'));
   assert.ok(args.includes('-keypass:env'));
+});
+
+test('with no repository given, the secrets go to jcrump97/promptdroid', () => {
+  const r = run({ backupDir: '$TMP/backup', args: [] });
+  assert.equal(r.status, 0, r.stderr);
+  const repos = readFileSync(join(r.tmp, 'repos.log'), 'utf8').trim().split('\n');
+  assert.equal(repos.length, 4);
+  for (const repo of repos) assert.equal(repo, 'jcrump97/promptdroid');
+  assert.match(r.stdout, /Signing key stored in jcrump97\/promptdroid\./);
 });
