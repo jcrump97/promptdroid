@@ -135,3 +135,14 @@ test('the Reviews check accepts every Markdown list and heading form, but not a 
   assert.equal(checkPrReviews('```\n## Reviews\n```\n\n## Reviews\n\n## Next\n\n1. x\n').length, 1);
   assert.equal(checkPrReviews('## Reviews\n\n# Appendix\n\n1. x\n').length, 1);
 });
+
+test('AGENTS.md and the review skill agree on how a review is recorded', () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const agents = readFileSync(join(root, 'AGENTS.md'), 'utf8');
+  const skill = readFileSync(join(root, '.claude', 'skills', 'review-pr', 'SKILL.md'), 'utf8');
+  const rule = agents.split('\n').find((line) => line.startsWith('- **Reviews are recorded in the PR description**'));
+  assert.match(rule, /security problem/i, 'the Reviews rule keeps exploitable security problems out of the public description');
+  assert.match(agents, /check-messages\.yml` — [^\n]*Reviews/, 'the repo map says check-messages.yml enforces Reviews');
+  assert.match(skill, /Every finding not marked must-fix becomes an issue/);
+  assert.match(skill, /gh api -X PATCH repos\/\{owner\}\/\{repo\}\/pulls\/<n> -F body=@/, 'the skill says how to save the description');
+});
