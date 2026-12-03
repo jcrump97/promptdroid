@@ -68,16 +68,23 @@ export function checkPrBody(body) {
 }
 
 /**
- * A pull request description must record its reviews (AGENTS.md §3): a "## Reviews" section with at least
- * one filled-in list item, one per review round. HTML comments (the template's placeholder) don't count.
+ * A pull request description must record its reviews (AGENTS.md §3): a "Reviews" heading (level 2 or deeper,
+ * any case, extra words allowed) with at least one filled-in list item, one per review round. HTML comments
+ * (the template's placeholder) and code blocks don't count. The section ends at the next heading of the same
+ * or a higher level.
  */
 export function checkPrReviews(body) {
-  const text = (body ?? '').replace(/<!--[\s\S]*?-->/g, '');
-  const heading = /^##[^\S\r\n]+Reviews[^\S\r\n]*$/m.exec(text);
-  const rest = heading ? text.slice(heading.index + heading[0].length) : '';
-  const next = /^##[^#]/m.exec(rest);
-  const section = next ? rest.slice(0, next.index) : rest;
-  if (/^\s*(?:\d+\.|[-*])[^\S\r\n]+\S/m.test(section)) return [];
+  const text = (body ?? '')
+    .replace(/<!--[\s\S]*?(?:-->|$(?![\s\S]))/g, '')
+    .replace(/^ {0,3}(`{3,}|~{3,})[^\r\n]*[\s\S]*?(?:^ {0,3}\1[^\r\n]*$|$(?![\s\S]))/gm, '');
+  const heading = /^ {0,3}(#{2,6})[^\S\r\n]+reviews(?![\w-])[^\r\n]*$/im.exec(text);
+  let section = '';
+  if (heading) {
+    const rest = text.slice(heading.index + heading[0].length);
+    const next = new RegExp(`^ {0,3}#{1,${heading[1].length}}(?!#)(?:[^\\S\\r\\n]|$)`, 'm').exec(rest);
+    section = next ? rest.slice(0, next.index) : rest;
+  }
+  if (/^ {0,3}(?:\d+[.)]|[-*+])[^\S\r\n]+\S/m.test(section)) return [];
   return [
     'the description has no filled-in Reviews section: list each review round (commits covered, findings, ' +
       'the fix for each) under "## Reviews" before asking to merge (AGENTS.md §3)',

@@ -121,3 +121,17 @@ test('the PR template has a Reviews section that the check refuses until it is f
   const filled = template.replace(/(## Reviews\n)/, '$11. **First review, `abc1234`:** no defects.\n');
   assert.deepEqual(checkPrReviews(filled), []);
 });
+
+test('the Reviews check accepts every Markdown list and heading form, but not a list inside code', () => {
+  for (const item of ['1) Review of `abc1234`: clean.', '+ Review of `abc1234`: clean.']) {
+    assert.deepEqual(checkPrReviews(`## Reviews\n\n${item}\n`), [], item);
+  }
+  for (const heading of ['## reviews', '### Reviews', '## Reviews (2 rounds)', ' ## Reviews', '## Reviews ##']) {
+    assert.deepEqual(checkPrReviews(`${heading}\n\n1. Review of \`abc1234\`: clean.\n`), [], heading);
+  }
+  assert.equal(checkPrReviews('## Reviewsless\n\n1. x\n').length, 1);
+  assert.equal(checkPrReviews('## Reviews\n\n```\n1. not a round\n```\n').length, 1);
+  assert.equal(checkPrReviews('## Reviews\n\n    1. indented code\n').length, 1);
+  assert.equal(checkPrReviews('```\n## Reviews\n```\n\n## Reviews\n\n## Next\n\n1. x\n').length, 1);
+  assert.equal(checkPrReviews('## Reviews\n\n# Appendix\n\n1. x\n').length, 1);
+});
