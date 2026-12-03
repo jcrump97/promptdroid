@@ -121,3 +121,38 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/*.apk \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "PromptDroid $GITHUB_REF_NAME" \
             --notes "Signed APK. Install steps are in the README."
+
+  # Each push to main replaces one pre-release, main-latest, so the newest main build can be
+  # installed from a phone. It's never marked Latest; that stays with the newest signed tag.
+  prerelease:
+    if: needs.build.outputs.publish == 'prerelease'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: main-prerelease
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: promptdroid-apk
+          path: dist
+      - name: Replace the main pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          if gh release view main-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release delete main-latest --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes
+          fi
+          # A tag left without its release would pin the new one to an old commit.
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/main-latest" >/dev/null 2>&1 || true
+          if ls dist/*-debug.apk >/dev/null 2>&1; then
+            notes="Debug build of main. Each debug build is signed with a different throwaway key, so uninstall the previous one before installing this (back up your snippets in Settings first)."
+          else
+            notes="Signed build of main. It installs over any signed PromptDroid release or main build."
+          fi
+          gh release create main-latest dist/*.apk --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "PromptDroid main ($VERSION)" --notes "$notes"

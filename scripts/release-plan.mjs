@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
  * Decides what a Build workflow run makes and publishes, before anything is built:
- * the version name, the APK's file name, and whether the APK becomes a GitHub Release.
+ * the version name, the APK's file name, and whether the APK becomes a GitHub Release (a v* tag) or
+ * replaces the main pre-release (a push to main).
  *
- *   GITHUB_REF=refs/tags/v1.2.0 GITHUB_RUN_NUMBER=57 SIGNED=true node scripts/release-plan.mjs
+ *   GITHUB_REF=refs/tags/v1.2.0 GITHUB_EVENT_NAME=push GITHUB_RUN_NUMBER=57 SIGNED=true node scripts/release-plan.mjs
  *
  * Writes version, apk and publish to $GITHUB_OUTPUT (or prints them). A v* tag must be a version
  * like v1.2.0 and must be built with the signing key, or the run fails here with the reason.
@@ -13,8 +14,8 @@ import { pathToFileURL } from 'node:url';
 
 const TAG = /^refs\/tags\/v(\d+\.\d+\.\d+)$/;
 
-/** Returns { version, apk, publish } or { error }. publish is 'release' or 'none'. */
-export function plan({ ref = '', runNumber = '0', signed = false } = {}) {
+/** Returns { version, apk, publish } or { error }. publish is 'release', 'prerelease' or 'none'. */
+export function plan({ ref = '', event = '', runNumber = '0', signed = false } = {}) {
   const run = /^\d+$/.test(runNumber) ? runNumber : '0';
   if (ref.startsWith('refs/tags/v')) {
     const m = TAG.exec(ref);
@@ -29,13 +30,19 @@ export function plan({ ref = '', runNumber = '0', signed = false } = {}) {
     }
     return { version: m[1], apk: `promptdroid-${m[1]}.apk`, publish: 'release' };
   }
-  const version = `dev.${run}`;
-  return { version, apk: `promptdroid-${version}${signed ? '' : '-debug'}.apk`, publish: 'none' };
+  const main = ref === 'refs/heads/main' && event === 'push';
+  const version = `${main ? 'main' : 'dev'}.${run}`;
+  return {
+    version,
+    apk: `promptdroid-${version}${signed ? '' : '-debug'}.apk`,
+    publish: main ? 'prerelease' : 'none',
+  };
 }
 
 function main() {
   const result = plan({
     ref: process.env.GITHUB_REF,
+    event: process.env.GITHUB_EVENT_NAME,
     runNumber: process.env.GITHUB_RUN_NUMBER,
     signed: process.env.SIGNED === 'true',
   });

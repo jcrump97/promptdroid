@@ -54,3 +54,21 @@ test('the workflow step writes the plan to GITHUB_OUTPUT, and exits 1 with an er
   assert.equal(bad.status, 1);
   assert.match(bad.stdout, /^::error::.*signing key secrets are missing/m);
 });
+
+test('a push to main becomes the main pre-release, signed or debug', () => {
+  assert.deepEqual(plan({ ref: 'refs/heads/main', event: 'push', runNumber: '62', signed: true }), {
+    version: 'main.62',
+    apk: 'promptdroid-main.62.apk',
+    publish: 'prerelease',
+  });
+  assert.deepEqual(plan({ ref: 'refs/heads/main', event: 'push', runNumber: '63', signed: false }), {
+    version: 'main.63',
+    apk: 'promptdroid-main.63-debug.apk',
+    publish: 'prerelease',
+  });
+});
+
+test('a manual run or a pull request on main publishes nothing', () => {
+  assert.equal(plan({ ref: 'refs/heads/main', event: 'workflow_dispatch', runNumber: '64', signed: true }).publish, 'none');
+  assert.equal(plan({ ref: 'refs/heads/main', event: 'pull_request', runNumber: '65', signed: true }).publish, 'none');
+});

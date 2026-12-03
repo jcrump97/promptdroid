@@ -4,8 +4,8 @@ A private text expander for Android. Type a short keyword like `,addr` in any ap
 
 ## Install
 
-1. Open the latest successful run of the **Build** workflow (Actions tab), download the `promptdroid-apk` artifact and unzip it. Tagged versions are also attached to Releases.
-2. Copy `promptdroid-<version>.apk` to the phone and open it. Allow your browser or file manager to install apps when Android asks.
+1. On the phone, open the repository's **Releases** page. The newest signed version is marked **Latest**; **PromptDroid main** is a pre-release with the newest build of `main`, replaced on every merge. Download the `.apk` from either. (Each run of the **Build** workflow also keeps its APK as the `promptdroid-apk` artifact.)
+2. Open the downloaded `promptdroid-<version>.apk`. Allow your browser or file manager to install apps when Android asks.
 3. Open **PromptDroid**. The banner at the top takes you to Accessibility settings: choose **PromptDroid** and turn it on.
 4. **Android 13 and later:** if that switch is greyed out or says the setting is restricted, go to Settings › Apps › PromptDroid, tap the **⋮** menu, choose **Allow restricted settings**, then go back to step 3. Android does this for every app installed from a file.
 
@@ -69,7 +69,7 @@ BACKUP_DIR=~/promptdroid-key scripts/create-signing-key.sh
 
 To publish a release, push a version tag from `main`, for example `git tag v1.0.0 && git push origin v1.0.0`. The Build workflow builds the APK signed with that key, names it `promptdroid-1.0.0.apk` (Android shows `1.0.0` as the version) and attaches it to a GitHub Release for the tag. A tag that isn't a version like `v1.0.0`, or a tag pushed before the secrets exist, fails the run with the reason and publishes nothing.
 
-Until the secrets exist, the Build workflow still runs the tests and produces a **debug** APK (`…-debug.apk`) for trying the app. Debug builds are signed with a throwaway key, so uninstall a debug build before installing a signed one (back up your snippets first in Settings).
+Until the secrets exist, the Build workflow still runs the tests and produces a **debug** APK (`…-debug.apk`) for trying the app, and the main pre-release carries it. Each debug build is signed with a different throwaway key, so uninstall the old app before installing another debug build or a signed one (back up your snippets first in Settings). Once the secrets exist, main builds are signed too and install over each other and over tagged releases.
 
 ## Building
 
