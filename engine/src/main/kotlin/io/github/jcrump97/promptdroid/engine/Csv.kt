@@ -17,8 +17,15 @@ data class ImportedSnippet(
 /**
  * The result of reading a CSV. [refused] is true when most rows could not be read, which usually means
  * the file is not a snippet CSV at all (a backup picked by mistake); [snippets] is then empty.
+ * [sendRemoved] counts the snippets whose Typing Hero `{send}` was taken out, since PromptDroid has no
+ * auto-send.
  */
-data class CsvImport(val snippets: List<ImportedSnippet>, val skippedRows: Int, val refused: Boolean = false)
+data class CsvImport(
+    val snippets: List<ImportedSnippet>,
+    val skippedRows: Int,
+    val refused: Boolean = false,
+    val sendRemoved: Int = 0,
+)
 
 /**
  * CSV import and export (RFC 4180). One row per template; rows sharing a keyword become one snippet
@@ -34,6 +41,9 @@ object CsvCodec {
     private val NAME_NAMES = setOf("name", "description", "label", "title")
     private val FOLDER_NAMES = setOf("folder", "folder_path", "group", "category")
     private val MODE_NAMES = setOf("mode", "multiple_templates_selection_strategy")
+
+    /** Columns only a Typing Hero export has; their presence turns on [TypingHeroSyntax]. */
+    private val TYPING_HERO_COLUMNS = setOf("multiple_templates_selection_strategy", "replace_after_typing_space")
 
     fun export(library: Library): String {
         val sb = StringBuilder()
@@ -63,6 +73,7 @@ object CsvCodec {
 
         val header = rows.first().map { it.trim().lowercase().replace(' ', '_') }
         val hasHeader = header.any { it in KEYWORD_NAMES } && header.any { it in TEMPLATE_NAMES }
+        val typingHero = hasHeader && header.any { it in TYPING_HERO_COLUMNS }
         val col: (Set<String>) -> Int = { names -> header.indexOfFirst { it in names } }
         val kwCol = if (hasHeader) col(KEYWORD_NAMES) else 0
         val tplCol = if (hasHeader) col(TEMPLATE_NAMES) else 1
@@ -106,6 +117,7 @@ object CsvCodec {
         }
         val read = (if (hasHeader) rows.size - 1 else rows.size) - skipped
         if (skipped > read) return CsvImport(emptyList(), skipped, refused = true)
+        var sendRemoved = 0
         val snippets = grouped.values.map { s ->
             val order = positions[s.keyword].orEmpty()
             if (order.all { it == null }) {
@@ -115,8 +127,13 @@ object CsvCodec {
                 val sorted = s.templates.indices.sortedWith(compareBy(nullsLast()) { order.getOrNull(it) })
                 s.copy(templates = sorted.map { s.templates[it] })
             }
+        }.map { s ->
+            if (!typingHero) return@map s
+            val translated = s.templates.map(TypingHeroSyntax::translate)
+            if (translated.any { it.sendRemoved }) sendRemoved++
+            s.copy(templates = translated.map { it.template })
         }
-        return CsvImport(snippets, skipped)
+        return CsvImport(snippets, skipped, sendRemoved = sendRemoved)
     }
 
     private fun boolOf(s: String): Boolean? = when (s.trim().lowercase()) {
@@ -179,5 +196,33 @@ object CsvCodec {
             rows += row
         }
         return rows
+    }
+}
+
+/**
+ * Rewrites the Typing Hero variables seen in its exports into PromptDroid's, so they expand after import
+ * instead of being typed as written:
+ * - `{datetime:date:default}` to `{date}`, `{datetime:time:default}` to `{time}`
+ * - `{form:Label}` to `{input:Label}`, escaping `=`, `|` and `\` so the label stays one label
+ * - `{send}` (auto-send) is removed, since PromptDroid has none
+ * `{clipboard}` and `{cursor}` are the same in both. Anything else is left as written.
+ */
+object TypingHeroSyntax {
+    data class Result(val template: String, val sendRemoved: Boolean)
+
+    private val TOKEN = Regex("""\{(datetime:date:default|datetime:time:default|send|form:([^{}]*))\}""")
+
+    fun translate(template: String): Result {
+        var sendRemoved = false
+        val out = TOKEN.replace(template) { m ->
+            val token = m.groupValues[1]
+            when {
+                token == "datetime:date:default" -> "{date}"
+                token == "datetime:time:default" -> "{time}"
+                token == "send" -> { sendRemoved = true; "" }
+                else -> "{input:" + m.groupValues[2].replace(Regex("""[\\=|]""")) { "\\" + it.value } + "}"
+            }
+        }
+        return Result(out, sendRemoved)
     }
 }

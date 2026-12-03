@@ -1,6 +1,7 @@
 package io.github.jcrump97.promptdroid.engine
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /** Typing Hero exports, using the files in `src/test/resources/typinghero`. */
@@ -30,5 +31,27 @@ class TypingHeroCsvTest {
     @Test fun fileOrderStaysWithoutPositions() {
         val s = CsvCodec.import("keyword,template\nk,b\nk,a\n").snippets.single()
         assertEquals(listOf("b", "a"), s.templates)
+    }
+
+    @Test fun defaultDateAndTimeBecomePromptDroidVariables() {
+        assertEquals("on {date} at {time}", TypingHeroSyntax.translate("on {datetime:date:default} at {datetime:time:default}").template)
+    }
+
+    @Test fun formFieldBecomesInputAndKeepsItsLabel() {
+        val t = TypingHeroSyntax.translate("hi {form:name = first|last}").template
+        val field = Renderer.requirementsOf(t) { null }.fields.single()
+        assertEquals(FormField.Text("name = first|last", ""), field)
+    }
+
+    @Test fun sendIsRemovedAndCounted() {
+        val r = CsvCodec.import(fixture("variables.csv"))
+        assertEquals(1, r.sendRemoved)
+        r.snippets.flatMap { it.templates }.forEach { assertFalse(it, "{send}" in it) }
+    }
+
+    @Test fun otherCsvsAreNotRewritten() {
+        val r = CsvCodec.import("keyword,template\nk,{send} {form:x} {datetime:date:default}\n")
+        assertEquals(listOf("{send} {form:x} {datetime:date:default}"), r.snippets.single().templates)
+        assertEquals(0, r.sendRemoved)
     }
 }

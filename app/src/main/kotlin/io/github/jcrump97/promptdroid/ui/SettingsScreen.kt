@@ -98,6 +98,11 @@ fun SettingsScreen(onBack: () -> Unit) {
             buildString {
                 append("Added $added, updated $updated")
                 if (parsed.skippedRows > 0) append(", skipped ${parsed.skippedRows} rows")
+                if (parsed.sendRemoved > 0) {
+                    append(". Removed auto-send from ${parsed.sendRemoved} ")
+                    append(if (parsed.sendRemoved == 1) "snippet" else "snippets")
+                    append(", which PromptDroid doesn't do yet")
+                }
             }
         }
     }
