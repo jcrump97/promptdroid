@@ -21,6 +21,9 @@ test('a version tag without the signing key fails and says how to add it', () =>
   const r = plan({ ref: 'refs/tags/v1.2.0', runNumber: '57', signed: false });
   assert.match(r.error, /signing key secrets are missing/);
   assert.match(r.error, /create-signing-key\.sh/);
+  // Pushing the same tag again does nothing, so the way back is re-running the failed run.
+  assert.match(r.error, /re-run this run/i);
+  assert.doesNotMatch(r.error, /push the tag again/i);
 });
 
 test('a v tag that is not a version fails before anything is built', () => {

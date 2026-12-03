@@ -25,7 +25,7 @@ export function plan({ ref = '', event = '', runNumber = '0', signed = false } =
     if (!signed) {
       return {
         error: 'This tag would make a release, but the signing key secrets are missing. ' +
-          'Run scripts/create-signing-key.sh once (README, Signing), then push the tag again.',
+          'Run scripts/create-signing-key.sh once (README, Signing), then re-run this run (Re-run all jobs); pushing the same tag again starts nothing.',
       };
     }
     return { version: m[1], apk: `promptdroid-${m[1]}.apk`, publish: 'release' };
