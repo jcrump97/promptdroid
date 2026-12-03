@@ -49,10 +49,28 @@ class TypingHeroCsvTest {
         r.snippets.flatMap { it.templates }.forEach { assertFalse(it, "{send}" in it) }
     }
 
+    @Test fun variablesNotConvertedAreCountedAndTypedAsWritten() {
+        val csv = "Keyword,Text,Replace after Typing Space,Position,Multiple Templates Selection Strategy,Folder Path\r\n" +
+            "custom,on {datetime:date:d MMMM} at {datetime:time:HH:mm},false,1,NONE,\r\n" +
+            "custom,again {datetime:date:EEEE},false,2,NONE,\r\n" +
+            "plain,\"{\"\"k\"\": 1} {topic} {datetime:date:default}\",false,1,NONE,\r\n"
+        val r = CsvCodec.import(csv)
+        assertEquals(1, r.unconverted)
+        val custom = r.snippets.single { it.keyword == "custom" }
+        assertEquals("on {datetime:date:d MMMM} at {datetime:time:HH:mm}", Renderer.renderTemplate(custom.templates[0], env).text)
+    }
+
+    @Test fun samplesHaveNothingLeftToConvert() {
+        for (name in listOf("versions.csv", "date-and-folder.csv", "variables.csv")) {
+            assertEquals(name, 0, CsvCodec.import(fixture(name)).unconverted)
+        }
+    }
+
     @Test fun otherCsvsAreNotRewritten() {
         val r = CsvCodec.import("keyword,template\nk,{send} {form:x} {datetime:date:default}\n")
         assertEquals(listOf("{send} {form:x} {datetime:date:default}"), r.snippets.single().templates)
         assertEquals(0, r.sendRemoved)
+        assertEquals(0, r.unconverted)
     }
 
     private val env = RenderEnv(

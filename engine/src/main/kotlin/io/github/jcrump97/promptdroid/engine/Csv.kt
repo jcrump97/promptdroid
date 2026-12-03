@@ -18,13 +18,15 @@ data class ImportedSnippet(
  * The result of reading a CSV. [refused] is true when most rows could not be read, which usually means
  * the file is not a snippet CSV at all (a backup picked by mistake); [snippets] is then empty.
  * [sendRemoved] counts the snippets whose Typing Hero `{send}` was taken out, since PromptDroid has no
- * auto-send.
+ * auto-send. [unconverted] counts the snippets that still hold a Typing Hero variable PromptDroid can't
+ * convert yet (a custom date pattern, for example), which is typed as written.
  */
 data class CsvImport(
     val snippets: List<ImportedSnippet>,
     val skippedRows: Int,
     val refused: Boolean = false,
     val sendRemoved: Int = 0,
+    val unconverted: Int = 0,
 )
 
 /**
@@ -118,6 +120,7 @@ object CsvCodec {
         val read = (if (hasHeader) rows.size - 1 else rows.size) - skipped
         if (skipped > read) return CsvImport(emptyList(), skipped, refused = true)
         var sendRemoved = 0
+        var unconverted = 0
         val snippets = grouped.values.map { s ->
             val order = positions[s.keyword].orEmpty()
             if (order.all { it == null }) {
@@ -131,9 +134,10 @@ object CsvCodec {
             if (!typingHero) return@map s
             val translated = s.templates.map(TypingHeroSyntax::translate)
             if (translated.any { it.sendRemoved }) sendRemoved++
+            if (translated.any { it.unconverted }) unconverted++
             s.copy(templates = translated.map { it.template })
         }
-        return CsvImport(snippets, skipped, sendRemoved = sendRemoved)
+        return CsvImport(snippets, skipped, sendRemoved = sendRemoved, unconverted = unconverted)
     }
 
     private fun boolOf(s: String): Boolean? = when (s.trim().lowercase()) {
@@ -206,20 +210,30 @@ object CsvCodec {
  * - `{form:Label}` to `{input:Label}`, escaping `=`, `|` and `\` so the label stays one label
  * - `{send}` (auto-send) is removed, since PromptDroid has none
  * `{clipboard}` and `{cursor}` are the same in both and are kept. Every other brace is plain text in
- * Typing Hero, so it is doubled (`{{`, `}}`) to stay plain text in PromptDroid.
+ * Typing Hero, so it is doubled (`{{`, `}}`) to stay plain text in PromptDroid. A `{name:...}` left in that
+ * text (such as `{datetime:date:d MMMM}`) is most likely a Typing Hero variable not converted yet, so the
+ * result is marked [Result.unconverted] and the import can say so instead of failing silently.
  */
 object TypingHeroSyntax {
-    data class Result(val template: String, val sendRemoved: Boolean)
+    data class Result(val template: String, val sendRemoved: Boolean, val unconverted: Boolean = false)
 
     private val TOKEN =
         Regex("""\{(datetime:date:default|datetime:time:default|clipboard|cursor|send|form:([^{}]*))\}""")
 
+    /** A `{name:argument}` that [TOKEN] doesn't convert. Plain braces and JSON-style text don't match. */
+    private val OTHER_VARIABLE = Regex("""\{[A-Za-z][A-Za-z0-9_]*:[^{}]*\}""")
+
     fun translate(template: String): Result {
         var sendRemoved = false
+        var unconverted = false
         val out = StringBuilder()
+        fun text(part: String) {
+            if (OTHER_VARIABLE.containsMatchIn(part)) unconverted = true
+            out.append(literal(part))
+        }
         var at = 0
         for (m in TOKEN.findAll(template)) {
-            out.append(literal(template.substring(at, m.range.first)))
+            text(template.substring(at, m.range.first))
             val token = m.groupValues[1]
             out.append(
                 when {
@@ -232,8 +246,8 @@ object TypingHeroSyntax {
             )
             at = m.range.last + 1
         }
-        out.append(literal(template.substring(at)))
-        return Result(out.toString(), sendRemoved)
+        text(template.substring(at))
+        return Result(out.toString(), sendRemoved, unconverted)
     }
 
     /** Text outside Typing Hero's variables, with its braces doubled so PromptDroid types them as written. */
