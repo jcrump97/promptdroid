@@ -66,7 +66,9 @@ test('an existing pre-release is updated in place, so it never disappears', () =
     `api -X PATCH repos/owner/repo/git/refs/tags/main-latest -f sha=${SHA} -F force=true`,
     'release upload main-latest dist/promptdroid-main.80.apk --repo owner/repo --clobber',
     'release delete-asset main-latest promptdroid-main.79.apk --repo owner/repo --yes',
-    'release edit main-latest --repo owner/repo --prerelease --latest=false --title PromptDroid main (main.80) --notes Signed build of main.',
+    // --draft=false publishes a draft left by a first run cancelled mid-upload (gh release create
+    // uploads to a draft and publishes it last), which phones otherwise never see.
+    'release edit main-latest --repo owner/repo --draft=false --prerelease --latest=false --title PromptDroid main (main.80) --notes Signed build of main.',
   ]);
   assert.ok(!r.calls.some((c) => c.startsWith('release delete ')), 'the release itself is never deleted');
 });

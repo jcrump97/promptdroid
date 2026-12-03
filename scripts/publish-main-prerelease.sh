@@ -6,8 +6,9 @@
 #     scripts/publish-main-prerelease.sh dist/promptdroid-main.80.apk
 #
 # The release is updated in place (tag moved, APK uploaded, old APKs removed after), never deleted,
-# so a cancelled or failed run can't leave the phone with nothing to download. A run whose commit
-# is no longer the head of main (an older run finishing late, or re-run) publishes nothing.
+# so a cancelled or failed run can't leave the phone with nothing to download. The edit also
+# publishes a draft that a first run cancelled mid-upload may have left. A run whose commit is no
+# longer the head of main (an older run finishing late, or re-run) publishes nothing.
 set -euo pipefail
 
 : "${GITHUB_REPOSITORY:?}" "${GITHUB_SHA:?}" "${VERSION:?}" "${NOTES:?}"
@@ -45,4 +46,4 @@ while IFS= read -r name; do
   gh release delete-asset "$tag" "$name" --repo "$repo" --yes
 done <<< "$old_assets"
 
-gh release edit "$tag" --repo "$repo" --prerelease --latest=false --title "$title" --notes "$NOTES"
+gh release edit "$tag" --repo "$repo" --draft=false --prerelease --latest=false --title "$title" --notes "$NOTES"
