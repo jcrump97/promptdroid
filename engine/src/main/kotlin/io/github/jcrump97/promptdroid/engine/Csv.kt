@@ -17,8 +17,17 @@ data class ImportedSnippet(
 /**
  * The result of reading a CSV. [refused] is true when most rows could not be read, which usually means
  * the file is not a snippet CSV at all (a backup picked by mistake); [snippets] is then empty.
+ * [sendRemoved] counts the snippets whose Typing Hero `{send}` was taken out, since PromptDroid has no
+ * auto-send. [unconverted] counts the snippets that still hold a Typing Hero variable PromptDroid can't
+ * convert yet (a custom date pattern, for example), which is typed as written.
  */
-data class CsvImport(val snippets: List<ImportedSnippet>, val skippedRows: Int, val refused: Boolean = false)
+data class CsvImport(
+    val snippets: List<ImportedSnippet>,
+    val skippedRows: Int,
+    val refused: Boolean = false,
+    val sendRemoved: Int = 0,
+    val unconverted: Int = 0,
+)
 
 /**
  * CSV import and export (RFC 4180). One row per template; rows sharing a keyword become one snippet
@@ -32,7 +41,11 @@ object CsvCodec {
     private val KEYWORD_NAMES = setOf("keyword", "shortcut", "trigger", "abbreviation", "abbr", "key")
     private val TEMPLATE_NAMES = setOf("template", "text", "content", "snippet", "phrase", "expansion", "value")
     private val NAME_NAMES = setOf("name", "description", "label", "title")
-    private val FOLDER_NAMES = setOf("folder", "group", "category")
+    private val FOLDER_NAMES = setOf("folder", "folder_path", "group", "category")
+    private val MODE_NAMES = setOf("mode", "multiple_templates_selection_strategy")
+
+    /** Columns only a Typing Hero export has; their presence turns on [TypingHeroSyntax]. */
+    private val TYPING_HERO_COLUMNS = setOf("multiple_templates_selection_strategy", "replace_after_typing_space")
 
     fun export(library: Library): String {
         val sb = StringBuilder()
@@ -62,18 +75,22 @@ object CsvCodec {
 
         val header = rows.first().map { it.trim().lowercase().replace(' ', '_') }
         val hasHeader = header.any { it in KEYWORD_NAMES } && header.any { it in TEMPLATE_NAMES }
+        val typingHero = hasHeader && header.any { it in TYPING_HERO_COLUMNS }
         val col: (Set<String>) -> Int = { names -> header.indexOfFirst { it in names } }
         val kwCol = if (hasHeader) col(KEYWORD_NAMES) else 0
         val tplCol = if (hasHeader) col(TEMPLATE_NAMES) else 1
         val nameCol = if (hasHeader) col(NAME_NAMES) else 2
         val folderCol = if (hasHeader) col(FOLDER_NAMES) else 3
-        val modeCol = if (hasHeader) header.indexOf("mode") else -1
+        val modeCol = if (hasHeader) col(MODE_NAMES) else -1
+        val positionCol = if (hasHeader) header.indexOf("position") else -1
         val caseCol = if (hasHeader) header.indexOf("case_sensitive") else -1
         val enabledCol = if (hasHeader) header.indexOf("enabled") else -1
         val boundaryCol = if (hasHeader) header.indexOf("word_boundary") else -1
         val transformsCol = if (hasHeader) header.indexOf("transforms") else -1
 
         val grouped = LinkedHashMap<String, ImportedSnippet>()
+        // Each version's Position, where the file has one, so versions can be put back in that order.
+        val positions = HashMap<String, MutableList<Int?>>()
         var skipped = 0
         for (row in if (hasHeader) rows.drop(1) else rows) {
             val keyword = row.getOrNull(kwCol)?.trim().orEmpty()
@@ -82,6 +99,7 @@ object CsvCodec {
                 skipped++
                 continue
             }
+            positions.getOrPut(keyword) { ArrayList() } += row.getOrNull(positionCol)?.trim()?.toIntOrNull()
             val existing = grouped[keyword]
             if (existing != null) {
                 grouped[keyword] = existing.copy(templates = existing.templates + template)
@@ -101,7 +119,25 @@ object CsvCodec {
         }
         val read = (if (hasHeader) rows.size - 1 else rows.size) - skipped
         if (skipped > read) return CsvImport(emptyList(), skipped, refused = true)
-        return CsvImport(grouped.values.toList(), skipped)
+        var sendRemoved = 0
+        var unconverted = 0
+        val snippets = grouped.values.map { s ->
+            val order = positions[s.keyword].orEmpty()
+            if (order.all { it == null }) {
+                s
+            } else {
+                // Versions with a Position first, in that order; any without one keep file order after them.
+                val sorted = s.templates.indices.sortedWith(compareBy(nullsLast()) { order.getOrNull(it) })
+                s.copy(templates = sorted.map { s.templates[it] })
+            }
+        }.map { s ->
+            if (!typingHero) return@map s
+            val translated = s.templates.map(TypingHeroSyntax::translate)
+            if (translated.any { it.sendRemoved }) sendRemoved++
+            if (translated.any { it.unconverted }) unconverted++
+            s.copy(templates = translated.map { it.template })
+        }
+        return CsvImport(snippets, skipped, sendRemoved = sendRemoved, unconverted = unconverted)
     }
 
     private fun boolOf(s: String): Boolean? = when (s.trim().lowercase()) {
@@ -111,8 +147,9 @@ object CsvCodec {
     }
 
     private fun modeOf(s: String): SelectionMode? = when (s.trim().lowercase().replace('-', '_').replace(' ', '_')) {
-        "first" -> SelectionMode.FIRST
-        "pick" -> SelectionMode.PICK
+        // NONE and MANUAL are Typing Hero's names for one version and for asking which version.
+        "first", "none" -> SelectionMode.FIRST
+        "pick", "manual" -> SelectionMode.PICK
         "random" -> SelectionMode.RANDOM
         "round_robin", "next", "in_turn" -> SelectionMode.ROUND_ROBIN
         else -> null
@@ -164,4 +201,58 @@ object CsvCodec {
         }
         return rows
     }
+}
+
+/**
+ * Rewrites the Typing Hero variables seen in its exports into PromptDroid's, so they expand after import
+ * instead of being typed as written:
+ * - `{datetime:date:default}` to `{date}`, `{datetime:time:default}` to `{time}`
+ * - `{form:Label}` to `{input:Label}`, escaping `=`, `|` and `\` so the label stays one label
+ * - `{send}` (auto-send) is removed, since PromptDroid has none
+ * `{clipboard}` and `{cursor}` are the same in both and are kept. Every other brace is plain text in
+ * Typing Hero, so it is doubled (`{{`, `}}`) to stay plain text in PromptDroid. A `{datetime:...}` left in
+ * that text (such as `{datetime:date:d MMMM}`) is a Typing Hero variable not converted yet, so the
+ * result is marked [Result.unconverted] and the import can say so instead of failing silently.
+ */
+object TypingHeroSyntax {
+    data class Result(val template: String, val sendRemoved: Boolean, val unconverted: Boolean = false)
+
+    private val TOKEN =
+        Regex("""\{(datetime:date:default|datetime:time:default|clipboard|cursor|send|form:([^{}]*))\}""")
+
+    /**
+     * A Typing Hero `{datetime:...}` that [TOKEN] doesn't convert, such as a custom date pattern. Only
+     * Typing Hero's own variable name counts, so text like `{note: x}`, `{price:.2f}` or CSS doesn't.
+     */
+    private val OTHER_VARIABLE = Regex("""\{datetime:[^{}]*\}""")
+
+    fun translate(template: String): Result {
+        var sendRemoved = false
+        var unconverted = false
+        val out = StringBuilder()
+        fun text(part: String) {
+            if (OTHER_VARIABLE.containsMatchIn(part)) unconverted = true
+            out.append(literal(part))
+        }
+        var at = 0
+        for (m in TOKEN.findAll(template)) {
+            text(template.substring(at, m.range.first))
+            val token = m.groupValues[1]
+            out.append(
+                when {
+                    token == "datetime:date:default" -> "{date}"
+                    token == "datetime:time:default" -> "{time}"
+                    token == "clipboard" || token == "cursor" -> "{$token}"
+                    token == "send" -> { sendRemoved = true; "" }
+                    else -> "{input:" + m.groupValues[2].replace(Regex("""[\\=|]""")) { "\\" + it.value } + "}"
+                },
+            )
+            at = m.range.last + 1
+        }
+        text(template.substring(at))
+        return Result(out.toString(), sendRemoved, unconverted)
+    }
+
+    /** Text outside Typing Hero's variables, with its braces doubled so PromptDroid types them as written. */
+    private fun literal(text: String): String = text.replace("{", "{{").replace("}", "}}")
 }

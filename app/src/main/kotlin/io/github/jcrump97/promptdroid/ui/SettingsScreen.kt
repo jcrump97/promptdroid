@@ -98,6 +98,16 @@ fun SettingsScreen(onBack: () -> Unit) {
             buildString {
                 append("Added $added, updated $updated")
                 if (parsed.skippedRows > 0) append(", skipped ${parsed.skippedRows} rows")
+                if (parsed.sendRemoved > 0) {
+                    append(". Removed auto-send from ${parsed.sendRemoved} ")
+                    append(if (parsed.sendRemoved == 1) "snippet" else "snippets")
+                    append(", which PromptDroid doesn't do yet")
+                }
+                if (parsed.unconverted > 0) {
+                    append(". ${parsed.unconverted} ")
+                    append(if (parsed.unconverted == 1) "snippet has" else "snippets have")
+                    append(" Typing Hero variables PromptDroid can't convert yet, so they're typed as written")
+                }
             }
         }
     }
