@@ -210,8 +210,8 @@ object CsvCodec {
  * - `{form:Label}` to `{input:Label}`, escaping `=`, `|` and `\` so the label stays one label
  * - `{send}` (auto-send) is removed, since PromptDroid has none
  * `{clipboard}` and `{cursor}` are the same in both and are kept. Every other brace is plain text in
- * Typing Hero, so it is doubled (`{{`, `}}`) to stay plain text in PromptDroid. A `{name:...}` left in that
- * text (such as `{datetime:date:d MMMM}`) is most likely a Typing Hero variable not converted yet, so the
+ * Typing Hero, so it is doubled (`{{`, `}}`) to stay plain text in PromptDroid. A `{datetime:...}` left in
+ * that text (such as `{datetime:date:d MMMM}`) is a Typing Hero variable not converted yet, so the
  * result is marked [Result.unconverted] and the import can say so instead of failing silently.
  */
 object TypingHeroSyntax {
@@ -220,8 +220,11 @@ object TypingHeroSyntax {
     private val TOKEN =
         Regex("""\{(datetime:date:default|datetime:time:default|clipboard|cursor|send|form:([^{}]*))\}""")
 
-    /** A `{name:argument}` that [TOKEN] doesn't convert. Plain braces and JSON-style text don't match. */
-    private val OTHER_VARIABLE = Regex("""\{[A-Za-z][A-Za-z0-9_]*:[^{}]*\}""")
+    /**
+     * A Typing Hero `{datetime:...}` that [TOKEN] doesn't convert, such as a custom date pattern. Only
+     * Typing Hero's own variable name counts, so text like `{note: x}`, `{price:.2f}` or CSS doesn't.
+     */
+    private val OTHER_VARIABLE = Regex("""\{datetime:[^{}]*\}""")
 
     fun translate(template: String): Result {
         var sendRemoved = false

@@ -60,6 +60,15 @@ class TypingHeroCsvTest {
         assertEquals("on {datetime:date:d MMMM} at {datetime:time:HH:mm}", Renderer.renderTemplate(custom.templates[0], env).text)
     }
 
+    @Test fun braceTextThatIsNotATypingHeroVariableIsNotCounted() {
+        val csv = "Keyword,Text,Replace after Typing Space,Position,Multiple Templates Selection Strategy,Folder Path\r\n" +
+            "note,{note: x},false,1,NONE,\r\n" +
+            "price,Format as {price:.2f},false,1,NONE,\r\n" +
+            "css,body{margin:0},false,1,NONE,\r\n" +
+            "js,{a: 1},false,1,NONE,\r\n"
+        assertEquals(0, CsvCodec.import(csv).unconverted)
+    }
+
     @Test fun samplesHaveNothingLeftToConvert() {
         for (name in listOf("versions.csv", "date-and-folder.csv", "variables.csv")) {
             assertEquals(name, 0, CsvCodec.import(fixture(name)).unconverted)
