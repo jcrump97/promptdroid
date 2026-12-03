@@ -146,3 +146,12 @@ test('AGENTS.md and the review skill agree on how a review is recorded', () => {
   assert.match(skill, /Every finding not marked must-fix becomes an issue/);
   assert.match(skill, /gh api -X PATCH repos\/\{owner\}\/\{repo\}\/pulls\/<n> -F body=@/, 'the skill says how to save the description');
 });
+
+test('a placeholder item is not a recorded review', () => {
+  for (const item of ['1. ...', '1. …', '- TBD', '- TODO', '- tbd.', '- [ ]', '- [x]', '- N/A', '- TBD: fill in', '1. **TBD**', '- `...`', '- -', '- ?', '1. Pending']) {
+    assert.equal(checkPrReviews(`## Reviews\n\n${item}\n`).length, 1, item);
+  }
+  assert.deepEqual(checkPrReviews('## Reviews\n\n- TBD\n- First review, `abc1234`: no defects.\n'), []);
+  assert.deepEqual(checkPrReviews('## Reviews\n\n- [x] First review, `abc1234`: no defects.\n'), []);
+  assert.deepEqual(checkPrReviews('## Reviews\n\n1. **First review, `abc1234`:** two findings, both fixed.\n'), []);
+});

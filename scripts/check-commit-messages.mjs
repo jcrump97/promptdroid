@@ -84,11 +84,23 @@ export function checkPrReviews(body) {
     const next = new RegExp(`^ {0,3}#{1,${heading[1].length}}(?!#)(?:[^\\S\\r\\n]|$)`, 'm').exec(rest);
     section = next ? rest.slice(0, next.index) : rest;
   }
-  if (/^ {0,3}(?:\d+[.)]|[-*+])[^\S\r\n]+\S/m.test(section)) return [];
+  const items = [...section.matchAll(/^ {0,3}(?:\d+[.)]|[-*+])[^\S\r\n]+(\S[^\r\n]*)$/gm)].map((m) => m[1]);
+  if (items.some((item) => !isPlaceholder(item))) return [];
   return [
     'the description has no filled-in Reviews section: list each review round (commits covered, findings, ' +
       'the fix for each) under "## Reviews" before asking to merge (AGENTS.md §3)',
   ];
+}
+
+/**
+ * A list item that only stands in for a review: no letters or digits once a task box, emphasis and code marks
+ * are removed (`...`, `- [ ]`, `?`), or a stand-in word such as TBD, TODO, N/A or Pending.
+ */
+function isPlaceholder(item) {
+  const text = item.replace(/^\[[ xX]\][^\S\r\n]*/, '').replace(/[*_`~]/g, '').trim();
+  if (!/[\p{L}\p{N}]/u.test(text)) return true;
+  if (/^(?:tbd|tba|todo|xxx)(?![\p{L}\p{N}])/iu.test(text)) return true;
+  return /^(?:wip|n\/?a|pending|placeholder|none(?: yet)?|fill(?:ed)? in(?: later)?)\W*$/iu.test(text);
 }
 
 function main() {
