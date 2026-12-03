@@ -74,6 +74,27 @@ class TypingHeroExpansionTest {
         assertNoTypingHeroTokens(out.text)
     }
 
+    @Test fun quotedMultilineSnippetExpandsAndOneAnswerFillsARepeatedField() {
+        // Typing Hero quotes a Text with line breaks, commas or quotes, and one Form label used twice is asked once.
+        val csv = "Keyword,Text,Replace after Typing Space,Position,Multiple Templates Selection Strategy,Folder Path\r\n" +
+            "reply,\"Hi {form:test field},\r\nyour \"\"order\"\", {clipboard}, ships {datetime:date:default}.\r\n" +
+            "{\"\"to\"\": \"\"{form:test field}\"\"}{cursor}\",false,1,NONE,Mail\r\n"
+        val import = CsvCodec.import(csv)
+        assertEquals(0, import.skippedRows)
+        val lib = LibraryOps.mergeImport(Library(), import.snippets).library
+        val snippet = lib.findByKeyword("reply")!!
+        assertEquals("Mail", lib.folderName(snippet.folderId))
+
+        val needs = Renderer.requirements(snippet, 0) { lib.findByKeyword(it) }
+        assertTrue(needs.needsClipboard)
+        assertEquals(listOf(FormField.Text("test field", "")), needs.fields)
+
+        val out = expand(lib, "reply", 0)
+        val expected = "Hi typed answer,\r\nyour \"order\", copied text, ships Dec 3, 2026.\r\n{\"to\": \"typed answer\"}"
+        assertEquals(expected, out.text)
+        assertEquals(expected.length, out.cursor)
+    }
+
     @Test fun everySnippetInEverySampleExpandsCleanly() {
         for (name in listOf("versions.csv", "date-and-folder.csv", "variables.csv")) {
             val lib = library(name)
