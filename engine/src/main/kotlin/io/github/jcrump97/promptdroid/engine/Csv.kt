@@ -205,24 +205,37 @@ object CsvCodec {
  * - `{datetime:date:default}` to `{date}`, `{datetime:time:default}` to `{time}`
  * - `{form:Label}` to `{input:Label}`, escaping `=`, `|` and `\` so the label stays one label
  * - `{send}` (auto-send) is removed, since PromptDroid has none
- * `{clipboard}` and `{cursor}` are the same in both. Anything else is left as written.
+ * `{clipboard}` and `{cursor}` are the same in both and are kept. Every other brace is plain text in
+ * Typing Hero, so it is doubled (`{{`, `}}`) to stay plain text in PromptDroid.
  */
 object TypingHeroSyntax {
     data class Result(val template: String, val sendRemoved: Boolean)
 
-    private val TOKEN = Regex("""\{(datetime:date:default|datetime:time:default|send|form:([^{}]*))\}""")
+    private val TOKEN =
+        Regex("""\{(datetime:date:default|datetime:time:default|clipboard|cursor|send|form:([^{}]*))\}""")
 
     fun translate(template: String): Result {
         var sendRemoved = false
-        val out = TOKEN.replace(template) { m ->
+        val out = StringBuilder()
+        var at = 0
+        for (m in TOKEN.findAll(template)) {
+            out.append(literal(template.substring(at, m.range.first)))
             val token = m.groupValues[1]
-            when {
-                token == "datetime:date:default" -> "{date}"
-                token == "datetime:time:default" -> "{time}"
-                token == "send" -> { sendRemoved = true; "" }
-                else -> "{input:" + m.groupValues[2].replace(Regex("""[\\=|]""")) { "\\" + it.value } + "}"
-            }
+            out.append(
+                when {
+                    token == "datetime:date:default" -> "{date}"
+                    token == "datetime:time:default" -> "{time}"
+                    token == "clipboard" || token == "cursor" -> "{$token}"
+                    token == "send" -> { sendRemoved = true; "" }
+                    else -> "{input:" + m.groupValues[2].replace(Regex("""[\\=|]""")) { "\\" + it.value } + "}"
+                },
+            )
+            at = m.range.last + 1
         }
-        return Result(out, sendRemoved)
+        out.append(literal(template.substring(at)))
+        return Result(out.toString(), sendRemoved)
     }
+
+    /** Text outside Typing Hero's variables, with its braces doubled so PromptDroid types them as written. */
+    private fun literal(text: String): String = text.replace("{", "{{").replace("}", "}}")
 }

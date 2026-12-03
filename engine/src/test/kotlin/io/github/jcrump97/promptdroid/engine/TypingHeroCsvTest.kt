@@ -54,4 +54,24 @@ class TypingHeroCsvTest {
         assertEquals(listOf("{send} {form:x} {datetime:date:default}"), r.snippets.single().templates)
         assertEquals(0, r.sendRemoved)
     }
+
+    private val env = RenderEnv(
+        now = java.time.ZonedDateTime.of(2026, 12, 3, 14, 8, 0, 0, java.time.ZoneId.of("America/Chicago")),
+        locale = java.util.Locale.US,
+        form = mapOf("Name" to "Jo"),
+    )
+
+    private fun expand(typingHeroText: String): String =
+        Renderer.renderTemplate(TypingHeroSyntax.translate(typingHeroText).template, env).text
+
+    @Test fun formFieldInsideLiteralBracesIsStillAsked() {
+        val t = TypingHeroSyntax.translate("{\"name\": \"{form:Name}\"}").template
+        assertEquals(listOf(FormField.Text("Name", "")), Renderer.requirementsOf(t) { null }.fields)
+        assertEquals("{\"name\": \"Jo\"}", expand("{\"name\": \"{form:Name}\"}"))
+    }
+
+    @Test fun literalBracesAreTypedAsWritten() {
+        assertEquals("Use {{name}} here", expand("Use {{name}} here"))
+        assertEquals("literal {date} and {upper} }{", expand("literal {date} and {upper} }{"))
+    }
 }
