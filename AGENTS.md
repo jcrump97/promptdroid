@@ -19,6 +19,7 @@
 
 ## 3. Review & Findings
 - **Fresh-session review**: Every pull request is reviewed before merge by a person or a session that did not write it (`/review-pr <number>` in a new Claude Code session). The author never counts as the reviewer.
+- **Reviews are recorded in the PR description**: Every pull request description has a `## Reviews` section with one numbered item per review round: the commits it covered, what it found, and for each finding the commit that fixed it and its test (or the issue it became). Reviewers and authors update it as rounds happen; it is complete before the maintainer is asked to merge. Findings are not posted as PR comments. The Commit Message Check refuses a description without it.
 - **Merge needs the maintainer's yes.** Agents never merge on their own.
 - **File every finding**: Anything found and not fixed in the same PR becomes a GitHub issue before the session ends, in the format of `.github/ISSUE_TEMPLATE/finding.md` (`**Status:**`, `**Where:**` permalink, what goes wrong, `**Fix direction:**`), labelled `bug`, `enhancement` or `documentation`. List the numbers in the final message. Chat is not a record.
 - **Caller audit**: If a change adds a side effect to an existing function (it stores, records, sends or clears something), list every caller and confirm each one wants it. `LibraryRepository.update` is reached from the screens and from the service.

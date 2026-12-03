@@ -12,8 +12,13 @@
 - [ ] A `(fix)` commit has a test that fails without the fix.
 - [ ] No new permission, network access or dependency without the maintainer's approval; password fields are never read.
 - [ ] No keystore, password or other secret in the diff.
-- [ ] Reviewed by a person or a fresh session that did not write it (`/review-pr <number>`).
+- [ ] Reviewed by a person or a fresh session that did not write it (`/review-pr <number>`), and every round is recorded under Reviews.
 - [ ] No AI attribution in the commits or in this description.
+
+## Reviews
+
+<!-- One numbered item per review round, filled in before the merge question (AGENTS.md §3). For example:
+1. **First review, `abc1234` to `def5678`:** one finding: what went wrong. Fixed in `0a1b2c3` (`SomeTest`, fails before). -->
 
 ## Found and not fixed here
 

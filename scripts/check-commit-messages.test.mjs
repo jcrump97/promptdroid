@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkMessage, checkPrBody, checkPrReviews, checkPrTitle } from './check-commit-messages.mjs';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 test('a tagged message passes', () => {
   assert.deepEqual(checkMessage('(feat) Add the snippet editor\n\nDetails.'), []);
@@ -109,4 +112,12 @@ test('a PR description needs a filled-in Reviews section before it can merge', (
   assert.equal(checkPrReviews('## Reviews\n\n<!-- 1. **Review of `<commits>`:** ... -->\n\n## Found and not fixed here\n\n- #12').length, 1);
   assert.equal(checkPrReviews('## Reviews\n\n## Found and not fixed here\n\n- #12').length, 1);
   assert.equal(checkPrReviews('## Reviews\n\n-\n').length, 1);
+});
+
+test('the PR template has a Reviews section that the check refuses until it is filled in', () => {
+  const template = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '.github', 'pull_request_template.md'), 'utf8');
+  assert.match(template, /^## Reviews$/m);
+  assert.equal(checkPrReviews(template).length, 1);
+  const filled = template.replace(/(## Reviews\n)/, '$11. **First review, `abc1234`:** no defects.\n');
+  assert.deepEqual(checkPrReviews(filled), []);
 });
