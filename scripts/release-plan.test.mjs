@@ -59,12 +59,14 @@ test('the workflow step writes the plan to GITHUB_OUTPUT, and exits 1 with an er
 });
 
 test('a push to main becomes the main pre-release, signed or debug', () => {
-  assert.deepEqual(plan({ ref: 'refs/heads/main', event: 'push', runNumber: '62', signed: true }), {
+  const { notes: _signedNotes, ...signedMain } = plan({ ref: 'refs/heads/main', event: 'push', runNumber: '62', signed: true });
+  assert.deepEqual(signedMain, {
     version: 'main.62',
     apk: 'promptdroid-main.62.apk',
     publish: 'prerelease',
   });
-  assert.deepEqual(plan({ ref: 'refs/heads/main', event: 'push', runNumber: '63', signed: false }), {
+  const { notes: _debugNotes, ...debugMain } = plan({ ref: 'refs/heads/main', event: 'push', runNumber: '63', signed: false });
+  assert.deepEqual(debugMain, {
     version: 'main.63',
     apk: 'promptdroid-main.63-debug.apk',
     publish: 'prerelease',
@@ -74,4 +76,15 @@ test('a push to main becomes the main pre-release, signed or debug', () => {
 test('a manual run or a pull request on main publishes nothing', () => {
   assert.equal(plan({ ref: 'refs/heads/main', event: 'workflow_dispatch', runNumber: '64', signed: true }).publish, 'none');
   assert.equal(plan({ ref: 'refs/heads/main', event: 'pull_request', runNumber: '65', signed: true }).publish, 'none');
+});
+
+test('the main pre-release notes promise only installs Android allows', () => {
+  // versionCode is the run number, so a signed main build installs over older builds only. An older
+  // tagged release can't install over a newer main build without uninstalling first.
+  const signed = plan({ ref: 'refs/heads/main', event: 'push', runNumber: '80', signed: true }).notes;
+  assert.match(signed, /installs over older signed builds/);
+  assert.match(signed, /uninstall/i);
+  assert.doesNotMatch(signed, /any signed PromptDroid release/);
+  const debug = plan({ ref: 'refs/heads/main', event: 'push', runNumber: '81', signed: false }).notes;
+  assert.match(debug, /^Debug build of main\. .*uninstall the previous one/);
 });

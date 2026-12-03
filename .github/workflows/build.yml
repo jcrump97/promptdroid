@@ -22,6 +22,7 @@ jobs:
     outputs:
       publish: ${{ steps.plan.outputs.publish }}
       version: ${{ steps.plan.outputs.version }}
+      notes: ${{ steps.plan.outputs.notes }}
     steps:
       - uses: actions/checkout@v5
 
@@ -142,17 +143,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
+          NOTES: ${{ needs.build.outputs.notes }}
         run: |
           if gh release view main-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release delete main-latest --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes
           fi
           # A tag left without its release would pin the new one to an old commit.
           gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/main-latest" >/dev/null 2>&1 || true
-          if ls dist/*-debug.apk >/dev/null 2>&1; then
-            notes="Debug build of main. Each debug build is signed with a different throwaway key, so uninstall the previous one before installing this (back up your snippets in Settings first)."
-          else
-            notes="Signed build of main. It installs over any signed PromptDroid release or main build."
-          fi
           gh release create main-latest dist/*.apk --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "PromptDroid main ($VERSION)" --notes "$notes"
+            --title "PromptDroid main ($VERSION)" --notes "$NOTES"

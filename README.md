@@ -75,7 +75,7 @@ $env:BACKUP_DIR = "$HOME\promptdroid-key"; & "$env:ProgramFiles\Git\bin\bash.exe
 
 To publish a release, push a version tag from `main`, for example `git tag v1.0.0 && git push origin v1.0.0`. The Build workflow builds the APK signed with that key, names it `promptdroid-1.0.0.apk` (Android shows `1.0.0` as the version) and attaches it to a GitHub Release for the tag. A tag that isn't a version like `v1.0.0`, or a tag pushed before the secrets exist, fails the run with the reason and publishes nothing. After adding the secrets, open that failed run in the Actions tab and choose **Re-run all jobs**; pushing the same tag again starts nothing.
 
-Until the secrets exist, the Build workflow still runs the tests and produces a **debug** APK (`…-debug.apk`) for trying the app, and the main pre-release carries it. Each debug build is signed with a different throwaway key, so uninstall the old app before installing another debug build or a signed one (back up your snippets first in Settings). Once the secrets exist, main builds are signed too and install over each other and over tagged releases.
+Until the secrets exist, the Build workflow still runs the tests and produces a **debug** APK (`…-debug.apk`) for trying the app, and the main pre-release carries it. Each debug build is signed with a different throwaway key, so uninstall the old app before installing another debug build or a signed one (back up your snippets first in Settings). Once the secrets exist, main builds are signed too. Each build installs over any older signed build, tagged or main; going back to an older one (for example from the newest main build to the Latest release) means backing up and uninstalling first, because Android refuses a lower build number.
 
 ## Building
 

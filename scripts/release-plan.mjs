@@ -14,7 +14,19 @@ import { pathToFileURL } from 'node:url';
 
 const TAG = /^refs\/tags\/v(\d+\.\d+\.\d+)$/;
 
-/** Returns { version, apk, publish } or { error }. publish is 'release', 'prerelease' or 'none'. */
+// The main pre-release's notes. versionCode is the CI run number, so a build installs over older
+// builds only: going back to an older release needs the app uninstalled first.
+const SIGNED_NOTES =
+  'Signed build of main. It installs over older signed builds. To go back to an older release, ' +
+  'back up your snippets in Settings and uninstall this first.';
+const DEBUG_NOTES =
+  'Debug build of main. Each debug build is signed with a different throwaway key, so uninstall the ' +
+  'previous one before installing this (back up your snippets in Settings first).';
+
+/**
+ * Returns { version, apk, publish } (plus notes for the pre-release) or { error }.
+ * publish is 'release', 'prerelease' or 'none'.
+ */
 export function plan({ ref = '', event = '', runNumber = '0', signed = false } = {}) {
   const run = /^\d+$/.test(runNumber) ? runNumber : '0';
   if (ref.startsWith('refs/tags/v')) {
@@ -32,11 +44,9 @@ export function plan({ ref = '', event = '', runNumber = '0', signed = false } =
   }
   const main = ref === 'refs/heads/main' && event === 'push';
   const version = `${main ? 'main' : 'dev'}.${run}`;
-  return {
-    version,
-    apk: `promptdroid-${version}${signed ? '' : '-debug'}.apk`,
-    publish: main ? 'prerelease' : 'none',
-  };
+  const apk = `promptdroid-${version}${signed ? '' : '-debug'}.apk`;
+  if (!main) return { version, apk, publish: 'none' };
+  return { version, apk, publish: 'prerelease', notes: signed ? SIGNED_NOTES : DEBUG_NOTES };
 }
 
 function main() {
