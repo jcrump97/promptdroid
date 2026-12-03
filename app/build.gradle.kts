@@ -19,7 +19,8 @@ android {
         targetSdk = 35
         // CI run numbers only go up, so every build installs over the previous one.
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "1.0.0"
+        // CI sets it from the release tag (v1.2.0 -> 1.2.0), or dev.<run> for other builds.
+        versionName = System.getenv("TH_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.0"
     }
 
     signingConfigs {

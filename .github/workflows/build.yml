@@ -19,6 +19,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      version: ${{ steps.plan.outputs.version }}
     steps:
       - uses: actions/checkout@v5
 
@@ -49,33 +52,41 @@ jobs:
           echo "TH_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
+      - name: Plan the version and release
+        id: plan
+        env:
+          SIGNED: ${{ steps.key.outputs.signed }}
+        run: node scripts/release-plan.mjs
+
       - name: Build signed release APK
         if: steps.key.outputs.signed == 'true'
         env:
           TH_KEYSTORE_PASSWORD: ${{ secrets.TH_KEYSTORE_PASSWORD }}
           TH_KEY_ALIAS: ${{ secrets.TH_KEY_ALIAS }}
           TH_KEY_PASSWORD: ${{ secrets.TH_KEY_PASSWORD }}
+          TH_VERSION_NAME: ${{ steps.plan.outputs.version }}
         run: ./gradlew --no-daemon :app:assembleRelease
 
       - name: Build debug APK (no signing key yet)
         if: steps.key.outputs.signed != 'true'
+        env:
+          TH_VERSION_NAME: ${{ steps.plan.outputs.version }}
         run: ./gradlew --no-daemon :app:assembleDebug
 
       - name: Verify signature and name the APK
         env:
           SIGNED: ${{ steps.key.outputs.signed }}
+          APK_NAME: ${{ steps.plan.outputs.apk }}
         run: |
           if [ "$SIGNED" = "true" ]; then
             apk=app/build/outputs/apk/release/app-release.apk
-            name="promptdroid-1.0.0-build${GITHUB_RUN_NUMBER}.apk"
           else
             apk=app/build/outputs/apk/debug/app-debug.apk
-            name="promptdroid-1.0.0-build${GITHUB_RUN_NUMBER}-debug.apk"
           fi
           test -f "$apk" || { echo "::error::No APK was produced"; ls -R app/build/outputs/apk; exit 1; }
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$tools/apksigner" verify --verbose "$apk"
-          mkdir -p dist && cp "$apk" "dist/$name"
+          mkdir -p dist && cp "$apk" "dist/$APK_NAME"
 
       - name: Remove signing key
         if: always()
@@ -89,7 +100,7 @@ jobs:
           retention-days: 90
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: needs.build.outputs.publish == 'release'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -108,4 +119,5 @@ jobs:
             exit 1
           fi
           gh release create "$GITHUB_REF_NAME" dist/*.apk \
-            --repo "$GITHUB_REPOSITORY" --title "PromptDroid $GITHUB_REF_NAME" --notes "Signed APK. Install steps are in the README."
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "PromptDroid $GITHUB_REF_NAME" \
+            --notes "Signed APK. Install steps are in the README."
