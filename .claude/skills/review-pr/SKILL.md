@@ -1,6 +1,6 @@
 ---
 name: review-pr
-description: Review a PromptDroid pull request against the repo's own rules (privacy, accessibility-service safety, caller audit, tests, documented promises), then record every finding on the PR or as a GitHub issue. Use for "review PR 3", "/review-pr 3", or before merging any pull request.
+description: Review a PromptDroid pull request against the repo's own rules (privacy, accessibility-service safety, caller audit, tests, documented promises), then record every finding in the PR description's Reviews section or as a GitHub issue. Use for "review PR 3", "/review-pr 3", or before merging any pull request.
 argument-hint: "<PR number>"
 ---
 
@@ -39,10 +39,10 @@ Confirm each finding in the code before reporting it: file, line, and the sequen
 
 Nothing found stays only in this conversation.
 
-- **Must fix before merge** (wrong behaviour, a broken README promise, a privacy or safety problem, anything that leaves `main` worse): one PR comment, most serious first, each with file and line, what goes wrong, and a fix direction.
-- **Everything else becomes an issue you file now**, however small, in the format of `.github/ISSUE_TEMPLATE/finding.md` (`**Status:**`, `**Where:**` permalink at the commit, what goes wrong, `**Fix direction:**`), labelled `bug`, `enhancement` or `documentation`. If an open issue covers it, comment there instead. List the numbers in the PR comment.
+- **Record the round in the PR description**, never as a PR comment: add one numbered item under `## Reviews` (create the section if missing) with the commits you reviewed, the verdict, and each finding most serious first: file and line, what goes wrong, and a fix direction. Mark which must be fixed before merge (wrong behaviour, a broken README promise, a privacy or safety problem, anything that leaves `main` worse). Re-read the description just before you save it and change only your item, so you don't overwrite the author's edits: read it with `gh api repos/{owner}/{repo}/pulls/<n> --jq .body > body.md`, edit `body.md`, and save it with `gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@body.md`. The author then adds the fix commit and test after each finding.
+- **Every finding not marked must-fix becomes an issue you file now**, however small, in the format of `.github/ISSUE_TEMPLATE/finding.md` (`**Status:**`, `**Where:**` permalink at the commit, what goes wrong, `**Fix direction:**`), labelled `bug`, `enhancement` or `documentation`. If an open issue covers it, name that issue in your Reviews item instead of filing another. List the numbers in your Reviews item.
 - If the author does not fix a must-fix finding in the PR, the author files it as an issue before merge.
-- A security problem someone could exploit is not posted in public. Tell the maintainer in the session.
-- Write no AI attribution into comments or issues.
+- A security problem someone could exploit is not posted in public, in the description or an issue. Tell the maintainer in the session, and say in your Reviews item only that one was reported.
+- Write no AI attribution into the description or issues.
 
-Finish with a short report: the verdict (ready to merge, or what must change first), the findings by severity, and the comment and issue numbers. If you found nothing, say what you checked.
+Finish with a short report: the verdict (ready to merge, or what must change first), the findings by severity, and the issue numbers. If you found nothing, say what you checked.

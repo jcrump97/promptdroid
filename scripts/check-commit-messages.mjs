@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Checks commit messages, and a pull request's title and description, against AGENTS.md §2:
- * a type tag at the start, and no AI attribution trailer or footer. CI runs it on every PR.
+ * a type tag at the start, and no AI attribution trailer or footer. A description must also carry a
+ * filled-in Reviews section (AGENTS.md §3). CI runs it on every PR.
  *
  *   node scripts/check-commit-messages.mjs <base>..<head>
  *   BASE_SHA=... HEAD_SHA=... [PR_TITLE=...] [PR_BODY=...] node scripts/check-commit-messages.mjs
@@ -66,6 +67,42 @@ export function checkPrBody(body) {
   return hasAttribution(body) ? ['the description carries an AI attribution footer'] : [];
 }
 
+/**
+ * A pull request description must record its reviews (AGENTS.md §3): a "Reviews" heading (level 2 or deeper,
+ * any case, extra words allowed) with at least one filled-in list item, one per review round. HTML comments
+ * (the template's placeholder) and code blocks don't count. The section ends at the next heading of the same
+ * or a higher level.
+ */
+export function checkPrReviews(body) {
+  const text = (body ?? '')
+    .replace(/<!--[\s\S]*?(?:-->|$(?![\s\S]))/g, '')
+    .replace(/^ {0,3}(`{3,}|~{3,})[^\r\n]*[\s\S]*?(?:^ {0,3}\1[^\r\n]*$|$(?![\s\S]))/gm, '');
+  const heading = /^ {0,3}(#{2,6})[^\S\r\n]+reviews(?![\w-])[^\r\n]*$/im.exec(text);
+  let section = '';
+  if (heading) {
+    const rest = text.slice(heading.index + heading[0].length);
+    const next = new RegExp(`^ {0,3}#{1,${heading[1].length}}(?!#)(?:[^\\S\\r\\n]|$)`, 'm').exec(rest);
+    section = next ? rest.slice(0, next.index) : rest;
+  }
+  const items = [...section.matchAll(/^ {0,3}(?:\d+[.)]|[-*+])[^\S\r\n]+(\S[^\r\n]*)$/gm)].map((m) => m[1]);
+  if (items.some((item) => !isPlaceholder(item))) return [];
+  return [
+    'the description has no filled-in Reviews section: list each review round (commits covered, findings, ' +
+      'the fix for each) under "## Reviews" before asking to merge (AGENTS.md §3)',
+  ];
+}
+
+/**
+ * A list item that only stands in for a review: no letters or digits once a task box, emphasis and code marks
+ * are removed (`...`, `- [ ]`, `?`), or a stand-in word such as TBD, TODO, N/A or Pending.
+ */
+function isPlaceholder(item) {
+  const text = item.replace(/^\[[ xX]\][^\S\r\n]*/, '').replace(/[*_`~]/g, '').trim();
+  if (!/[\p{L}\p{N}]/u.test(text)) return true;
+  if (/^(?:tbd|tba|todo|xxx)(?![\p{L}\p{N}])/iu.test(text)) return true;
+  return /^(?:wip|n\/?a|pending|placeholder|none(?: yet)?|fill(?:ed)? in(?: later)?)\W*$/iu.test(text);
+}
+
 function main() {
   const range = process.argv[2] ??
     (process.env.BASE_SHA && process.env.HEAD_SHA ? `${process.env.BASE_SHA}..${process.env.HEAD_SHA}` : null);
@@ -86,6 +123,7 @@ function main() {
   const pr = [
     ...(process.env.PR_TITLE === undefined ? [] : checkPrTitle(process.env.PR_TITLE)),
     ...checkPrBody(process.env.PR_BODY),
+    ...(process.env.PR_BODY === undefined ? [] : checkPrReviews(process.env.PR_BODY)),
   ];
   for (const problem of pr) {
     console.error(`[pull request] ${problem}`);
