@@ -4,7 +4,7 @@
 #
 # Needs: keytool (any JDK 17+), openssl, and the GitHub CLI signed in (`gh auth login`).
 # Usage: BACKUP_DIR=~/promptdroid-key scripts/create-signing-key.sh [owner/repo]
-#        (default repo: jcrump97/typing-hero)
+#        (default repo: jcrump97/promptdroid)
 #
 # BACKUP_DIR must be a new folder outside the repository; the script makes it. It writes the key
 # (promptdroid-release.jks) and its alias and passwords (promptdroid-signing.txt) there, readable
@@ -13,7 +13,7 @@
 # No password is printed and nothing is written to the repository.
 set -euo pipefail
 
-repo="${1:-jcrump97/typing-hero}"
+repo="${1:-jcrump97/promptdroid}"
 alias_name="promptdroid"
 repo_root="$(cd "$(dirname "$0")/.." && pwd -P)"
 
@@ -27,6 +27,17 @@ if [ -z "${BACKUP_DIR:-}" ]; then
   exit 1
 fi
 
+# Git Bash on Windows (for example run from PowerShell) gets a drive path like C:/Users/you/key or
+# C:\Users\you\key. It is absolute, so turn it into Git Bash's own form (/c/Users/you/key).
+case "$BACKUP_DIR" in
+  [A-Za-z]:[/\\]* | [A-Za-z]:)
+    command -v cygpath >/dev/null || {
+      echo "BACKUP_DIR looks like a Windows path, but cygpath isn't here to read it. Use a path like /c/Users/you/promptdroid-key." >&2
+      exit 1
+    }
+    BACKUP_DIR="$(cygpath -u "$BACKUP_DIR")"
+    ;;
+esac
 case "$BACKUP_DIR" in /*) backup="$BACKUP_DIR" ;; *) backup="$PWD/$BACKUP_DIR" ;; esac
 backup="${backup%/}"
 # A . or .. after a folder that doesn't exist yet can't be resolved here, so neither is allowed.

@@ -13,7 +13,7 @@ Do not report a security problem someone could exploit here. Contact the maintai
 
 **Status:** <!-- unverified / confirmed by reading the code / reproduced (say how) -->. From <!-- where it was found: the review of PR #N, while working on X, using the app -->.
 
-**Where:** <!-- a permalink to the file and line at a commit, e.g. https://github.com/jcrump97/typing-hero/blob/<sha>/engine/src/main/kotlin/.../Renderer.kt#L100-L110 -->
+**Where:** <!-- a permalink to the file and line at a commit, e.g. https://github.com/jcrump97/promptdroid/blob/<sha>/engine/src/main/kotlin/.../Renderer.kt#L100-L110 -->
 
 <!-- What goes wrong: the steps, what happens, and what should happen. Say how much it matters. -->
 
