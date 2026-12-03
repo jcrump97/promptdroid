@@ -32,7 +32,8 @@ object CsvCodec {
     private val KEYWORD_NAMES = setOf("keyword", "shortcut", "trigger", "abbreviation", "abbr", "key")
     private val TEMPLATE_NAMES = setOf("template", "text", "content", "snippet", "phrase", "expansion", "value")
     private val NAME_NAMES = setOf("name", "description", "label", "title")
-    private val FOLDER_NAMES = setOf("folder", "group", "category")
+    private val FOLDER_NAMES = setOf("folder", "folder_path", "group", "category")
+    private val MODE_NAMES = setOf("mode", "multiple_templates_selection_strategy")
 
     fun export(library: Library): String {
         val sb = StringBuilder()
@@ -67,13 +68,16 @@ object CsvCodec {
         val tplCol = if (hasHeader) col(TEMPLATE_NAMES) else 1
         val nameCol = if (hasHeader) col(NAME_NAMES) else 2
         val folderCol = if (hasHeader) col(FOLDER_NAMES) else 3
-        val modeCol = if (hasHeader) header.indexOf("mode") else -1
+        val modeCol = if (hasHeader) col(MODE_NAMES) else -1
+        val positionCol = if (hasHeader) header.indexOf("position") else -1
         val caseCol = if (hasHeader) header.indexOf("case_sensitive") else -1
         val enabledCol = if (hasHeader) header.indexOf("enabled") else -1
         val boundaryCol = if (hasHeader) header.indexOf("word_boundary") else -1
         val transformsCol = if (hasHeader) header.indexOf("transforms") else -1
 
         val grouped = LinkedHashMap<String, ImportedSnippet>()
+        // Each version's Position, where the file has one, so versions can be put back in that order.
+        val positions = HashMap<String, MutableList<Int?>>()
         var skipped = 0
         for (row in if (hasHeader) rows.drop(1) else rows) {
             val keyword = row.getOrNull(kwCol)?.trim().orEmpty()
@@ -82,6 +86,7 @@ object CsvCodec {
                 skipped++
                 continue
             }
+            positions.getOrPut(keyword) { ArrayList() } += row.getOrNull(positionCol)?.trim()?.toIntOrNull()
             val existing = grouped[keyword]
             if (existing != null) {
                 grouped[keyword] = existing.copy(templates = existing.templates + template)
@@ -101,7 +106,17 @@ object CsvCodec {
         }
         val read = (if (hasHeader) rows.size - 1 else rows.size) - skipped
         if (skipped > read) return CsvImport(emptyList(), skipped, refused = true)
-        return CsvImport(grouped.values.toList(), skipped)
+        val snippets = grouped.values.map { s ->
+            val order = positions[s.keyword].orEmpty()
+            if (order.all { it == null }) {
+                s
+            } else {
+                // Versions with a Position first, in that order; any without one keep file order after them.
+                val sorted = s.templates.indices.sortedWith(compareBy(nullsLast()) { order.getOrNull(it) })
+                s.copy(templates = sorted.map { s.templates[it] })
+            }
+        }
+        return CsvImport(snippets, skipped)
     }
 
     private fun boolOf(s: String): Boolean? = when (s.trim().lowercase()) {
@@ -111,8 +126,9 @@ object CsvCodec {
     }
 
     private fun modeOf(s: String): SelectionMode? = when (s.trim().lowercase().replace('-', '_').replace(' ', '_')) {
-        "first" -> SelectionMode.FIRST
-        "pick" -> SelectionMode.PICK
+        // NONE and MANUAL are Typing Hero's names for one version and for asking which version.
+        "first", "none" -> SelectionMode.FIRST
+        "pick", "manual" -> SelectionMode.PICK
         "random" -> SelectionMode.RANDOM
         "round_robin", "next", "in_turn" -> SelectionMode.ROUND_ROBIN
         else -> null

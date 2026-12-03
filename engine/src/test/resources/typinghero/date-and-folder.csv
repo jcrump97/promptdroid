@@ -1,0 +1,4 @@
+Keyword,Text,Replace after Typing Space,Position,Multiple Templates Selection Strategy,Folder Path
+snippet1,test prompt 1,false,1,MANUAL,
+snippet1,test prompt 2,false,2,MANUAL,
+varsnip,today's date {datetime:date:default},false,1,NONE,Test folder
