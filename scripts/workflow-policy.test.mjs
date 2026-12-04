@@ -26,3 +26,29 @@ test('every action is pinned to a full commit SHA, with the version it stands fo
     }
   }
 });
+
+// Each step that uses [action]: its "- uses:" line and the lines indented deeper below it.
+function stepBlocks(text, action) {
+  const lines = text.split('\n');
+  const blocks = [];
+  lines.forEach((line, i) => {
+    const m = /^(\s*)- uses:\s*(\S+)/.exec(line);
+    if (!m || !m[2].startsWith(`${action}@`)) return;
+    const block = [line];
+    for (let j = i + 1; j < lines.length; j++) {
+      if (lines[j].trim() === '' || lines[j].search(/\S/) <= m[1].length) break;
+      block.push(lines[j]);
+    }
+    blocks.push(block.join('\n'));
+  });
+  return blocks;
+}
+
+test('no checkout leaves the job token in .git/config for later steps', () => {
+  // Gradle, its plugins and the scripts run after checkout; they get no token they did not ask for.
+  for (const { name, text } of workflows) {
+    for (const block of stepBlocks(text, 'actions/checkout')) {
+      assert.match(block, /^\s+persist-credentials:\s*false\s*$/m, `${name}:\n${block}`);
+    }
+  }
+});
