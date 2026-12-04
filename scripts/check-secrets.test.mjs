@@ -283,3 +283,18 @@ test('in a range, a binary key added by a merge or under a name git quotes is fo
   assert.match(r.stdout, /[0-9a-f]{7} release\.jks: PKCS12 keystore/);
   assert.match(r.stdout, /[0-9a-f]{7} clé "x"\.bin: PKCS12 keystore/);
 });
+
+test("this project's signing password names are found with an unquoted value; lookups and names are not", () => {
+  for (const line of [`TH_KEYSTORE_PASSWORD=${rand(32)}`, `export TH_KEY_PASSWORD=${rand(32)}`,
+    `storePassword=${rand(12)}`, `keyPassword ${rand(12)}`, `keytool -list -keystore k.p12 -storepass ${rand(16)}`,
+    `keytool -importkeystore -deststorepass ${rand(16)}`]) {
+    assert.deepEqual(checkLine(line), ['signing password'], line);
+  }
+  for (const line of ['storePassword = System.getenv("TH_KEYSTORE_PASSWORD")', 'keyPassword = providers.environmentVariable("P")',
+    'TH_KEYSTORE_PASSWORD=$pass', 'export TH_KEY_PASSWORD="${PASS}"', '-storepass:env PD_SIGNING_PASS -keypass:env PD_SIGNING_PASS',
+    'printf \'%s\' "$pass" | gh secret set TH_KEY_PASSWORD --repo "$repo"', 'TH_KEYSTORE_PASSWORD: ${{ secrets.TH_KEYSTORE_PASSWORD }}',
+    'Set TH_KEYSTORE_PASSWORD, TH_KEY_ALIAS and TH_KEY_PASSWORD.', 'keyPassword TH_KEY_PASSWORD',
+    'Keystore password: TH_KEYSTORE_PASSWORD']) {
+    assert.deepEqual(checkLine(line), [], line);
+  }
+});
