@@ -27,7 +27,7 @@ No secret needs rotating.
 
 - [x] **Certificate pin:** `scripts/verify-apk.mjs` fails a signed build with more than one signer or a certificate other than `.github/release-cert-sha256.txt` (`CN=PromptDroid`, the v1.0.0 certificate).
 - [x] **No debug flags:** a signed build that is debuggable fails.
-- [x] **Privacy promise:** any build that asks for the `INTERNET` permission fails.
+- [x] **Privacy promise:** any build that asks for a permission other than `INTERNET` fails. `INTERNET` is for the opt-in snippet assistant alone (merged after this checklist was first written; `scripts/check-assistant-boundary.mjs` keeps network code inside it). The only other permission allowed is the one androidx.core declares for the app's own receivers.
 - [x] **Checksums:** every APK is published with `<apk>.sha256`, and release notes give the APK and certificate SHA-256. The publish jobs check the file before uploading, which catches a damaged download between jobs; it isn't tamper protection, since the checksum comes in the same artifact. The certificate pin is the tamper check.
 - [x] **Verify your download:** the README gives the fingerprint and the AppVerifier, `apksigner`, PowerShell and `sha256sum` steps; a test keeps that fingerprint equal to the pinned one.
 - [x] **Pre-release labelled:** the `main-latest` notes say it isn't a tested release and point to Latest.

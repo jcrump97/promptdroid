@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkApk, normalizeFingerprint, parseApksigner, parseBadging, readPinnedFingerprint } from './verify-apk.mjs';
+import { allowedPermissions, checkApk, normalizeFingerprint, parseApksigner, parseBadging, readPinnedFingerprint } from './verify-apk.mjs';
 
 const RELEASE = 'c4e7e8191e743800eaecb476e71a413310e0f4569a6f6eb6659716628777c701';
 const OTHER = 'a'.repeat(64);
@@ -55,6 +55,7 @@ test('a pinned-fingerprint file without a fingerprint is refused', () => {
 test('apksigner and aapt2 output are read', () => {
   assert.deepEqual(parseApksigner(apksigner([RELEASE])), { verified: true, signers: 1, digests: [RELEASE] });
   assert.deepEqual(parseBadging(badging({ debuggable: true, permissions: ['android.permission.INTERNET'] })), {
+    packageName: 'io.github.jcrump97.promptdroid',
     debuggable: true,
     permissions: ['android.permission.INTERNET'],
   });
@@ -87,12 +88,26 @@ test('a debuggable release fails', () => {
   assert.deepEqual(problems, ['a release APK must not be debuggable']);
 });
 
-test('no build may ask for the INTERNET permission', () => {
-  const b = badging({ permissions: ['android.permission.BIND_ACCESSIBILITY_SERVICE', 'android.permission.INTERNET'] });
+test('INTERNET and the app\'s own receiver permission are the only permissions a build may ask for', () => {
+  const pkg = 'io.github.jcrump97.promptdroid';
+  // What v1.0.0's merged manifest asks for (androidx.core's receiver permission) plus the assistant's INTERNET.
+  const ok = badging({ permissions: ['android.permission.INTERNET', `${pkg}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`] });
   for (const signed of [true, false]) {
-    const problems = checkApk({ signed, apksigner: apksigner([signed ? RELEASE : OTHER]), badging: b, pinned: signed ? RELEASE : null });
-    assert.match(problems.join('\n'), /INTERNET/, String(signed));
+    const cert = signed ? RELEASE : OTHER;
+    const pinned = signed ? RELEASE : null;
+    assert.deepEqual(checkApk({ signed, apksigner: apksigner([cert]), badging: ok, pinned }), [], String(signed));
+    for (const extra of ['android.permission.READ_CONTACTS', 'android.permission.ACCESS_NETWORK_STATE',
+      'com.example.other.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION']) {
+      const b = badging({ permissions: ['android.permission.INTERNET', extra] });
+      const problems = checkApk({ signed, apksigner: apksigner([cert]), badging: b, pinned });
+      assert.equal(problems.length, 1, `${signed} ${extra}`);
+      assert.match(problems[0], new RegExp(`asks for ${extra.replace(/\./g, '\\.')};`));
+    }
   }
+  // uses-permission-sdk-23 counts too.
+  const sdk23 = badging().replace("sdkVersion:'26'", "sdkVersion:'26'\nuses-permission-sdk-23: name='android.permission.CAMERA'");
+  assert.equal(checkApk({ signed: false, apksigner: apksigner([OTHER]), badging: sdk23, pinned: null }).length, 1);
+  assert.deepEqual(allowedPermissions(null), ['android.permission.INTERNET']);
 });
 
 test('a debug build is not held to the release certificate or the debug flag', () => {

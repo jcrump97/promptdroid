@@ -108,7 +108,7 @@ jobs:
           fi
           test -f "$apk" || { echo "::error::No APK was produced"; ls -R app/build/outputs/apk; exit 1; }
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          # Signed: the release certificate in .github/release-cert-sha256.txt, not debuggable. Every build: no INTERNET.
+          # Signed: the release certificate in .github/release-cert-sha256.txt, not debuggable. Every build: no permission but INTERNET (the assistant's).
           APKSIGNER="$tools/apksigner" AAPT2="$tools/aapt2" node scripts/verify-apk.mjs "$apk"
           mkdir -p dist && cp "$apk" "dist/$APK_NAME"
           # Published beside the APK, so a download can be checked (README, Verify your download).

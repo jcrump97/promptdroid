@@ -6,7 +6,8 @@
  *     SHA-256 fingerprint is committed in .github/release-cert-sha256.txt (the one the README tells
  *     people to check), so a build signed with any other key fails here;
  *   - a signed build is not debuggable;
- *   - no build asks for the INTERNET permission (README, Privacy).
+ *   - no build asks for any permission but INTERNET, which only the opt-in snippet assistant uses (README,
+ *     Privacy; AGENTS.md §1), and the permission androidx.core declares for the app's own receivers.
  *
  *   APKSIGNER=<build-tools>/apksigner AAPT2=<build-tools>/aapt2 SIGNED=true node scripts/verify-apk.mjs app-release.apk
  *
@@ -43,12 +44,25 @@ export function parseApksigner(output) {
   return { verified, signers, digests };
 }
 
-/** From `aapt2 dump badging` output: whether the app is debuggable, and the permissions it asks for. */
+/** From `aapt2 dump badging` output: the package name, whether the app is debuggable, and the permissions it asks for. */
 export function parseBadging(output) {
   const text = output ?? '';
+  const packageName = /^package:\s*name='([^']+)'/m.exec(text)?.[1] ?? null;
   const debuggable = /^application-debuggable\s*$/m.test(text);
   const permissions = [...text.matchAll(/^uses-permission(?:-sdk-23)?:\s*name='([^']+)'/gm)].map((m) => m[1]);
-  return { debuggable, permissions };
+  return { packageName, debuggable, permissions };
+}
+
+/**
+ * The permissions an APK may ask for: INTERNET, for the snippet assistant alone (the source manifest's only
+ * permission, which scripts/check-assistant-boundary.mjs enforces), and the signature permission androidx.core
+ * adds so the app's own receivers stay private. A library that adds any other permission fails the build here,
+ * since the boundary check reads only the source manifest.
+ */
+export function allowedPermissions(packageName) {
+  const allowed = ['android.permission.INTERNET'];
+  if (packageName) allowed.push(`${packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`);
+  return allowed;
 }
 
 /** The problems with one APK; empty when it is fine. */
@@ -68,8 +82,9 @@ export function checkApk({ signed, apksigner, badging, pinned }) {
     }
     if (app.debuggable) problems.push('a release APK must not be debuggable');
   }
-  if (app.permissions.includes('android.permission.INTERNET')) {
-    problems.push('the APK asks for the INTERNET permission, which PromptDroid never has (README, Privacy)');
+  const allowed = allowedPermissions(app.packageName);
+  for (const p of app.permissions.filter((p) => !allowed.includes(p))) {
+    problems.push(`the APK asks for ${p}; PromptDroid asks only for INTERNET, for the snippet assistant (README, Privacy)`);
   }
   return problems;
 }
@@ -90,7 +105,8 @@ function main() {
     for (const p of problems) console.log(`::error::${p}`);
     process.exit(1);
   }
-  console.log(signed ? 'Signed with the release certificate, not debuggable, no INTERNET permission.' : 'No INTERNET permission.');
+  const ok = 'No permission but INTERNET.';
+  console.log(signed ? `Signed with the release certificate, not debuggable. ${ok}` : ok);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main();
