@@ -38,3 +38,12 @@ test('the going-public checklist covers each setting and names only files that e
   assert.match(read('.github/workflows/build.yml'), /^  build:$/m);
   assert.match(read('.github/workflows/check-messages.yml'), /^  check-messages:$/m);
 });
+
+test('the README promises a .sha256 only for releases that have one, and gives v1.0.0 its hash', () => {
+  const r = read('README.md');
+  const section = /## Verify your download[\s\S]*?(?=\n## )/.exec(r)[0];
+  assert.doesNotMatch(section, /^Every APK on the Releases page has a `\.sha256`/m);
+  // v1.0.0 was published before checksums; its APK's SHA-256 (checked against the release asset).
+  assert.ok(section.includes('a80a6a9c4530ec221fddbf7ba3532fc4bd36cf144d05f6a96761431d8d26bf0a'));
+  assert.doesNotMatch(section, /promptdroid-1\.0\.0\.apk\.sha256/);
+});

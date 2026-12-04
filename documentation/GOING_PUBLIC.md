@@ -53,7 +53,7 @@ None of these were changed; each is a choice for the maintainer. In order of wha
 | 11 | Dependabot security updates | Off | Optional. Its pull requests fail the commit message and Reviews checks unless they are rewritten, so alerts alone may suit better |
 | 12 | Code scanning | Not set up | Optional: Settings › Code security › Code scanning › CodeQL, default setup (supports Kotlin) |
 | 13 | Who can push and release | Couldn't read | Settings › Collaborators: only you should have write access, since write access can push tags and run workflows with the secrets |
-| 14 | v1.0.0 checksum | The release predates checksums | Optional: add `promptdroid-1.0.0.apk.sha256` (`a80a6a9c4530ec221fddbf7ba3532fc4bd36cf144d05f6a96761431d8d26bf0a`) to the v1.0.0 release; its certificate already matches the pin |
+| 14 | v1.0.0 checksum | The release predates checksums | Optional: the README gives v1.0.0's SHA-256 inline. Adding `promptdroid-1.0.0.apk.sha256` to that release as well would let `sha256sum -c` work for it; its certificate already matches the pin |
 
 Already fine: the wiki is off, Discussions are off, and forking is allowed (forks get no secrets).
 

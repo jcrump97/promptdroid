@@ -15,15 +15,15 @@ The app was first built as Typing Hero. A Typing Hero build installs as a separa
 
 ## Verify your download
 
-Every APK on the Releases page has a `.sha256` file beside it, and a release's notes repeat the APK's SHA-256 and the signing certificate's. Every signed build, release or main, is signed with one key, whose certificate has this SHA-256 fingerprint (also in `.github/release-cert-sha256.txt`; CI refuses to publish a signed build with any other):
+From the release after v1.0.0, every APK on the Releases page has a `.sha256` file beside it, and a release's notes repeat the APK's SHA-256 and the signing certificate's. v1.0.0 came out before checksums: its `promptdroid-1.0.0.apk` has SHA-256 `a80a6a9c4530ec221fddbf7ba3532fc4bd36cf144d05f6a96761431d8d26bf0a`. Every signed build, release or main, is signed with one key, whose certificate has this SHA-256 fingerprint (also in `.github/release-cert-sha256.txt`; CI refuses to publish a signed build with any other):
 
 ```
 C4:E7:E8:19:1E:74:38:00:EA:EC:B4:76:E7:1A:41:33:10:E0:F4:56:9A:6F:6E:B6:65:97:16:62:87:77:C7:01
 ```
 
 - **The certificate, on the phone:** after installing, open the app AppVerifier (on F-Droid), pick PromptDroid (`io.github.jcrump97.promptdroid`) and compare its SHA-256 with the line above. A different value means the APK wasn't built here: uninstall it.
-- **The certificate, on a computer:** `apksigner verify --print-certs promptdroid-1.0.0.apk` (Android SDK build-tools). `Signer #1 certificate SHA-256 digest` must be the value above, in lower case without colons.
-- **The file, on Windows (PowerShell):** `(Get-FileHash .\promptdroid-1.0.0.apk -Algorithm SHA256).Hash` must match the first word of `promptdroid-1.0.0.apk.sha256`, ignoring case. On macOS or Linux: `sha256sum -c promptdroid-1.0.0.apk.sha256` (`shasum -a 256 -c` on macOS).
+- **The certificate, on a computer:** `apksigner verify --print-certs promptdroid-<version>.apk` (Android SDK build-tools). `Signer #1 certificate SHA-256 digest` must be the value above, in lower case without colons.
+- **The file, on Windows (PowerShell):** `(Get-FileHash .\promptdroid-<version>.apk -Algorithm SHA256).Hash` must match the first word of `promptdroid-<version>.apk.sha256` (for v1.0.0, the value above), ignoring case. On macOS or Linux: `sha256sum -c promptdroid-<version>.apk.sha256` (`shasum -a 256 -c` on macOS).
 
 The checksum shows the file arrived intact; the certificate shows it was signed with this project's key. Once PromptDroid is installed, Android itself refuses an update signed with any other key.
 
