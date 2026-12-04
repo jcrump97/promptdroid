@@ -57,6 +57,7 @@ import io.github.jcrump97.promptdroid.engine.assistant.AssistantSettings
 import io.github.jcrump97.promptdroid.engine.assistant.EndpointCheck
 import io.github.jcrump97.promptdroid.engine.assistant.EndpointPolicy
 import io.github.jcrump97.promptdroid.engine.assistant.Readiness
+import io.github.jcrump97.promptdroid.engine.assistant.SettingsSave
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -151,19 +152,18 @@ fun AssistantSettingsScreen(onBack: () -> Unit) {
     }
 
     fun save() {
-        val ok = check as? EndpointCheck.Ok
-        if (ok == null) {
-            say((check as EndpointCheck.Invalid).reason)
-            return
-        }
         if (keyProblem != null) {
             say(keyProblem)
             return
         }
-        val base = ok.endpoint.baseUrl
+        val outcome = SettingsSave.apply(settings, url, model, prompt, removeKey)
+        if (outcome is SettingsSave.Outcome.Refused) {
+            say(outcome.reason)
+            return
+        }
+        val next = (outcome as SettingsSave.Outcome.Saved).settings
         val newKey = typedKey
-        val dropKey = removeKey || !AssistantGate.keyFollows(settings.baseUrl, base)
-        val newPrompt = prompt.takeIf { it.isNotBlank() && it.trim() != AssistantPrompt.DEFAULT_SYSTEM_PROMPT }
+        val dropKey = outcome.dropKey
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -176,10 +176,10 @@ fun AssistantSettingsScreen(onBack: () -> Unit) {
                 say("Couldn't save the API key: ${e.javaClass.simpleName}. Nothing was changed.")
                 return@launch
             }
-            AssistantStore.update { it.copy(baseUrl = base, model = model.trim(), systemPrompt = newPrompt) }
-            url = base
-            model = model.trim()
-            prompt = newPrompt ?: AssistantPrompt.DEFAULT_SYSTEM_PROMPT
+            AssistantStore.update { it.copy(baseUrl = next.baseUrl, model = next.model, systemPrompt = next.systemPrompt) }
+            url = next.baseUrl
+            model = next.model
+            prompt = next.effectivePrompt
             typedKey = ""
             removeKey = false
             hasKey = AssistantStore.hasApiKey()

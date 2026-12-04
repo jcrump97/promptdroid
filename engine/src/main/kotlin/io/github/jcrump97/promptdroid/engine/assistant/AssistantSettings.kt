@@ -82,3 +82,33 @@ object AssistantGate {
         return SnippetAssistant(OpenAiClient(endpoint, apiKey), settings)
     }
 }
+
+/** What Save in the assistant's settings does with the fields as typed. */
+object SettingsSave {
+    sealed interface Outcome {
+        /** Store [settings]; drop the saved API key when [dropKey], unless a new one was typed. */
+        data class Saved(val settings: AssistantSettings, val dropKey: Boolean) : Outcome
+
+        data class Refused(val reason: String) : Outcome
+    }
+
+    /**
+     * An empty address saves as empty, so the model and the system prompt can be saved before there is a server.
+     * Any other address must pass [EndpointPolicy] and is stored normalised. A prompt equal to the default is
+     * stored as no prompt, so a later default reaches the user. The saved key stays only with its own address.
+     */
+    fun apply(current: AssistantSettings, typedUrl: String, model: String, prompt: String, removeKey: Boolean): Outcome {
+        val url = typedUrl.trim()
+        val base = if (url.isEmpty()) {
+            ""
+        } else {
+            when (val check = EndpointPolicy.check(url)) {
+                is EndpointCheck.Ok -> check.endpoint.baseUrl
+                is EndpointCheck.Invalid -> return Outcome.Refused(check.reason)
+            }
+        }
+        val newPrompt = prompt.takeIf { it.isNotBlank() && it.trim() != AssistantPrompt.DEFAULT_SYSTEM_PROMPT }
+        val dropKey = removeKey || !AssistantGate.keyFollows(current.baseUrl, base)
+        return Outcome.Saved(current.copy(baseUrl = base, model = model.trim(), systemPrompt = newPrompt), dropKey)
+    }
+}
