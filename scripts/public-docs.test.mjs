@@ -14,6 +14,10 @@ test('SECURITY.md asks for private reports and names what is supported', () => {
   assert.match(s, /Report a vulnerability/);
   assert.match(s, /not in a public issue/);
   assert.match(s, /newest release/);
+  // Private vulnerability reporting can be off, so a reporter needs a way in that still keeps details private.
+  assert.match(s, /no \*\*Report a vulnerability\*\* button/);
+  assert.match(s, /with no details/);
+  assert.match(s, /private security advisory/);
   assert.match(s, /Verify your download/);
   assert.ok(read('README.md').includes('## Verify your download'));
 });

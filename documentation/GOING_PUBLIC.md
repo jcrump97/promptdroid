@@ -42,7 +42,7 @@ None of these were changed; each is a choice for the maintainer. In order of wha
 | --- | --- | --- | --- |
 | 1 | Secret scanning | Off | Settings › Code security › Secret Protection: turn on (free for public repositories) |
 | 2 | Push protection | Off | Same page: turn on, so GitHub refuses a push that holds a known token |
-| 3 | Private vulnerability reporting | Off | Settings › Code security › Private vulnerability reporting: turn on. `SECURITY.md` sends reporters there |
+| 3 | Private vulnerability reporting | Off | Settings › Code security › Private vulnerability reporting: turn on. `SECURITY.md` sends reporters there; until it's on, they can only ask for a private advisory in a details-free issue |
 | 4 | Protect `main` | No branch protection or ruleset | Settings › Rules › Rulesets › New branch ruleset for `main`: require a pull request, require the status checks `build` and `check-messages`, block force pushes and deletion. Leave yourself on the bypass list, since there is no second reviewer who could approve |
 | 5 | Protect release tags | No tag ruleset | New tag ruleset for `v*`: restrict creation, updates and deletion to you (bypass list). Leave `main-latest` out; the pre-release job moves it |
 | 6 | Approval for fork pull request workflows | Couldn't read | Settings › Actions › General: "Require approval for all external contributors" |
