@@ -77,6 +77,10 @@ test('the docs claim no more than the signing gate and checksums do, and rank th
   assert.match(g, /bypass list/);
   assert.match(g, /1 to 6 before the next release/);
   assert.match(build, /settings 4 to 6/);
+  // A ruleset that only requires a pull request and checks doesn't decide who can merge; Restrict updates does.
+  assert.match(/^\| 6 \| Protect `main` \|.*$/m.exec(g)[0], /Restrict updates/);
+  assert.match(g, /doesn't decide who can merge/);
+  assert.match(build, /only their bypass list update main/);
   // Rows run 1, 2, 3, ... with no gap or repeat.
   const nums = [...g.matchAll(/^\| (\d+) \|/gm)].map((m) => Number(m[1]));
   assert.deepEqual(nums, nums.map((_, i) => i + 1));

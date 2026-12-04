@@ -53,8 +53,8 @@ jobs:
       # its APK is a debug build that can't install over the signed app, and this workflow doesn't give it the key.
       # This gate covers only this file: a branch runs its own copy of the workflows, and repository secrets
       # reach any workflow pushed by someone with write access. Moving the secrets into a `release`
-      # environment limited to main and v*, with rulesets on main and v* tags, closes that for collaborators
-      # (documentation/GOING_PUBLIC.md, settings 4 to 6); an account on a ruleset's bypass list still gets past it.
+      # environment limited to main and v*, with rulesets that let only their bypass list update main and push
+      # v* tags, closes that (documentation/GOING_PUBLIC.md, settings 4 to 6); an account on that list still can.
       - name: Decode signing key
         id: key
         env:
