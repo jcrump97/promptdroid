@@ -36,17 +36,19 @@ data class ChatMessage(val role: String, val content: String)
  * A minimal client for an OpenAI-compatible API (`GET /models`, `POST /chat/completions`) built on
  * `HttpURLConnection`, so it needs no library. One instance serves one dialog: after [cancel] every call fails.
  *
+ * Only [AssistantGate] makes one, after checking the user turned the assistant on and agreed.
+ *
  * Redirects are not followed, so a request can't be moved to another host or to plain HTTP, and replies over
  * [MAX_REPLY_BYTES] are refused.
  */
-class OpenAiClient(
+class OpenAiClient internal constructor(
     private val endpoint: Endpoint,
     private val apiKey: () -> String?,
     private val connectTimeoutMs: Int = 10_000,
     private val readTimeoutMs: Int = 120_000,
 ) {
     /** A client with a key already in hand. The other constructor reads the key only when a request is sent. */
-    constructor(endpoint: Endpoint, apiKey: String?, connectTimeoutMs: Int = 10_000, readTimeoutMs: Int = 120_000) :
+    internal constructor(endpoint: Endpoint, apiKey: String?, connectTimeoutMs: Int = 10_000, readTimeoutMs: Int = 120_000) :
         this(endpoint, { apiKey }, connectTimeoutMs, readTimeoutMs)
 
     @Volatile private var current: HttpURLConnection? = null

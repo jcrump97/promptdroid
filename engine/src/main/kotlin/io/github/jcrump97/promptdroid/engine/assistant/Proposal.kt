@@ -108,7 +108,7 @@ object ProposalDiff {
  * A proposal waiting for the user. The editor shows [diff]; [result] is what its fields hold after the user
  * decides: the proposal only when approved. Saving is still the editor's own Save.
  */
-class ProposalReview(val current: SnippetDraft, val proposed: SnippetDraft, val note: String) {
+class ProposalReview internal constructor(val current: SnippetDraft, val proposed: SnippetDraft, val note: String) {
     val diff: List<FieldDiff> = ProposalDiff.of(current, proposed)
     val changesAnything: Boolean get() = diff.any { it.changed }
 

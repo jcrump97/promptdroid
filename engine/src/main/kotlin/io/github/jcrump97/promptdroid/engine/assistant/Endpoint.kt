@@ -7,12 +7,14 @@ import java.net.URI
 import java.net.URISyntaxException
 
 /**
- * An OpenAI-compatible server the assistant may talk to, already checked by [EndpointPolicy].
+ * An OpenAI-compatible server the assistant may talk to, already checked by [EndpointPolicy]. Only the policy
+ * makes one, so no other module can point the assistant at an address the policy refused.
  *
  * @property baseUrl scheme, host, optional port and path, with no trailing slash, e.g. `http://192.168.1.50:1234/v1`.
  * @property cleartext true for plain `http://`, which [EndpointPolicy] allows only to local addresses.
  */
-data class Endpoint(val baseUrl: String, val cleartext: Boolean) {
+@ConsistentCopyVisibility
+data class Endpoint internal constructor(val baseUrl: String, val cleartext: Boolean) {
     val modelsUrl: String get() = "$baseUrl/models"
     val chatUrl: String get() = "$baseUrl/chat/completions"
 }

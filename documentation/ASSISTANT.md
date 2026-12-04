@@ -45,6 +45,7 @@ The snippet assistant drafts new snippets and edits existing ones through a lang
 | API key exposed | Keystore encryption, never logged, never in backups; plain HTTP is allowed only to local addresses and warns that the key and text travel unencrypted |
 | Request sent to an unintended host | HTTPS outside the local network, no redirects, no user names or passwords in the URL, model list fetched from the same base URL |
 | Network permission widens what the app can do | Network code is allowed only in `assistant` packages, and the manifest's permissions are an allowlist (boundary check) |
+| Other code points the assistant at an address the rules refused, or skips consent | The client, endpoint and proposal review have `internal` constructors, so only the engine's `EndpointPolicy` and `AssistantGate` make them; the boundary check refuses constructing them anywhere else |
 | An external provider keeps what it receives | The disclosure says the server's operator handles the data under its own terms; the user chooses the server |
 | A huge or malformed reply | Replies over 2 MB are refused; JSON that doesn't parse becomes an error message, never a partial edit |
 

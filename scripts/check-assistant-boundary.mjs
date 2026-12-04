@@ -5,6 +5,7 @@
  * - the accessibility service (`service/`) never reaches assistant code;
  * - assistant code never touches accessibility APIs, the service, the clipboard or the snippet store,
  *   and never logs;
+ * - only the engine's assistant package makes a client, an endpoint or a proposal review;
  * - the manifest asks for no permission outside the allowlist.
  * CI runs it through its test (`scripts/check-assistant-boundary.test.mjs`).
  *
@@ -24,6 +25,9 @@ const NETWORK = /\b(HttpURLConnection|HttpsURLConnection|URLConnection|java\.net
 const ASSISTANT_REF = /\bassistant\.|\bAssistant[A-Z]\w*|\bOpenAiClient\b/;
 const ASSISTANT_FORBIDDEN =
   /\b(AccessibilityService|AccessibilityNodeInfo|AccessibilityEvent|AccessibilityManager|ExpanderService|SuggestionOverlay|PendingExpansions|ExpandActivity|QuickAccess\w*|performAction|performGlobalAction|dispatchGesture|LibraryRepository|ClipboardManager)\b/;
+// Made only by EndpointPolicy and AssistantGate, so nothing skips the address rule or the consent check.
+const ENGINE_ONLY = /\b(OpenAiClient|Endpoint|ProposalReview|SnippetAssistant)\s*\(/;
+const ENGINE_ASSISTANT = 'engine/src/main/kotlin/io/github/jcrump97/promptdroid/engine/assistant/';
 const LOGGING = /\bLog\.(v|d|i|w|e|wtf)\s*\(|\bprintln\s*\(|\bprint\s*\(|printStackTrace|System\.(out|err)\b/;
 
 /** Removes comments, so a doc comment may name what the code must not use. Keeps line numbers. */
@@ -58,6 +62,10 @@ export function check(root) {
         }
         if (isService(rel) && ASSISTANT_REF.test(line)) {
           problems.push(`${at}: the accessibility service must not reach the assistant`);
+        }
+        const made = line.match(ENGINE_ONLY);
+        if (made && !rel.startsWith(ENGINE_ASSISTANT)) {
+          problems.push(`${at}: only the engine's assistant package may make ${made[1]}`);
         }
         if (isAssistant(rel)) {
           const bad = line.match(ASSISTANT_FORBIDDEN);

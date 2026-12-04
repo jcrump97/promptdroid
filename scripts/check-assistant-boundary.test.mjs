@@ -71,6 +71,23 @@ test('comments may name what the code must not use, and URLs in strings are not 
   assert.deepEqual(check(root), []);
 });
 
+test('only the engine assistant package makes a client, endpoint or review', () => {
+  const root = tree({
+    [`${pkg}/assistant/AssistantDialog.kt`]: [
+      'val c = OpenAiClient(endpoint, key)',
+      'val e = Endpoint("http://x", true)',
+      'val r = ProposalReview(a, b, "")',
+      'val ok = check.endpoint.baseUrl',
+    ].join('\n'),
+    [`${enginePkg}/assistant/AssistantSettings.kt`]: 'return OpenAiClient(ok.endpoint, apiKey)\n',
+  });
+  assert.deepEqual(check(root), [
+    `${pkg}/assistant/AssistantDialog.kt:1: only the engine's assistant package may make OpenAiClient`,
+    `${pkg}/assistant/AssistantDialog.kt:2: only the engine's assistant package may make Endpoint`,
+    `${pkg}/assistant/AssistantDialog.kt:3: only the engine's assistant package may make ProposalReview`,
+  ]);
+});
+
 test('the manifest may ask only for allowlisted permissions', () => {
   const root = tree({
     'app/src/main/AndroidManifest.xml': [
