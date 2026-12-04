@@ -65,7 +65,15 @@ test('the docs claim no more than the signing gate and checksums do, and rank th
   const row = (name) => Number(new RegExp(`^\\| (\\d+) \\| ${name} \\|`, 'm').exec(g)?.[1]);
   assert.equal(row('Signing secrets in an environment'), 4);
   assert.equal(row('Protect release tags'), 5);
-  assert.ok(row('Approval for fork pull request workflows') > 5);
+  assert.equal(row('Protect `main`'), 6);
+  assert.ok(row('Approval for fork pull request workflows') > 6);
+  // The environment only limits the key to main and v*, so it closes the gap only with both rulesets, and
+  // all three are in the group the checklist asks for before the next release.
+  assert.match(g, /Settings 4 to 6 close that together/);
+  assert.match(g, /without the `main` ruleset/);
+  assert.match(g, /bypass list/);
+  assert.match(g, /1 to 6 before the next release/);
+  assert.match(build, /settings 4 to 6/);
   // Rows run 1, 2, 3, ... with no gap or repeat.
   const nums = [...g.matchAll(/^\| (\d+) \|/gm)].map((m) => Number(m[1]));
   assert.deepEqual(nums, nums.map((_, i) => i + 1));

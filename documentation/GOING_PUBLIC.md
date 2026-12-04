@@ -20,7 +20,7 @@ No secret needs rotating.
 - [x] No script injection: PR titles, descriptions, branch names and job outputs reach shell scripts only through `env:`, never inside `run:`.
 - [x] **Fixed here:** actions were referenced by moveable tags (`@v4`, `@v5`). They are pinned to full commit SHAs.
 - [x] **Fixed here:** `actions/checkout` left the job token in `.git/config`, readable by Gradle and every later step. Every checkout sets `persist-credentials: false`.
-- [x] **Fixed here:** pull requests from branches of this repository were built and signed with the release key, and the signed APK was kept as a public artifact. Only `main` and `v*` tags are signed now; everything else is a debug build. This gate is in the committed workflow, so it doesn't stop someone with write access who pushes an edited workflow on a branch or tag: repository secrets reach that too. Settings 4 and 5 close that.
+- [x] **Fixed here:** pull requests from branches of this repository were built and signed with the release key, and the signed APK was kept as a public artifact. Only `main` and `v*` tags are signed now; everything else is a debug build. This gate is in the committed workflow, so it doesn't stop someone with write access who pushes an edited workflow on a branch or tag: repository secrets reach that too. Settings 4 to 6 close that together: the environment keeps the key to `main` and `v*`, and the rulesets decide who can push to those. Each alone leaves a way in (without the `main` ruleset, a collaborator can push an edited workflow straight to `main`). An account on the rulesets' bypass list, which is you, still gets past them, so keep that account's sign-in and tokens tight.
 - [x] **Fixed here:** any `v*` tag produced a signed release, whatever branch its commit was on. A release tag must point at a commit on `main` (`scripts/check-tag-on-main.sh`). Like the signing gate, a tag on a commit that edits the workflow can skip it; the tag ruleset (setting 5) decides who can push `v*` tags at all.
 
 ## 3. What protects people who install the app (in CI)
@@ -36,14 +36,14 @@ No secret needs rotating.
 
 ## 4. Settings for the maintainer
 
-None of these were changed; each is a choice for the maintainer. In order of what matters most: 1 to 5 before the next release.
+None of these were changed; each is a choice for the maintainer. In order of what matters most: 1 to 6 before the next release.
 
 | # | Setting | State | Where, and what to set |
 | --- | --- | --- | --- |
 | 1 | Secret scanning | Off | Settings › Code security › Secret Protection: turn on (free for public repositories) |
 | 2 | Push protection | Off | Same page: turn on, so GitHub refuses a push that holds a known token |
 | 3 | Private vulnerability reporting | Off | Settings › Code security › Private vulnerability reporting: turn on. `SECURITY.md` sends reporters there; until it's on, they can only ask for a private advisory in a details-free issue |
-| 4 | Signing secrets in an environment | Repository secrets | Create an environment `release` whose deployment branches and tags are `main` and `v*`, and move the four `TH_` secrets into it. Then the key can't reach any other ref even if a workflow is edited on a branch. It matters most because the signing gate in `build.yml` only binds the committed workflow. Needs a follow-up workflow change (`environment:` on the build job, set to `release` only for `main` and `v*` so pull request builds still run), offered separately; do it with setting 5 |
+| 4 | Signing secrets in an environment | Repository secrets | Create an environment `release` whose deployment branches and tags are `main` and `v*`, and move the four `TH_` secrets into it. Then the key can't reach any other ref even if a workflow is edited on a branch. It matters most because the signing gate in `build.yml` only binds the committed workflow. Needs a follow-up workflow change (`environment:` on the build job, set to `release` only for `main` and `v*` so pull request builds still run), offered separately; do it with settings 5 and 6 |
 | 5 | Protect release tags | No tag ruleset | New tag ruleset for `v*`: restrict creation, updates and deletion to you (bypass list). Leave `main-latest` out; the pre-release job moves it |
 | 6 | Protect `main` | No branch protection or ruleset | Settings › Rules › Rulesets › New branch ruleset for `main`: require a pull request, require the status checks `build` and `check-messages`, block force pushes and deletion. Leave yourself on the bypass list, since there is no second reviewer who could approve |
 | 7 | Approval for fork pull request workflows | Couldn't read | Settings › Actions › General: "Require approval for all external contributors" |
