@@ -17,7 +17,16 @@ import java.net.URI
 
 /** Why a request failed. The message is meant for the user and never holds the API key. */
 class AssistantException(val kind: Kind, message: String, val status: Int? = null) : Exception(message) {
-    enum class Kind { NETWORK, TIMEOUT, HTTP, BAD_REPLY, CANCELLED }
+    enum class Kind { NETWORK, TIMEOUT, HTTP, BAD_REPLY, CANCELLED, BAD_KEY }
+}
+
+/** What an API key may hold: what an HTTP header can carry. */
+object ApiKeyRule {
+    const val PROBLEM =
+        "An API key can only hold letters, digits and symbols, with no spaces or line breaks. Paste it again."
+
+    /** Why [key] can't be used, or null. Ends are trimmed first, as when it's sent. */
+    fun problem(key: String): String? = if (key.trim().all { it in '!'..'~' }) null else PROBLEM
 }
 
 data class ChatMessage(val role: String, val content: String)
@@ -102,7 +111,11 @@ class OpenAiClient(
             conn.readTimeout = readTimeoutMs
             conn.requestMethod = method
             conn.setRequestProperty("Accept", "application/json")
-            apiKey?.trim()?.takeIf { it.isNotEmpty() }?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+            apiKey?.trim()?.takeIf { it.isNotEmpty() }?.let { key ->
+                // Checked first: a header the connection refuses would put the key in its error message.
+                if (ApiKeyRule.problem(key) != null) throw AssistantException(AssistantException.Kind.BAD_KEY, ApiKeyRule.PROBLEM)
+                conn.setRequestProperty("Authorization", "Bearer $key")
+            }
             if (body != null) {
                 val bytes = body.toByteArray(Charsets.UTF_8)
                 conn.doOutput = true

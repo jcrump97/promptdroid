@@ -49,6 +49,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.jcrump97.promptdroid.engine.assistant.ApiKeyRule
 import io.github.jcrump97.promptdroid.engine.assistant.AssistantException
 import io.github.jcrump97.promptdroid.engine.assistant.AssistantGate
 import io.github.jcrump97.promptdroid.engine.assistant.AssistantPrompt
@@ -107,6 +108,7 @@ fun AssistantSettingsScreen(onBack: () -> Unit) {
     var confirmDiscard by remember { mutableStateOf(false) }
 
     val check = EndpointPolicy.check(url)
+    val keyProblem = typedKey.takeIf { it.isNotBlank() }?.let(ApiKeyRule::problem)
     val keyKept = hasKey && !removeKey && AssistantGate.keyFollows(settings.baseUrl, url)
     val dirty = url != settings.baseUrl || model != settings.model || prompt != settings.effectivePrompt ||
         typedKey.isNotEmpty() || removeKey
@@ -118,6 +120,10 @@ fun AssistantSettingsScreen(onBack: () -> Unit) {
         val key = typedKey
         val useSaved = keyKept
         val current = settings
+        if (keyProblem != null) {
+            fetchError = keyProblem
+            return
+        }
         fetching = true
         fetchError = null
         scope.launch {
@@ -148,6 +154,10 @@ fun AssistantSettingsScreen(onBack: () -> Unit) {
         val ok = check as? EndpointCheck.Ok
         if (ok == null) {
             say((check as EndpointCheck.Invalid).reason)
+            return
+        }
+        if (keyProblem != null) {
+            say(keyProblem)
             return
         }
         val base = ok.endpoint.baseUrl
@@ -238,13 +248,15 @@ fun AssistantSettingsScreen(onBack: () -> Unit) {
                     supportingText = {
                         Text(
                             when {
-                                typedKey.isNotEmpty() -> "Saved encrypted on this phone when you tap Save."
+                                keyProblem != null -> keyProblem
+                            typedKey.isNotEmpty() -> "Saved encrypted on this phone when you tap Save."
                                 keyKept -> "A key is saved for this address."
                                 hasKey && !removeKey -> "Changing the address removes the saved key. Type it again to keep using one."
                                 else -> "Local servers like LM Studio usually need none."
                             },
                         )
                     },
+                    isError = keyProblem != null,
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),

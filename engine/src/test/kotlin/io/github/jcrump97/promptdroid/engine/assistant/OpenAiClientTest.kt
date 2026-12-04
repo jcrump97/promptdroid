@@ -129,4 +129,14 @@ class OpenAiClientTest {
         MockOpenAiServer { 200 to "\"" + "x".repeat(OpenAiClient.MAX_REPLY_BYTES + 10) + "\"" }.use { server ->
             expectFailure(AssistantException.Kind.BAD_REPLY) { OpenAiClient(server.endpoint, null).listModels() }
         }
+
+    @Test fun aKeyAServerCantReceiveIsRefusedWithoutShowingIt(): Unit = MockOpenAiServer { 200 to MockOpenAiServer.MODELS }.use { server ->
+        listOf("sk-SECRET\nmore", "sk-SECRET more", "sk-SECRET\u200b", "sk-\u201cSECRET\u201d").forEach { key ->
+            val e = expectFailure(AssistantException.Kind.BAD_KEY) { OpenAiClient(server.endpoint, key).listModels() }
+            assertFalse(key, e.message!!.contains("SECRET"))
+        }
+        assertTrue(server.requests.isEmpty())
+        assertNull(ApiKeyRule.problem("  sk-abc_123.XYZ-~  "))
+        assertEquals(ApiKeyRule.PROBLEM, ApiKeyRule.problem("sk abc"))
+    }
 }
