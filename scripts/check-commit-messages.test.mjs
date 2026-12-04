@@ -182,7 +182,16 @@ const ISSUE_WORK =
   'n open issue that says what goes wrong and gives a fix direction is the spec for the work that closes it, ' +
   'so that work needs no separate ask for its goal, limits, done-when or out-of-scope. ' +
   'Unless the issue says otherwise, it is out of scope to add a feature beyond the issue, add a dependency or change a repository setting. ' +
-  "This waives no other rule: a merge, a tag, a release or any other change that cannot be undone still needs the maintainer's yes.";
+  "This waives no other rule: a tag, a release or any other change that cannot be undone still needs the maintainer's yes, " +
+  'and so does a merge unless **Issue PR merge** allows it.';
+
+// The Issue PR merge rule (AGENTS.md §3), word for word in AGENTS.md and the issue skill: the one merge an agent may
+// make without asking, and that every other pull request still needs the maintainer's yes.
+const ISSUE_PR_MERGE =
+  ' pull request that only resolves open issues, naming each in a `Closes #N` line, may be merged by an agent without asking ' +
+  'the maintainer once it is merge-ready (**Merge-ready** above) and its last fresh-session review covers its head commit, ' +
+  'after the final merge from `main`, with nothing left to fix. ' +
+  "Any other pull request, including one that changes these rules, still needs the maintainer's yes.";
 
 test('AGENTS.md and the issue skill agree on issue work', () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -199,7 +208,19 @@ test('AGENTS.md and the issue skill agree on issue work', () => {
     `AGENTS.md §3's **Issue work** rule, which this restates word for word: a${ISSUE_WORK}`,
     'the issue skill restates the Issue work rule exactly, with nothing widening it',
   );
-  assert.match(skill, /\*\*Merge-ready\*\* rule in AGENTS\.md §3 holds\. Never merge without the maintainer's yes\./, 'the skill keeps the merge rule');
+  const lines = agents.split('\n').map((line) => line.trimEnd());
+  assert.ok(
+    lines.includes("- **Merge needs the maintainer's yes.** Agents never merge on their own, except as **Issue PR merge** allows."),
+    'the merge rule names its one exception and no other',
+  );
+  assert.ok(lines.includes(`- **Issue PR merge**: A${ISSUE_PR_MERGE}`), 'AGENTS.md states the Issue PR merge rule exactly');
+  const skillMerge = skill.split('\n').find((line) => line.startsWith('7. Merge'));
+  assert.equal(
+    skillMerge?.trimEnd(),
+    `7. Merge only as AGENTS.md §3 allows. Its **Issue PR merge** rule, which this restates word for word: a${ISSUE_PR_MERGE} ` +
+      'Otherwise put the PR to the maintainer only when the **Merge-ready** rule holds, and merge only on their yes.',
+    'the issue skill restates the Issue PR merge rule exactly, with nothing widening it',
+  );
   assert.match(claude, /`\/resolve-issues`/, 'CLAUDE.md points at the issue skill');
 });
 
