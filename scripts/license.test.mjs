@@ -47,3 +47,8 @@ test('a README without the section, or with it incomplete, is refused', () => {
   const later = '# P\n\n## License\n\nTBD\n\n## Building\n\nCopyright (C) 2026 Jonathan Crump Jr. GPL-3.0-or-later [LICENSE](LICENSE)\n';
   assert.match(readmeLicenseProblem(later), /Copyright/);
 });
+
+test('the README does not say only changed versions must share their source', () => {
+  const wrong = notice() + 'Anyone who distributes a changed version must release its source under the same license.\n';
+  assert.match(readmeLicenseProblem(wrong), /only changed versions/);
+});

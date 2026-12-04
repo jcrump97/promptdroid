@@ -30,5 +30,9 @@ export function readmeLicenseProblem(readmeText) {
   }
   if (!/GPL-3\.0-or-later/.test(section)) return 'the License section does not name GPL-3.0-or-later';
   if (!/\[LICENSE\]\(LICENSE\)/.test(section)) return 'the License section does not link to LICENSE';
+  // GPLv3 section 6: the source obligation applies to every distribution of a binary, changed or not.
+  if (/changed version must release its source/i.test(section)) {
+    return 'the License section says only changed versions must share their source';
+  }
   return null;
 }
