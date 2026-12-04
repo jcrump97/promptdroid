@@ -18,6 +18,19 @@ enum class SelectionMode {
     ROUND_ROBIN,
 }
 
+/** Which side of the field the suggestion row goes (see [OverlayPlacement]). */
+@Serializable
+enum class SuggestionPosition {
+    /** Above the field, or below it when there is no room above. */
+    AUTO,
+
+    /** Always above the field. */
+    ABOVE,
+
+    /** Always below the field. */
+    BELOW,
+}
+
 @Serializable
 data class Folder(
     val id: String,
@@ -54,6 +67,10 @@ data class Settings(
     val suggestionsEnabled: Boolean = true,
     /** Characters typed before suggestions appear. */
     val suggestionMinChars: Int = 2,
+    /** Which side of the field suggestions appear on. */
+    val suggestionPosition: SuggestionPosition = SuggestionPosition.AUTO,
+    /** Space between the field and the suggestion row, in dp ([OverlayPlacement.MIN_GAP_DP] to [OverlayPlacement.MAX_GAP_DP]). */
+    val suggestionGapDp: Int = OverlayPlacement.DEFAULT_GAP_DP,
 )
 
 @Serializable

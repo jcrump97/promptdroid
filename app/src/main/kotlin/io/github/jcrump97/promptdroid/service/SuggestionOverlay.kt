@@ -16,10 +16,13 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import io.github.jcrump97.promptdroid.engine.OverlayPlacement
 import io.github.jcrump97.promptdroid.engine.Suggestion
+import io.github.jcrump97.promptdroid.engine.SuggestionPosition
 
 /**
- * A small row of snippet suggestions shown just above (or below) the field being typed in.
+ * A small row of snippet suggestions shown just above (or below) the field being typed in, on the
+ * side and at the distance chosen in Settings.
  * Drawn with plain views in an accessibility overlay window, so it needs no extra permission.
  */
 class SuggestionOverlay(private val service: AccessibilityService) {
@@ -44,7 +47,13 @@ class SuggestionOverlay(private val service: AccessibilityService) {
         get() = (service.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
 
-    fun show(node: AccessibilityNodeInfo, suggestions: List<Suggestion>, onPick: (Suggestion) -> Unit) {
+    fun show(
+        node: AccessibilityNodeInfo,
+        suggestions: List<Suggestion>,
+        position: SuggestionPosition,
+        gapDp: Int,
+        onPick: (Suggestion) -> Unit,
+    ) {
         ensureWindow()
         val row = row ?: return
         row.removeAllViews()
@@ -57,8 +66,16 @@ class SuggestionOverlay(private val service: AccessibilityService) {
         val height = dp(CHIP_HEIGHT_DP + 8)
         val p = params ?: return
         p.x = field.left.coerceAtLeast(0)
-        // Above the field when there is room, else just below it.
-        p.y = if (field.top - height - dp(4) > dp(24)) field.top - height - dp(4) else (field.bottom + dp(4)).coerceAtMost(screenH - height)
+        p.y = OverlayPlacement.rowTop(
+            fieldTop = field.top,
+            fieldBottom = field.bottom,
+            rowHeight = height,
+            screenHeight = screenH,
+            topMarginPx = dp(24),
+            density = service.resources.displayMetrics.density,
+            position = position,
+            gapDp = gapDp,
+        )
         p.width = WindowManager.LayoutParams.WRAP_CONTENT
         val view = root ?: return
         try {
