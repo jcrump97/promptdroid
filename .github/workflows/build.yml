@@ -41,6 +41,11 @@ jobs:
       - name: Engine tests
         run: ./gradlew --no-daemon :engine:test
 
+      - name: Check a release tag is on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/check-tag-on-main.sh
+
       # Only main and v* tags get the release key. A pull request or another branch is unreviewed code, so
       # its APK is a debug build that can't install over the signed app, and the key never reaches its run.
       - name: Decode signing key

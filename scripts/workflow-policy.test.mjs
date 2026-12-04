@@ -119,3 +119,10 @@ test('main and tag builds decode the key when the secret exists', () => {
   assert.match(r.env, /^TH_KEYSTORE_PATH=.*release\.jks$/m);
   assert.equal(runDecode({ SIGN_REF: 'true', TH_KEYSTORE_BASE64: '' }).output, 'signed=false\n');
 });
+
+test('a release tag is checked to be on main before the key is decoded', () => {
+  const check = build.indexOf('- name: Check a release tag is on main');
+  assert.ok(check >= 0);
+  assert.ok(check < build.indexOf('- name: Decode signing key'));
+  assert.match(namedStep(build, 'Check a release tag is on main'), /run: bash scripts\/check-tag-on-main\.sh/);
+});
