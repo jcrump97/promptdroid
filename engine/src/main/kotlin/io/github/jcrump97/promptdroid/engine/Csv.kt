@@ -91,6 +91,8 @@ object CsvCodec {
         val grouped = LinkedHashMap<String, ImportedSnippet>()
         // Each version's Position, where the file has one, so versions can be put back in that order.
         val positions = HashMap<String, MutableList<Int?>>()
+        // Keywords whose first row names a mode this app reads; the others get one once their versions are counted.
+        val modeGiven = HashSet<String>()
         var skipped = 0
         for (row in if (hasHeader) rows.drop(1) else rows) {
             val keyword = row.getOrNull(kwCol)?.trim().orEmpty()
@@ -104,6 +106,7 @@ object CsvCodec {
             if (existing != null) {
                 grouped[keyword] = existing.copy(templates = existing.templates + template)
             } else {
+                if (row.getOrNull(modeCol)?.let(::modeOf) != null) modeGiven += keyword
                 grouped[keyword] = ImportedSnippet(
                     keyword = keyword,
                     name = row.getOrNull(nameCol)?.trim().orEmpty(),
@@ -122,6 +125,9 @@ object CsvCodec {
         var sendRemoved = 0
         var unconverted = 0
         val snippets = grouped.values.map { s ->
+            // With no mode in the file, several versions ask which to use, as in the editor.
+            if (s.keyword in modeGiven) s else s.copy(mode = TemplateSelector.modeAfterEdit(s.mode, 1, s.templates.size))
+        }.map { s ->
             val order = positions[s.keyword].orEmpty()
             if (order.all { it == null }) {
                 s
