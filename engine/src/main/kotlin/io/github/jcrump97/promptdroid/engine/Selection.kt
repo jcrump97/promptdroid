@@ -25,4 +25,13 @@ object TemplateSelector {
             }
         }
     }
+
+    /**
+     * The mode a snippet keeps when its version count goes from [before] to [after] in the editor.
+     * [SelectionMode.FIRST] is what a one-version snippet starts on, so a snippet that gains a second
+     * version while on it switches to [SelectionMode.PICK]; otherwise its new versions could never be
+     * used. Any other mode, or First chosen for a snippet that already had several versions, stays.
+     */
+    fun modeAfterEdit(mode: SelectionMode, before: Int, after: Int): SelectionMode =
+        if (mode == SelectionMode.FIRST && before <= 1 && after > 1) SelectionMode.PICK else mode
 }

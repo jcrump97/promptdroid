@@ -66,6 +66,7 @@ import io.github.jcrump97.promptdroid.engine.RenderEnv
 import io.github.jcrump97.promptdroid.engine.Renderer
 import io.github.jcrump97.promptdroid.engine.SelectionMode
 import io.github.jcrump97.promptdroid.engine.Snippet
+import io.github.jcrump97.promptdroid.engine.TemplateSelector
 import io.github.jcrump97.promptdroid.engine.Transforms
 import io.github.jcrump97.promptdroid.engine.assistant.AssistantGate
 import io.github.jcrump97.promptdroid.engine.assistant.Readiness
@@ -268,7 +269,11 @@ fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit) {
                     val newText = v.text.replaceRange(sel.min, sel.max, text)
                     templates[i] = TextFieldValue(newText, TextRange(sel.min + text.length))
                 }
-                OutlinedButton(onClick = { templates.add(TextFieldValue("")); focused = templates.lastIndex }) {
+                OutlinedButton(onClick = {
+                    mode = TemplateSelector.modeAfterEdit(mode, templates.size, templates.size + 1)
+                    templates.add(TextFieldValue(""))
+                    focused = templates.lastIndex
+                }) {
                     Icon(Icons.Default.Add, contentDescription = null)
                     Text("Add version")
                 }
@@ -326,6 +331,7 @@ fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit) {
         onApprove = { proposal ->
             keyword = proposal.keyword
             name = proposal.name
+            mode = TemplateSelector.modeAfterEdit(mode, templates.size, proposal.templates.size)
             templates.clear()
             templates.addAll(proposal.templates.map { TextFieldValue(it) })
             focused = 0

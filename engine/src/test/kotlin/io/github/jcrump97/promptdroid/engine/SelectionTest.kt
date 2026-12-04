@@ -42,3 +42,31 @@ class SelectionTest {
         assertEquals(1, c.index)
     }
 }
+
+class VersionModeTest {
+    private val one = Snippet(id = "seed,thx", keyword = ",thx", name = "Thanks", templates = listOf("Thanks so much!"))
+    private val lookup: (String) -> Snippet? = { null }
+
+    @Test fun gainingVersionsOnFirstSwitchesToAskSoTheyCanBePicked() {
+        // The ,thx example: one version on First, then the assistant (or Add version) gives it four.
+        val versions = listOf("Thanks so much!", "Thanks!", "Thank you!", "Many thanks!")
+        val edited = one.copy(templates = versions, mode = TemplateSelector.modeAfterEdit(one.mode, 1, versions.size))
+        assertEquals(SelectionMode.PICK, edited.mode)
+        assertEquals(ExpansionPlan.Ask(null, null), ExpansionPlan.of(edited, lookup))
+    }
+
+    @Test fun aChosenModeIsKept() {
+        for (m in listOf(SelectionMode.PICK, SelectionMode.RANDOM, SelectionMode.ROUND_ROBIN)) {
+            assertEquals(m, TemplateSelector.modeAfterEdit(m, 1, 3))
+        }
+        // First picked on purpose for a snippet that already has several versions stays First.
+        assertEquals(SelectionMode.FIRST, TemplateSelector.modeAfterEdit(SelectionMode.FIRST, 2, 3))
+        assertEquals(SelectionMode.FIRST, TemplateSelector.modeAfterEdit(SelectionMode.FIRST, 3, 1))
+    }
+
+    @Test fun aSingleVersionStillExpandsStraightAway() {
+        assertEquals(SelectionMode.FIRST, TemplateSelector.modeAfterEdit(SelectionMode.FIRST, 1, 1))
+        assertEquals(ExpansionPlan.Now(0, null), ExpansionPlan.of(one, lookup))
+        assertEquals(ExpansionPlan.Now(0, null), ExpansionPlan.of(one.copy(mode = SelectionMode.PICK), lookup))
+    }
+}

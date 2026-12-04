@@ -30,7 +30,7 @@ The checksum shows the file arrived intact; the certificate shows it was signed 
 
 ## Using it
 
-- **Snippets** have a keyword, optional name and folder, and one or more versions of text. With several versions, PromptDroid uses the first, asks you, picks at random, or takes turns.
+- **Snippets** have a keyword, optional name and folder, and one or more versions of text. With several versions, PromptDroid uses the first, asks you, picks at random, or takes turns. A snippet that gets its second version (from **Add version** or the assistant) while set to use the first switches to asking you, so every version can be picked; any other choice is kept.
 - **Expanding** happens as you type the keyword's last character, with the on-screen keyboard or a connected one. Deleting back to a keyword never expands it. A keyword that starts another one (`,a` and `,addr`), or sits inside it, expands first, so the editor warns you when one of yours would cut another off.
 - **Case follows you:** typing `,ADDR` gives the text in capitals, `,Addr` capitalizes the first letter. Turn on *Match case exactly* to switch this off.
 - **Suggestions** appear above the field as you type the start of a keyword, or below it when there's no room above. Tap one to insert it. They go away when the page scrolls or focus moves. In Settings you can keep them always above or always below the field and set how far from it they sit, from 0 to 200 dp (4 dp unless you change it); they never go off the top or bottom of the screen.
