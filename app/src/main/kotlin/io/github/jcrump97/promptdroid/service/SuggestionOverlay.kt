@@ -63,7 +63,13 @@ class SuggestionOverlay(private val service: AccessibilityService) {
         val field = Rect()
         node.getBoundsInScreen(field)
         val screenH = service.resources.displayMetrics.heightPixels
-        val height = dp(CHIP_HEIGHT_DP + 8)
+        val view = root ?: return
+        // Measured, since a larger system font makes the chips taller than their 40 dp minimum.
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(service.resources.displayMetrics.widthPixels, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        val height = OverlayPlacement.rowHeightPx(view.measuredHeight, service.resources.displayMetrics.density)
         val p = params ?: return
         p.x = field.left.coerceAtLeast(0)
         p.y = OverlayPlacement.rowTop(
@@ -77,7 +83,6 @@ class SuggestionOverlay(private val service: AccessibilityService) {
             gapDp = gapDp,
         )
         p.width = WindowManager.LayoutParams.WRAP_CONTENT
-        val view = root ?: return
         try {
             if (view.isAttachedToWindow) wm.updateViewLayout(view, p) else wm.addView(view, p)
             view.visibility = View.VISIBLE

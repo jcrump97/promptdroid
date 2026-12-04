@@ -75,4 +75,18 @@ class OverlayPlacementTest {
         val older = """{"version":1,"folders":[],"snippets":[],"settings":{"expansionEnabled":true,"suggestionsEnabled":true,"suggestionMinChars":3}}"""
         assertEquals(Settings(suggestionMinChars = 3), BackupCodec.decode(older).settings)
     }
+
+    @Test fun aTallerRowFromALargerFontIsPlacedByItsRealHeight() {
+        // At the default font the row measures under 48 dp, and is placed by 48 dp as before.
+        assertEquals(rowHeight, OverlayPlacement.rowHeightPx(dp(40), density))
+        val tall = dp(78)
+        assertEquals(tall, OverlayPlacement.rowHeightPx(tall, density))
+        val h = OverlayPlacement.rowHeightPx(tall, density)
+        // Above: the row's bottom stays the chosen distance above the field.
+        val above = OverlayPlacement.rowTop(1000, 1150, h, screen, topMargin, density, SuggestionPosition.ABOVE, 4)
+        assertEquals(1000 - dp(4), above + h)
+        // Below a field at the bottom: the whole row stays on screen.
+        val below = OverlayPlacement.rowTop(2300, 2380, h, screen, topMargin, density, SuggestionPosition.BELOW, 4)
+        assertEquals(screen, below + h)
+    }
 }

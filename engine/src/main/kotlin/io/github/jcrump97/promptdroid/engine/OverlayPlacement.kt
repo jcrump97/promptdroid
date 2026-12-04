@@ -7,6 +7,15 @@ object OverlayPlacement {
     const val MIN_GAP_DP = 0
     const val MAX_GAP_DP = 200
 
+    /** The height the row was always placed by: one 40 dp chip plus its 4 dp padding above and below. */
+    const val MIN_ROW_HEIGHT_DP = 48
+
+    /**
+     * The height to place the row by: its [measuredPx] height once its chips are laid out, which grows
+     * with the system font size, but never less than [MIN_ROW_HEIGHT_DP]. [density] is pixels per dp.
+     */
+    fun rowHeightPx(measuredPx: Int, density: Float): Int = maxOf((MIN_ROW_HEIGHT_DP * density).toInt(), measuredPx)
+
     /** [gapDp] brought into the range Settings offers, so a hand-edited backup can't push the row far off. */
     fun clampGapDp(gapDp: Int): Int = gapDp.coerceIn(MIN_GAP_DP, MAX_GAP_DP)
 
