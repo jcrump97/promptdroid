@@ -252,7 +252,8 @@ test("a commit's files are checked by name, and binary ones by content", () => {
     { path: 'clé.bin', blob: key },
     { path: 'release.jks', blob: null },
     { path: 'notes.md', blob: Buffer.from(`old line ${fake.github}\n`) }, // a text file's lines come from the diff
-  ]), ['eeeeeee clé.bin: PKCS12 keystore', 'eeeeeee release.jks: keystore or key file']);
+    { path: 'hidden.txt', blob: Buffer.from(`x\n${fake.pem}\n`), binary: true }, // -diff: the diff shows no lines
+  ]), ['eeeeeee clé.bin: PKCS12 keystore', 'eeeeeee release.jks: keystore or key file', 'eeeeeee hidden.txt:2: private key']);
 });
 
 test('in a range, a binary key added by a merge or under a name git quotes is found, though later removed', () => {
@@ -303,4 +304,23 @@ test('lines of hex digits alone (SHA-256 values) are not a wrapped base64 blob',
   const hashes = Array.from({ length: 6 }, (_, i) => rand(64, '0123456789abcdef'.slice(i) + '0123456789abcdef'.slice(0, i)));
   assert.deepEqual(checkContent('SHA256SUMS', Buffer.from(hashes.join('\n') + '\n')), []);
   assert.deepEqual(checkContent('PINS', Buffer.from(hashes.map((h) => h.toUpperCase()).join('\n'))), []);
+});
+
+test('in a range, a text file .gitattributes marks binary or -diff is read whole, though later removed', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'secrets-test-'));
+  const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: dir, encoding: 'utf8' });
+  git('init', '-q', '-b', 'main');
+  writeFileSync(join(dir, '.gitattributes'), '*.txt -diff\n*.dat binary\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'one');
+  writeFileSync(join(dir, 'notes.txt'), `notes\n${fake.pem}\n`);
+  writeFileSync(join(dir, 'k.dat'), `key ${fake.aws}\n`);
+  git('add', '.');
+  git('commit', '-q', '-m', 'two');
+  git('rm', '-q', 'notes.txt', 'k.dat');
+  git('commit', '-q', '-m', 'three');
+  const r = spawnSync('node', [script, 'HEAD~2..HEAD'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /[0-9a-f]{7} notes\.txt:2: private key/);
+  assert.match(r.stdout, /[0-9a-f]{7} k\.dat:1: AWS access key/);
 });

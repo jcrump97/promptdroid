@@ -160,15 +160,16 @@ export function checkDiff(diff) {
 }
 
 /**
- * Problems in the files one commit adds or changes, given as { path, blob }: each path's name, and a binary
- * file's bytes (a keystore under any name). Text files' lines are left to checkDiff, which sees only the
- * lines the commit added.
+ * Problems in the files one commit adds or changes, given as { path, blob, binary }: each path's name, and
+ * the whole content of any file the patch doesn't show, so a keystore under any name is found. That is a file
+ * with NUL bytes, or one git treats as binary (`binary` or `-diff` in .gitattributes), whose lines a diff never
+ * prints. Other text files' lines are left to checkDiff, which sees only the lines the commit added.
  */
 export function checkCommitFiles(commit, files) {
   const problems = [];
-  for (const { path, blob } of files) {
+  for (const { path, blob, binary } of files) {
     for (const name of checkPath(path)) problems.push(`${commit} ${path}: ${name}`);
-    if (blob?.includes(0)) for (const p of checkContent(path, blob)) problems.push(`${commit} ${p}`);
+    if (blob && (binary || blob.includes(0))) for (const p of checkContent(path, blob)) problems.push(`${commit} ${p}`);
   }
   return problems;
 }
@@ -178,17 +179,26 @@ function git(args) {
 }
 
 /**
- * The paths a commit adds or changes, read from its tree rather than a patch, so binary files and names git
- * would quote (non-ASCII, quotes, backslashes) come through as they are. For a merge, only paths that differ
- * from every parent: what the merge itself brought, since the merged commits are scanned on their own.
+ * The paths a commit adds or changes, and whether git treats each as binary, read from its tree rather than
+ * a patch, so binary files and names git would quote (non-ASCII, quotes, backslashes) come through as they
+ * are. For a merge, only paths that differ from every parent: what the merge itself brought, since the merged
+ * commits are scanned on their own.
  */
 function changedPaths(sha) {
-  const list = (args) => git(['diff-tree', '-r', '-z', '--no-renames', '--no-commit-id', '--name-only', '--diff-filter=AMT', ...args])
-    .split('\0').filter(Boolean);
+  // --numstat -z prints "added<TAB>deleted<TAB>path<NUL>", with "-" counts for a file git treats as binary.
+  const list = (args) => {
+    const files = new Map();
+    for (const entry of git(['diff-tree', '-r', '-z', '--no-renames', '--no-commit-id', '--numstat', '--diff-filter=AMT', ...args])
+      .split('\0').filter(Boolean)) {
+      const m = /^(-|\d+)\t(-|\d+)\t(.*)$/s.exec(entry);
+      if (m) files.set(m[3], m[1] === '-');
+    }
+    return files;
+  };
   const parents = git(['rev-list', '--parents', '-n', '1', sha]).trim().split(' ').slice(1);
-  if (parents.length === 0) return list(['--root', sha]);
-  const sets = parents.map((p) => new Set(list([p, sha])));
-  return [...sets[0]].filter((path) => sets.every((set) => set.has(path)));
+  const maps = parents.length === 0 ? [list(['--root', sha])] : parents.map((p) => list([p, sha]));
+  return [...maps[0]].filter(([path]) => maps.every((m) => m.has(path)))
+    .map(([path]) => ({ path, binary: maps.some((m) => m.get(path)) }));
 }
 
 function readBlob(sha, path) {
@@ -207,7 +217,7 @@ function main() {
     // --no-merges used to skip; the commits a merge brings in are in the range and scanned on their own.
     problems = checkDiff(git(['log', '-p', '--cc', '--no-color', '--no-ext-diff', '--no-renames', '--format=%H', range]));
     for (const sha of git(['rev-list', range]).split('\n').filter(Boolean)) {
-      const files = changedPaths(sha).map((path) => ({ path, blob: readBlob(sha, path) }));
+      const files = changedPaths(sha).map((f) => ({ ...f, blob: readBlob(sha, f.path) }));
       problems.push(...checkCommitFiles(sha.slice(0, 7), files));
     }
     problems = [...new Set(problems)];
