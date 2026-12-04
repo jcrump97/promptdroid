@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkContent, checkDiff, checkLine, checkPath } from './check-secrets.mjs';
+import { checkContent, checkDiff, checkLine, checkPath, isPkcs12 } from './check-secrets.mjs';
 
 const script = join(dirname(fileURLToPath(import.meta.url)), 'check-secrets.mjs');
 
@@ -131,4 +131,74 @@ test('a clean range and the clean tree pass', () => {
 test('this repository is clean', () => {
   const r = spawnSync('node', [script], { cwd: join(dirname(script), '..'), encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout);
+});
+
+// A real PKCS12 keystore, made the way scripts/create-signing-key.sh makes the release key (keytool
+// -storetype PKCS12), with a throwaway password. Null where keytool isn't installed.
+function makePkcs12() {
+  const dir = mkdtempSync(join(tmpdir(), 'secrets-p12-'));
+  const file = join(dir, 'k.p12');
+  const pass = rand(16);
+  const r = spawnSync('keytool', ['-genkeypair', '-keystore', file, '-storetype', 'PKCS12', '-alias', 'a',
+    '-keyalg', 'RSA', '-keysize', '2048', '-validity', '1', '-dname', 'CN=test', '-storepass', pass, '-keypass', pass],
+  { encoding: 'utf8' });
+  return r.status === 0 ? readFileSync(file) : null;
+}
+
+// The first bytes keytool writes for a PKCS12 store; enough for the content and base64 checks.
+const p12Head = Buffer.from([0x30, 0x82, 0x0a, 0x00, 0x02, 0x01, 0x03, 0x30, 0x82, 0x09, 0xc6, 0x06, 0x09,
+  0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x01, 0xa0, 0x82, 0, 0, 0, 0]);
+
+test('a PKCS12 keystore is found by content, under any name, and in base64 wrapped or not', (t) => {
+  const real = makePkcs12();
+  if (!real) t.diagnostic('keytool not installed: checked with a PKCS12 header only');
+  const key = real ?? Buffer.concat([p12Head, Buffer.alloc(2400, 0x5a)]);
+  assert.ok(isPkcs12(key));
+  assert.deepEqual(checkContent('key.bin', key), ['key.bin: PKCS12 keystore']);
+  assert.equal(isPkcs12(Buffer.from([0x30, 0x82, 1, 0, 0x02, 0x01, 0x01, 0x30])), false); // other DER, e.g. a cert
+  const b64 = key.toString('base64');
+  // One line, as create-signing-key.sh pipes it into the secret.
+  assert.ok(checkLine(b64.slice(0, 120)).includes('base64 PKCS12 keystore'));
+  // Wrapped at 76 columns, as `base64` prints by default: the first line, and the run of lines.
+  const wrapped = b64.match(/.{1,76}/g).join('\n');
+  const found = checkContent('notes.md', Buffer.from(`# notes\n${wrapped}\n`));
+  assert.ok(found.some((p) => p.endsWith('base64 PKCS12 keystore')), found.join('\n'));
+  assert.ok(found.some((p) => p.endsWith('wrapped base64 blob')), found.join('\n'));
+});
+
+test('a wrapped base64 run is found whatever it encodes; a short one or prose is not', () => {
+  const wrapped = Buffer.alloc(400, 0x9c).toString('base64').match(/.{1,76}/g);
+  assert.deepEqual(checkContent('a.txt', Buffer.from(wrapped.join('\n'))), ['a.txt:4: wrapped base64 blob']);
+  assert.deepEqual(checkContent('a.txt', Buffer.from(wrapped.slice(0, 3).join('\n'))), []);
+  assert.deepEqual(checkContent('a.txt', Buffer.from(wrapped.join('\nsome words\n'))), []);
+});
+
+test("the signing backup's unquoted password lines are found; the script that writes them is not", () => {
+  for (const line of [`Keystore password: ${rand(32)}`, `Key password: ${rand(32)}`, `store password = ${rand(12)}`]) {
+    assert.deepEqual(checkLine(line), ['keystore or key password'], line);
+  }
+  for (const line of ['Keystore password: $pass', 'Key password: <from your password manager>', 'key password: ${PASS}',
+    'The keystore password is in your password manager.']) {
+    assert.deepEqual(checkLine(line), [], line);
+  }
+});
+
+test('in a range, a binary keystore under any name and a wrapped base64 key are found', () => {
+  const key = Buffer.concat([p12Head, Buffer.alloc(600, 0x5a)]);
+  const dir = mkdtempSync(join(tmpdir(), 'secrets-test-'));
+  const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: dir, encoding: 'utf8' });
+  git('init', '-q', '-b', 'main');
+  writeFileSync(join(dir, 'a.txt'), 'start\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'one');
+  writeFileSync(join(dir, 'data.bin'), key);
+  writeFileSync(join(dir, 'b.txt'), Buffer.alloc(400, 0x9c).toString('base64').match(/.{1,76}/g).join('\n') + '\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'two');
+  git('rm', '-q', 'data.bin', 'b.txt');
+  git('commit', '-q', '-m', 'three');
+  const r = spawnSync('node', [script, 'HEAD~2..HEAD'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /[0-9a-f]{7} data\.bin: PKCS12 keystore/);
+  assert.match(r.stdout, /[0-9a-f]{7} b\.txt: wrapped base64 blob/);
 });

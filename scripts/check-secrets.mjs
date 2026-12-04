@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Looks for secrets before they reach a public repository: signing keys and their backups, private keys,
- * access tokens, quoted passwords and long base64 blobs (an encoded keystore). It is a net for mistakes,
+ * Looks for secrets before they reach a public repository: signing keys (JKS or PKCS12, as a file under any
+ * name or in base64, one line or wrapped) and their backups, private keys, access tokens, passwords and long
+ * base64 blobs. It is a net for mistakes,
  * not proof of absence; GitHub secret scanning and push protection (documentation/GOING_PUBLIC.md) are the
  * other layer. CI runs it on every pull request and every build.
  *
@@ -36,12 +37,45 @@ export const LINE_RULES = [
     name: 'quoted password or secret',
     pattern: /(?:password|passwd|passphrase|storepass|keypass|secret|api_?key|token)["']?\s*[:=]\s*["'](?![$%{])[^"'\s]{8,}["']/i,
   },
+  // The signing backup's own lines (scripts/create-signing-key.sh writes "Keystore password: <value>"),
+  // unquoted, pasted anywhere. A shell variable or placeholder ($pass, <...>, {...}) is not a value.
+  { name: 'keystore or key password', pattern: /\b(?:keystore|store|key)\s+password\s*[:=]\s*(?![$<{%`'"(])\S{8,}/i },
   // A Java keystore starts with FE ED FE ED, which base64 encodes as /u3+7Q.
   { name: 'base64 Java keystore', pattern: /\/u3\+7Q[A-Za-z0-9+/]{20,}/ },
+  // A PKCS12 keystore (the format create-signing-key.sh makes) starts 30 82 LL LL 02 01 03 30 82, which
+  // base64 encodes as MII..IBAzCC; this also finds the first line of `base64` output wrapped at 76 columns.
+  { name: 'base64 PKCS12 keystore', pattern: /MII[A-Za-z0-9+/]{2}[AQgw]IBAzCC/ },
   { name: 'long base64 blob', pattern: /[A-Za-z0-9+/]{200,}={0,2}/ },
 ];
 
 const ALLOW = 'secret-scan: allow';
+
+// `base64` wraps at 76 columns, so an encoded key can be a run of short lines that the long-blob rule misses.
+const WRAPPED_LINE = /^[A-Za-z0-9+/]{60,76}={0,2}$/;
+const WRAPPED_RUN = 4;
+
+/** Whether a file's bytes are a PKCS12 keystore: a DER sequence holding version 3 and PKCS#7 data. */
+export function isPkcs12(buffer) {
+  if (buffer.length < 24 || buffer[0] !== 0x30) return false;
+  const head = buffer.subarray(0, 64);
+  const version = Buffer.from([0x02, 0x01, 0x03, 0x30]);
+  const pkcs7Data = Buffer.from([0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x01]);
+  const v = head.indexOf(version);
+  return v > 0 && v <= 4 && head.indexOf(pkcs7Data) > v;
+}
+
+/** Tracks consecutive base64-only lines; returns true once, on the line that completes a run. */
+function wrappedRun() {
+  let n = 0;
+  return (line) => {
+    if (line.includes(ALLOW) || !WRAPPED_LINE.test(line.trim())) {
+      n = 0;
+      return false;
+    }
+    n += 1;
+    return n === WRAPPED_RUN;
+  };
+}
 
 /** The rule names a file's path breaks. */
 export function checkPath(path) {
@@ -54,13 +88,16 @@ export function checkLine(line) {
   return LINE_RULES.filter((r) => r.pattern.test(line)).map((r) => r.name);
 }
 
-/** Problems in one file's content: a keystore's magic bytes, or any line that breaks a rule. */
+/** Problems in one file's content: a keystore by its first bytes, or any line or run of lines that breaks a rule. */
 export function checkContent(path, buffer) {
   const problems = [];
   if (buffer.length >= 4 && buffer.readUInt32BE(0) === 0xfeedfeed) problems.push(`${path}: Java keystore`);
+  if (isPkcs12(buffer)) problems.push(`${path}: PKCS12 keystore`);
   if (buffer.includes(0)) return problems; // other binary files (the Gradle wrapper jar) have no lines to read
+  const run = wrappedRun();
   buffer.toString('utf8').split('\n').forEach((line, i) => {
     for (const name of checkLine(line)) problems.push(`${path}:${i + 1}: ${name}`);
+    if (run(line)) problems.push(`${path}:${i + 1}: wrapped base64 blob`);
   });
   return problems;
 }
@@ -69,28 +106,40 @@ export function checkContent(path, buffer) {
  * Problems in a `git log -p --format=%H` diff: files the range adds, and lines it adds. Each problem names
  * the commit, so it can be found and rotated even if a later commit removed it.
  */
-export function checkDiff(diff) {
+export function checkDiff(diff, readBlob = null) {
   const problems = [];
+  let sha = '';
   let commit = '';
   let file = '';
+  let run = wrappedRun();
   for (const line of diff.split('\n')) {
     if (/^[0-9a-f]{40}$/.test(line)) {
+      sha = line;
       commit = line.slice(0, 7);
       continue;
     }
     const header = /^\+\+\+ (?:b\/(.*)|\/dev\/null)$/.exec(line);
     if (header) {
       file = header[1] ?? '';
+      run = wrappedRun();
       if (file) for (const name of checkPath(file)) problems.push(`${commit} ${file}: ${name}`);
       continue;
     }
     if (line.startsWith('Binary files ') && line.includes(' and b/')) {
       const added = / and b\/(.*) differ$/.exec(line)?.[1];
-      if (added) for (const name of checkPath(added)) problems.push(`${commit} ${added}: ${name}`);
+      if (added) {
+        for (const name of checkPath(added)) problems.push(`${commit} ${added}: ${name}`);
+        // A diff shows no bytes for a binary file, so read the blob the commit added (a keystore under any name).
+        const blob = readBlob?.(sha, added);
+        if (blob) for (const p of checkContent(added, blob)) problems.push(`${commit} ${p}`);
+      }
       continue;
     }
     if (line.startsWith('+') && !line.startsWith('+++')) {
       for (const name of checkLine(line.slice(1))) problems.push(`${commit} ${file}: ${name}`);
+      if (run(line.slice(1))) problems.push(`${commit} ${file}: wrapped base64 blob`);
+    } else {
+      run(''); // a context or removed line ends a run of added lines
     }
   }
   return [...new Set(problems)];
@@ -104,7 +153,14 @@ function main() {
   const range = process.argv[2] ?? (process.env.BASE_SHA && process.env.HEAD_SHA ? `${process.env.BASE_SHA}..${process.env.HEAD_SHA}` : '');
   let problems = [];
   if (range) {
-    problems = checkDiff(git(['log', '-p', '--no-merges', '--no-color', '--no-ext-diff', '--no-renames', '--format=%H', range]));
+    const readBlob = (sha, path) => {
+      try {
+        return execFileSync('git', ['cat-file', 'blob', `${sha}:${path}`], { maxBuffer: 256 * 1024 * 1024 });
+      } catch {
+        return null; // a path git can't resolve here; its name was still checked
+      }
+    };
+    problems = checkDiff(git(['log', '-p', '--no-merges', '--no-color', '--no-ext-diff', '--no-renames', '--format=%H', range]), readBlob);
   } else {
     for (const path of git(['ls-files', '-z']).split('\0').filter(Boolean)) {
       problems.push(...checkPath(path).map((n) => `${path}: ${n}`));
