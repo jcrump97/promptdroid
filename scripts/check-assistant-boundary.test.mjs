@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { check, isAssistantFile, packageOf, stripComments } from './check-assistant-boundary.mjs';
+import { check, isAssistantFile, normalise, packageOf, stripComments } from './check-assistant-boundary.mjs';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 const base = 'io.github.jcrump97.promptdroid';
@@ -123,7 +123,8 @@ test('assistant code may not act through accessibility, read the clipboard, save
     `${at(10)}: assistant code must not log`,
     `${at(11)}: assistant code must not log`,
     `${at(12)}: assistant code must not use forName`,
-  ]);
+    `${at(12)}: assistant code must not use getDeclaredMethod`,
+  ].sort());
 });
 
 test('assistant code uses no other app code but the snippet model and the variable guide', () => {
@@ -189,6 +190,71 @@ test('comment markers inside strings hide nothing', () => {
   assert.match(stripped[5], /val h = 1/);
   const root = tree({ [`${pkg}/assistant/A.kt`]: `${appAssistant}${lines.join('\n')}\n` });
   assert.equal(check(root).length, 5);
+});
+
+test('a name split across lines, spaced around dots or quoted in backticks is still seen', () => {
+  const root = tree({
+    [`${pkg}/data/Sync.kt`]: [
+      `package ${base}.data`,
+      'val c = java',
+      '    .net',
+      '    .HttpURLConnection::class',
+      `val a = io.github.jcrump97.promptdroid . engine . assistant.AssistantGate`,
+    ].join('\n'),
+    [`${pkg}/assistant/AssistantDialog.kt`]: [
+      appAssistant.trim(),
+      'val l = `LibraryRepository`.current',
+      'val m = io.github.jcrump97',
+      '    .promptdroid.data.SettingsRepository',
+    ].join('\n'),
+  });
+  assert.deepEqual(check(root), [
+    `${pkg}/assistant/AssistantDialog.kt:2: assistant code must not use LibraryRepository`,
+    `${pkg}/assistant/AssistantDialog.kt:3: assistant code must not use ${base}.data.SettingsRepository`,
+    `${pkg}/data/Sync.kt:2: network code outside an assistant package`,
+    `${pkg}/data/Sync.kt:4: network code outside an assistant package`,
+    `${pkg}/data/Sync.kt:5: only the screens that open the assistant may refer to it`,
+  ]);
+  assert.equal(normalise('a\n  .b ?.c').text, 'a.b?.c');
+});
+
+test('the Compose clipboard, any accessibility API, other loggers and more reflection count', () => {
+  const lines = [
+    'val cb = LocalClipboardManager.current',
+    'val s = AccessibilityWindowInfo.obtain()',
+    'val log = java.util.logging.Logger.getLogger("x")',
+    'val k = loader.loadClass("x").getDeclaredConstructor()',
+    'val h = java.lang.invoke.MethodHandles.lookup()',
+  ];
+  const root = tree({ [`${pkg}/assistant/A.kt`]: `${appAssistant}${lines.join('\n')}\n` });
+  const lineNumbers = new Set(check(root).map((p) => p.split(':')[1]));
+  assert.deepEqual([...lineNumbers].sort(), ['2', '3', '4', '5', '6']);
+});
+
+test('every shipping source set and manifest is checked, and sources elsewhere are refused', () => {
+  const root = tree({
+    'app/src/main/java/io/github/jcrump97/promptdroid/data/Net.java':
+      `package ${base}.data;\nclass Net { java.net.Socket s; }\n`,
+    'app/src/debug/kotlin/io/github/jcrump97/promptdroid/ui/Debug.kt': `package ${base}.ui\nval u = URL("https://x")\n`,
+    'app/src/test/kotlin/io/github/jcrump97/promptdroid/MockServer.kt': `package ${base}\nimport java.net.ServerSocket\n`,
+    'app/src/main/kotlin2/Hidden.kt': `package ${base}.data\nimport java.net.Socket\n`,
+    'app/src/debug/AndroidManifest.xml': '<manifest><uses-permission android:name="android.permission.CAMERA"/></manifest>',
+  });
+  assert.deepEqual(check(root), [
+    'app/src/debug/AndroidManifest.xml: permission android.permission.CAMERA is not allowed',
+    'app/src/debug/kotlin/io/github/jcrump97/promptdroid/ui/Debug.kt:2: network code outside an assistant package',
+    'app/src/main/java/io/github/jcrump97/promptdroid/data/Net.java:2: network code outside an assistant package',
+    'app/src/main/kotlin2/Hidden.kt: source file outside the checked source folders',
+  ]);
+});
+
+test('the screens that may open the assistant must also be in the ui package', () => {
+  const root = tree({
+    [`${pkg}/ui/SettingsScreen.kt`]: `package ${base}.data\nimport ${base}.engine.assistant.AssistantGate\n`,
+  });
+  assert.deepEqual(check(root), [
+    `${pkg}/ui/SettingsScreen.kt:2: only the screens that open the assistant may refer to it`,
+  ]);
 });
 
 test('the manifest may ask only for allowlisted permissions', () => {
