@@ -358,3 +358,26 @@ test('a bare signing password after an env or keytool name is found whatever cha
     assert.deepEqual(checkLine(line), [], line);
   }
 });
+
+test('a keystore in a hex dump that spaces the bytes out is found (#63)', (t) => {
+  const real = makePkcs12();
+  if (!real) t.diagnostic('keytool not installed: checked with a PKCS12 header only');
+  const jks = Buffer.concat([Buffer.from([0xfe, 0xed, 0xfe, 0xed, 0, 0, 0, 2]), Buffer.alloc(40, 3)]);
+  for (const key of [real ?? Buffer.concat([p12Head, Buffer.alloc(600, 0x5a)]), jks]) {
+    const rows = [];
+    for (let i = 0; i < 64; i += 16) rows.push([...key.subarray(i, i + 16)].map((b) => b.toString(16).padStart(2, '0')));
+    const off = (i) => (i * 16).toString(16).padStart(8, '0');
+    const dumps = {
+      'od -An -tx1': rows.map((r) => ' ' + r.join(' ')),
+      xxd: rows.map((r, i) => `${off(i)}: ` + r.map((b, j) => (j % 2 ? b + ' ' : b)).join('').trimEnd()),
+      'hexdump -C': rows.map((r, i) => `${off(i)}  ${r.slice(0, 8).join(' ')}  ${r.slice(8).join(' ')}  |................|`),
+    };
+    for (const [name, lines] of Object.entries(dumps)) {
+      const found = checkContent('dump.txt', Buffer.from(lines.join('\n') + '\n')).some((p) => p.endsWith('hex keystore'));
+      assert.ok(found, `${name}: ${lines[0]}`);
+    }
+  }
+  // Spaced-out hex that isn't a keystore header still passes.
+  assert.deepEqual(checkLine('00000000: 3082 105a 0201 0430 8210'), []);
+  assert.deepEqual(checkLine('a8 0a 6a 9c 45 30 ec 22 1f dd bf 7b a3 53 2f c4'), []);
+});

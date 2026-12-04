@@ -25,6 +25,12 @@ export const FILE_RULES = [
 ];
 
 // Lines that look like a secret. Token shapes are the providers' published prefixes.
+/** A regex for hex byte headers ("30 82 .. 02", `..` any byte), with up to two spaces allowed between bytes. */
+function hexHeaders(headers) {
+  const one = (h) => h.split(' ').map((b) => (b === '..' ? '[0-9a-f]{2}' : b)).join(' {0,2}');
+  return new RegExp(`(?:^|[^0-9a-f])(?:${headers.map(one).join('|')})`, 'i');
+}
+
 export const LINE_RULES = [
   { name: 'private key', pattern: /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----/ },
   { name: 'GitHub token', pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})\b/ },
@@ -59,9 +65,11 @@ export const LINE_RULES = [
   // A PKCS12 keystore (the format create-signing-key.sh makes) starts 30 82 LL LL 02 01 03 30 82, which
   // base64 encodes as MII..IBAzCC; this also finds the first line of `base64` output wrapped at 76 columns.
   { name: 'base64 PKCS12 keystore', pattern: /MII[A-Za-z0-9+/]{2}[AQgw]IBAzCC/ },
-  // The same headers in hex (`xxd -p`, `od`, a hex dump pasted into a note): JKS FEEDFEED + version, or PKCS12
-  // 3082 LLLL 020103. Hex lines are otherwise skipped as checksums, so the header is what finds a hex key.
-  { name: 'hex keystore', pattern: /(?:^|[^0-9a-f])(?:feedfeed0000000[12]|3082[0-9a-f]{4}0201033082)/i },
+  // The same headers in hex: JKS FEEDFEED + version, or PKCS12 3082 LLLL 020103. Hex lines are otherwise skipped
+  // as checksums, so the header is what finds a hex key. Up to two spaces may separate the bytes, so unbroken
+  // hex (`xxd -p`, `basenc --base16`) and dumps that space them out (`od -An -tx1`, plain `xxd`, `hexdump -C`)
+  // are all found.
+  { name: 'hex keystore', pattern: hexHeaders(['fe ed fe ed 00 00 00 0[12]', '30 82 .. .. 02 01 03 30 82']) },
   { name: 'long base64 blob', pattern: /[A-Za-z0-9+/]{200,}={0,2}/ },
 ];
 
