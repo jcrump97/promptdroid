@@ -1,10 +1,10 @@
 # PromptDroid
 
-A private text expander for Android. Type a short keyword like `,addr` in any app and it becomes your full address. It works with any keyboard, on-screen or connected, and keeps everything on your phone.
+A private text expander for Android. Type a short keyword like `,addr` in any app and it becomes your full address. It works with any keyboard, on-screen or connected, and keeps everything on your phone unless you turn on the optional snippet assistant, which sends the snippet you're editing to a server you choose.
 
 ## Install
 
-1. On the phone, open the repository's **Releases** page. The newest signed version is marked **Latest**; **PromptDroid main** is a pre-release with the newest build of `main`, updated on every merge. Download the `.apk` from either. (Each run of the **Build** workflow also keeps its APK as the `promptdroid-apk` artifact.)
+1. On the phone, open the repository's **Releases** page. The newest signed version is marked **Latest**; **PromptDroid main** is a pre-release with the newest build of `main`, updated on every merge: it isn't a tested release, so install **Latest** unless you want to try a change early. Download the `.apk` from either. (Each run of the **Build** workflow also keeps its APK as the `promptdroid-apk` artifact; only those from `main` and tags are signed.)
 2. Open the downloaded `promptdroid-<version>.apk`. Allow your browser or file manager to install apps when Android asks.
 3. Open **PromptDroid**. The banner at the top takes you to Accessibility settings: choose **PromptDroid** and turn it on.
 4. **Android 13 and later:** if that switch is greyed out or says the setting is restricted, go to Settings › Apps › PromptDroid, tap the **⋮** menu, choose **Allow restricted settings**, then go back to step 3. Android does this for every app installed from a file.
@@ -12,6 +12,21 @@ A private text expander for Android. Type a short keyword like `,addr` in any ap
 Updates install over the old version and keep your snippets, as long as they come from this repository's builds (they are signed with the same key).
 
 The app was first built as Typing Hero. A Typing Hero build installs as a separate app, so to move your snippets: turn off Typing Hero under Accessibility (otherwise both apps expand the same keywords), then in Typing Hero open Settings and tap **Back up**, install PromptDroid, tap **Restore** in its Settings and pick that file, then uninstall Typing Hero.
+
+## Verify your download
+
+From the release after v1.0.0, every APK on the Releases page has a `.sha256` file beside it, and a release's notes repeat the APK's SHA-256 and the signing certificate's. v1.0.0 came out before checksums: its `promptdroid-1.0.0.apk` has SHA-256 `a80a6a9c4530ec221fddbf7ba3532fc4bd36cf144d05f6a96761431d8d26bf0a`. Every signed build, release or main, is signed with one key, whose certificate has this SHA-256 fingerprint (also in `.github/release-cert-sha256.txt`; CI refuses to publish a signed build with any other):
+
+```
+C4:E7:E8:19:1E:74:38:00:EA:EC:B4:76:E7:1A:41:33:10:E0:F4:56:9A:6F:6E:B6:65:97:16:62:87:77:C7:01
+```
+
+- **The certificate, on the phone:** after installing, open the app AppVerifier (on F-Droid), pick PromptDroid (`io.github.jcrump97.promptdroid`) and compare its SHA-256 with the line above. A different value means the APK wasn't built here: uninstall it.
+- **The certificate, on a computer:** `apksigner verify --print-certs promptdroid-<version>.apk` (Android SDK build-tools). `Signer #1 certificate SHA-256 digest` must be the value above, in lower case without colons.
+- **The file, on Windows (PowerShell):** `(Get-FileHash .\promptdroid-<version>.apk -Algorithm SHA256).Hash` must match the first word of `promptdroid-<version>.apk.sha256`, ignoring case. On macOS or Linux: `sha256sum -c promptdroid-<version>.apk.sha256` (`shasum -a 256 -c` on macOS).
+- **The file, for v1.0.0** (no `.sha256` file): compare the output of `(Get-FileHash .\promptdroid-1.0.0.apk -Algorithm SHA256).Hash`, or `sha256sum promptdroid-1.0.0.apk` (`shasum -a 256` on macOS), with the APK SHA-256 for v1.0.0 at the top of this section, ignoring case.
+
+The checksum shows the file arrived intact; the certificate shows it was signed with this project's key. Once PromptDroid is installed, Android itself refuses an update signed with any other key.
 
 ## Using it
 
@@ -66,9 +81,11 @@ Auto-send after expanding, keyboard actions after expanding (like pressing Enter
 
 ## Privacy
 
-PromptDroid's only network use is the snippet assistant, which is off until you turn it on and agree to what it sends (see below). The accessibility service reads the text field you are typing in to find keywords and never reads password fields. Nothing is stored except your snippets, settings and how often each snippet is used.
+PromptDroid's only network use is the snippet assistant, which is off until you turn it on and agree to what it sends (see above). CI fails any build that asks for a permission other than the assistant's `INTERNET` and androidx's permission that keeps the app's own receivers private. The accessibility service reads the text field you are typing in to find keywords and never reads password fields. Nothing is stored except your snippets, settings and how often each snippet is used.
 
 A few apps refuse text typed in by an accessibility service. There PromptDroid pastes the expansion instead, then clears the clipboard so the snippet doesn't stay there. On Android 9 and lower it puts back what you had copied. On Android 10 and later it usually can't read your clipboard, so what you had copied before is lost.
+
+To report a security problem, see [SECURITY.md](SECURITY.md); please don't open a public issue for one.
 
 ## Signing
 
@@ -86,7 +103,9 @@ $env:BACKUP_DIR = "$HOME\promptdroid-key"; & "$env:ProgramFiles\Git\bin\bash.exe
 
 `BACKUP_DIR` must be a new folder outside the repository; the script makes it and saves the key (`promptdroid-release.jks`) and its alias and passwords (`promptdroid-signing.txt`) there, readable only by you, before it sets any secret. GitHub never shows a secret again, so that backup is the only copy you can get back: move both files into your password manager, then delete the folder. Without the key, a new build can't install over the app.
 
-To publish a release, push a version tag from `main`, for example `git tag v1.0.0 && git push origin v1.0.0`. The Build workflow builds the APK signed with that key, names it `promptdroid-1.0.0.apk` (Android shows `1.0.0` as the version) and attaches it to a GitHub Release for the tag. A tag that isn't a version like `v1.0.0`, or a tag pushed before the secrets exist, fails the run with the reason and publishes nothing. After adding the secrets, open that failed run in the Actions tab and choose **Re-run all jobs**; pushing the same tag again starts nothing.
+To publish a release, push a version tag from `main`, for example `git tag v1.0.0 && git push origin v1.0.0`. The Build workflow builds the APK signed with that key, names it `promptdroid-1.0.0.apk` (Android shows `1.0.0` as the version) and attaches it to a GitHub Release for the tag. A tag that isn't a version like `v1.0.0`, a tag on a commit that isn't on `main`, or a tag pushed before the secrets exist, fails the run with the reason and publishes nothing. After adding the secrets, open that failed run in the Actions tab and choose **Re-run all jobs**; pushing the same tag again starts nothing.
+
+Only builds of `main` and of `v*` tags are signed with that key. A pull request or any other branch builds a debug APK, so code nobody has reviewed yet never carries the release signature.
 
 Until the secrets exist, the Build workflow still runs the tests and produces a **debug** APK (`…-debug.apk`) for trying the app, and the main pre-release carries it. Each debug build is signed with a different throwaway key, so uninstall the old app before installing another debug build or a signed one (back up your snippets first in Settings). Once the secrets exist, main builds are signed too. Each build installs over any older signed build, tagged or main; going back to an older one (for example from the newest main build to the Latest release) means backing up and uninstalling first, because Android refuses a lower build number.
 
