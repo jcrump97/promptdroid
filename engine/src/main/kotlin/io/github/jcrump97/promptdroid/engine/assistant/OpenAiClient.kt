@@ -12,6 +12,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.Proxy
 import java.net.SocketTimeoutException
 import java.net.URI
 
@@ -103,7 +104,10 @@ class OpenAiClient(
     private fun send(method: String, url: String, body: String?): String {
         if (cancelled) throw cancelledError()
         val conn = try {
-            URI(url).toURL().openConnection() as HttpURLConnection
+            // Plain HTTP goes only to local addresses, so it goes straight there: a system proxy could be off
+            // the network and would see the key and the text in clear.
+            val target = URI(url).toURL()
+            (if (endpoint.cleartext) target.openConnection(Proxy.NO_PROXY) else target.openConnection()) as HttpURLConnection
         } catch (e: Exception) {
             throw AssistantException(AssistantException.Kind.NETWORK, "That address can't be opened.")
         }

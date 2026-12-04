@@ -139,4 +139,25 @@ class OpenAiClientTest {
         assertNull(ApiKeyRule.problem("  sk-abc_123.XYZ-~  "))
         assertEquals(ApiKeyRule.PROBLEM, ApiKeyRule.problem("sk abc"))
     }
+
+    @Test fun plainHttpNeverGoesThroughASystemProxy(): Unit = MockOpenAiServer { 200 to MockOpenAiServer.MODELS }.use { server ->
+        val original = java.net.ProxySelector.getDefault()
+        var asked = 0
+        // A proxy that answers nothing: a request sent to it fails.
+        val dead = ServerSocket(0).use { it.localPort }
+        java.net.ProxySelector.setDefault(object : java.net.ProxySelector() {
+            override fun select(uri: java.net.URI): List<java.net.Proxy> {
+                asked++
+                return listOf(java.net.Proxy(java.net.Proxy.Type.HTTP, java.net.InetSocketAddress("127.0.0.1", dead)))
+            }
+            override fun connectFailed(uri: java.net.URI, sa: java.net.SocketAddress, ioe: java.io.IOException) = Unit
+        })
+        try {
+            assertEquals(3, OpenAiClient(server.endpoint, "sk-test", connectTimeoutMs = 2_000).listModels().size)
+            assertEquals(0, asked)
+            assertEquals("Bearer sk-test", server.requests.single().authorization)
+        } finally {
+            java.net.ProxySelector.setDefault(original)
+        }
+    }
 }
