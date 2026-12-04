@@ -163,6 +163,10 @@ test('AGENTS.md and the review skill agree on how a review is recorded', () => {
     assert.ok(ready.includes(part), `AGENTS.md's Merge-ready rule says: ${part}`);
     assert.ok(skillReady.includes(part), `the review skill's Merge-ready rule says: ${part}`);
   }
+  // The whole rule, so no softening word ("usually", "ideally", "where possible") can be added around the parts.
+  const whole = `pull request is put to the maintainer for merge ${MERGE_READY_PARTS[0]}: ${MERGE_READY_PARTS.slice(1, 5).join('; ')}. ${MERGE_READY_PARTS[5]}.`;
+  assert.equal(ready.trimEnd(), `- **Merge-ready**: A ${whole}`, 'AGENTS.md states the Merge-ready rule exactly, with nothing weakening it');
+  assert.ok(skillReady.trimEnd().endsWith(`word for word: a ${whole}`), 'the review skill restates the Merge-ready rule exactly, with nothing weakening it');
   assert.match(skill, /gh api -X PATCH repos\/\{owner\}\/\{repo\}\/pulls\/<n> -F body=@/, 'the skill says how to save the description');
 });
 
