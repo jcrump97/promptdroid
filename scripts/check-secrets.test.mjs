@@ -324,3 +324,17 @@ test('in a range, a text file .gitattributes marks binary or -diff is read whole
   assert.match(r.stdout, /[0-9a-f]{7} notes\.txt:2: private key/);
   assert.match(r.stdout, /[0-9a-f]{7} k\.dat:1: AWS access key/);
 });
+
+test('a keystore written out as hex is found by its header, wrapped or not', (t) => {
+  const real = makePkcs12();
+  if (!real) t.diagnostic('keytool not installed: checked with a PKCS12 header only');
+  const key = real ?? Buffer.concat([p12Head, Buffer.alloc(600, 0x5a)]);
+  const hex = key.toString('hex');
+  for (const width of [60, 64, 256]) {
+    const text = hex.match(new RegExp(`.{1,${width}}`, 'g')).join('\n');
+    assert.ok(checkContent('dump.txt', Buffer.from(text)).some((p) => p.endsWith('hex keystore')), `width ${width}`);
+  }
+  const jks = Buffer.concat([Buffer.from([0xfe, 0xed, 0xfe, 0xed, 0, 0, 0, 2]), Buffer.alloc(40, 3)]).toString('hex');
+  assert.deepEqual(checkLine(jks), ['hex keystore']);
+  assert.deepEqual(checkLine('a80a6a9c4530ec221fddbf7ba3532fc4bd36cf144d05f6a96761431d8d26bf0a'), []); // a SHA-256
+});

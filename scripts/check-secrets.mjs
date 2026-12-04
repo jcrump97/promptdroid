@@ -52,6 +52,9 @@ export const LINE_RULES = [
   // A PKCS12 keystore (the format create-signing-key.sh makes) starts 30 82 LL LL 02 01 03 30 82, which
   // base64 encodes as MII..IBAzCC; this also finds the first line of `base64` output wrapped at 76 columns.
   { name: 'base64 PKCS12 keystore', pattern: /MII[A-Za-z0-9+/]{2}[AQgw]IBAzCC/ },
+  // The same headers in hex (`xxd -p`, `od`, a hex dump pasted into a note): JKS FEEDFEED + version, or PKCS12
+  // 3082 LLLL 020103. Hex lines are otherwise skipped as checksums, so the header is what finds a hex key.
+  { name: 'hex keystore', pattern: /(?:^|[^0-9a-f])(?:feedfeed0000000[12]|3082[0-9a-f]{4}0201033082)/i },
   { name: 'long base64 blob', pattern: /[A-Za-z0-9+/]{200,}={0,2}/ },
 ];
 
