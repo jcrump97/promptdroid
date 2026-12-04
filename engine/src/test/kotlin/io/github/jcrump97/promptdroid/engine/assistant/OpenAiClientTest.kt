@@ -111,9 +111,13 @@ class OpenAiClientTest {
     }
 
     @Test fun cancelWhileTheKeyIsReadSendsNothing(): Unit = MockOpenAiServer { 200 to MockOpenAiServer.MODELS }.use { server ->
-        lateinit var client: OpenAiClient
-        client = OpenAiClient(server.endpoint, { client.cancel(); "sk-test" })
-        expectFailure(AssistantException.Kind.CANCELLED) { client.listModels() }
+        // Both a GET with no body (Fetch models) and a POST with the snippet: neither the key nor the text goes out.
+        lateinit var fetch: OpenAiClient
+        fetch = OpenAiClient(server.endpoint, { fetch.cancel(); "sk-test" })
+        expectFailure(AssistantException.Kind.CANCELLED) { fetch.listModels() }
+        lateinit var draft: OpenAiClient
+        draft = OpenAiClient(server.endpoint, { draft.cancel(); "sk-test" })
+        expectFailure(AssistantException.Kind.CANCELLED) { draft.chat("m", messages) }
         assertTrue(server.requests.isEmpty())
     }
 

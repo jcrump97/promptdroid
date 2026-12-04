@@ -144,7 +144,8 @@ class OpenAiClient internal constructor(
                 conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 conn.setFixedLengthStreamingMode(bytes.size)
             }
-            // Nothing leaves the phone before the body is written (Android may buffer the headers on connect).
+            // Neither the key nor the snippet leaves the phone before the request is written: the body here, or for a
+            // GET the read of the response (Android may buffer the headers on connect; connecting sends only the host).
             // A Cancel before this point is caught here; one after it closes the connection, so the write or read
             // below fails.
             conn.connect()
