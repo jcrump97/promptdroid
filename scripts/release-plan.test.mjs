@@ -118,6 +118,12 @@ test('a release is marked Latest only when its tag is the highest version tag', 
   assert.equal(latest('v1.2.0', 'v1.0.0\nv1.1.1\nv1.2.0\n').stdout, 'true\n');
   const bad = latest('main-latest', 'v1.0.0\n');
   assert.equal(bad.status, 1, 'only a version tag can be compared');
+  // The workflow captures stdout with $(...), so the reason must go to stderr to reach the log (PR 85 review, round 1).
+  assert.equal(bad.stdout, '', 'nothing on stdout for $(...) to swallow');
+  assert.match(bad.stderr, /^::error::main-latest isn't a version tag/m);
+  const missing = latest('v1.2.0', '');
+  assert.equal(missing.stdout, '');
+  assert.match(missing.stderr, /^::error::v1\.2\.0 isn't in the tag list read \(0 tags\)/m);
 
   const workflow = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '.github', 'workflows', 'build.yml'), 'utf8');
   assert.match(workflow, /node scripts\/release-plan\.mjs --latest "\$GITHUB_REF_NAME"/, 'the release job asks which release is newest');

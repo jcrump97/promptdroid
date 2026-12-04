@@ -85,7 +85,7 @@ function latest(tag) {
   try {
     newest = isNewest(tag, readFileSync(0, 'utf8').split(/\s+/).filter(Boolean));
   } catch (e) {
-    console.log(`::error::${e.message}`);
+    console.error(`::error::${e.message}`);
     process.exit(1);
   }
   process.stdout.write(`${newest}\n`);
