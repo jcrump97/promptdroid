@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { check, isAssistantFile, normalise, packageOf, stripComments } from './check-assistant-boundary.mjs';
+import { MODULES, check, isAssistantFile, normalise, packageOf, stripComments } from './check-assistant-boundary.mjs';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 const base = 'io.github.jcrump97.promptdroid';
@@ -246,6 +246,26 @@ test('every shipping source set and manifest is checked, and sources elsewhere a
     'app/src/main/java/io/github/jcrump97/promptdroid/data/Net.java:2: network code outside an assistant package',
     'app/src/main/kotlin2/Hidden.kt: source file outside the checked source folders',
   ]);
+});
+
+test('a package named like a tool folder is still checked; the tool folders themselves are not', () => {
+  const root = tree({
+    [`${pkg}/build/Sync.kt`]: `package ${base}.build\nimport java.net.Socket\n`,
+    [`${pkg}/node_modules/Sync.kt`]: `package ${base}.node_modules\nimport java.net.Socket\n`,
+    'app/build/generated/source/Gen.kt': 'import java.net.Socket\n',
+    'build/Gen.kt': 'import java.net.Socket\n',
+  });
+  assert.deepEqual(check(root), [
+    `${pkg}/build/Sync.kt:2: network code outside an assistant package`,
+    `${pkg}/node_modules/Sync.kt:2: network code outside an assistant package`,
+  ]);
+});
+
+test('every Gradle module is checked', () => {
+  const settings = readFileSync(join(repo, 'settings.gradle.kts'), 'utf8');
+  const included = [...settings.matchAll(/include\(([^)]*)\)/g)]
+    .flatMap((m) => [...m[1].matchAll(/"\s*:([^"]+)"/g)].map((n) => n[1].replace(/:/g, '/')));
+  assert.deepEqual([...included].sort(), [...MODULES].sort());
 });
 
 test('the screens that may open the assistant must also be in the ui package', () => {

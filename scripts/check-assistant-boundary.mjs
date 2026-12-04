@@ -21,10 +21,12 @@ import { join, relative, sep } from 'node:path';
 import { dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+/** Every Gradle module; a test keeps this in step with `settings.gradle.kts`. */
 export const MODULES = ['app', 'engine'];
 /** Source sets that never ship, so they may hold anything (mock servers, fixtures). */
 export const TEST_SOURCE_SETS = ['test', 'androidTest', 'testFixtures'];
 export const ALLOWED_PERMISSIONS = ['android.permission.INTERNET'];
+/** Tool and output folders, skipped only outside `src/`, where a package may have the same name. */
 const SKIPPED_DIRS = new Set(['.git', '.gradle', 'build', 'node_modules', '.idea']);
 
 const BASE = 'io.github.jcrump97.promptdroid';
@@ -210,8 +212,9 @@ const isService = (pkg) => pkg === `${BASE}.service` || pkg.startsWith(`${BASE}.
 
 function walk(dir, root, out = []) {
   if (!existsSync(dir)) return out;
+  const inSources = relative(root, dir).split(sep).includes('src');
   for (const name of readdirSync(dir)) {
-    if (SKIPPED_DIRS.has(name)) continue;
+    if (SKIPPED_DIRS.has(name) && !inSources) continue;
     const p = join(dir, name);
     if (statSync(p).isDirectory()) walk(p, root, out);
     else out.push(relative(root, p).split(sep).join('/'));
