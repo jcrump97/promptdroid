@@ -52,6 +52,7 @@ data class Requirements(
  * - `{input:Label=default}`, `{choice:Label=a;b;c}`, `{toggle:Label=text when on}`
  * - `{random:a;b;c}`, `{snippet:keyword}` to reuse another snippet's first template
  * Any variable takes `|transform` suffixes (see [Transforms]).
+ * Only names in the [Variables] registry are expanded; register a new variable there so it is documented.
  */
 object Renderer {
     /** Marks the cursor during rendering; removed from the final text. */
@@ -114,6 +115,7 @@ object Renderer {
 
     /** Returns null for an unknown variable, which is then left as typed. */
     private fun evaluate(v: VarNode, env: RenderEnv, including: Set<String>, depth: Int): String? {
+        if (!Variables.isKnown(v.name)) return null
         if (depth > MAX_DEPTH) return ""
         return when (v.name) {
             "date", "time", "datetime" -> {

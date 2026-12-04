@@ -26,8 +26,8 @@
 - **Fixes start with a failing test**: A `(fix)` commit adds a test that fails without the fix. A behaviour promised in the README has a test that would fail if it broke, where it can be tested off-device.
 
 ## 4. Repository Map
-- `engine/` — Pure Kotlin/JVM: `Model` (Library, Snippet, Folder, Settings), `Matcher` (keyword index, suggestions, search), `TemplateParser`, `Renderer` (variables and fill-in fields), `DateSpec`, `MathEval`, `Transforms`, `Selection` (which template), `Csv`, `Backup`, `LibraryOps`.
+- `engine/` — Pure Kotlin/JVM: `Model` (Library, Snippet, Folder, Settings), `Matcher` (keyword index, suggestions, search), `TemplateParser`, `Variables` (the variable registry and its generated guide), `Renderer` (variables and fill-in fields), `DateSpec`, `MathEval`, `Transforms`, `Selection` (which template), `Csv`, `Backup`, `LibraryOps`.
 - `app/` — Android: `service/ExpanderService` (watch, match, replace), `service/SuggestionOverlay`, `service/QuickAccessTileService`, `ui/ExpandActivity` (template pick, forms, contact, clipboard), `ui/QuickAccessActivity`, `ui/MainActivity` and its screens, `data/LibraryRepository` (the one in-memory library, saved to `library.json`).
-- `documentation/` — `ARCHITECTURE.md`, `AUDIT_LEDGER.md`, and `ASSISTANT.md` (snippet assistant spec and threat model).
+- `documentation/` — `ARCHITECTURE.md`, `AUDIT_LEDGER.md`, `ASSISTANT.md` (snippet assistant spec and threat model) and `VARIABLES.md` (the variable guide, generated from `Variables`; update with `./gradlew :engine:test -Dpromptdroid.writeDocs=true`).
 - `.github/workflows/build.yml` — Tests, then a signed release APK (debug until the signing secrets exist); a `v1.2.0` tag publishes a GitHub Release and each push to `main` updates the `main-latest` pre-release in place (`scripts/release-plan.mjs` decides which; `scripts/publish-main-prerelease.sh` publishes it); `check-messages.yml` — commit and PR message rules, and the PR description's Reviews section.
 - `AGENTS.md` holds the rules; `CLAUDE.md` loads it with `@AGENTS.md` and adds Claude Code specifics, so no rule is written twice.
