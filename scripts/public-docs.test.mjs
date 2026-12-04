@@ -85,3 +85,14 @@ test('the docs claim no more than the signing gate and checksums do, and rank th
   const nums = [...g.matchAll(/^\| (\d+) \|/gm)].map((m) => Number(m[1]));
   assert.deepEqual(nums, nums.map((_, i) => i + 1));
 });
+
+test('the docs say which permissions a build may have, and what leaves the phone (#70, #71)', () => {
+  for (const f of ['README.md', 'SECURITY.md', 'AGENTS.md']) {
+    const text = read(f);
+    assert.match(text, /INTERNET/, f);
+    assert.match(text, /receiver/i, `${f} names the receiver permission verify-apk.mjs also allows`);
+  }
+  const security = read('SECURITY.md');
+  assert.doesNotMatch(security, /It keeps everything on the phone/);
+  assert.match(security, /unless you turn on the snippet assistant/);
+});

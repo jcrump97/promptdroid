@@ -81,7 +81,7 @@ Auto-send after expanding, keyboard actions after expanding (like pressing Enter
 
 ## Privacy
 
-PromptDroid's only network use is the snippet assistant, which is off until you turn it on and agree to what it sends (see above). CI fails any build that asks for a permission other than the assistant's `INTERNET`. The accessibility service reads the text field you are typing in to find keywords and never reads password fields. Nothing is stored except your snippets, settings and how often each snippet is used.
+PromptDroid's only network use is the snippet assistant, which is off until you turn it on and agree to what it sends (see above). CI fails any build that asks for a permission other than the assistant's `INTERNET` and androidx's permission that keeps the app's own receivers private. The accessibility service reads the text field you are typing in to find keywords and never reads password fields. Nothing is stored except your snippets, settings and how often each snippet is used.
 
 A few apps refuse text typed in by an accessibility service. There PromptDroid pastes the expansion instead, then clears the clipboard so the snippet doesn't stay there. On Android 9 and lower it puts back what you had copied. On Android 10 and later it usually can't read your clipboard, so what you had copied before is lost.
 

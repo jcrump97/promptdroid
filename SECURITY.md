@@ -18,4 +18,4 @@ Every release APK is signed with one key. The README's **Verify your download** 
 
 ## What PromptDroid does with your data
 
-It keeps everything on the phone. Its only network use, and its only permission, is the snippet assistant, which is off until you turn it on and agree to what it sends (README, Snippet assistant); CI fails any build that asks for another permission. The accessibility service reads the text field you're typing in to find keywords and never reads password fields (README, Privacy).
+Everything stays on the phone unless you turn on the snippet assistant, its only network use, which is off until you turn it on and agree to what it sends; then it sends the snippet you're editing and your instruction to the server you chose (README, Snippet assistant). CI fails any build that asks for a permission other than the assistant's `INTERNET` and androidx's permission that keeps the app's own receivers private. The accessibility service reads the text field you're typing in to find keywords and never reads password fields (README, Privacy).

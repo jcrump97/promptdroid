@@ -84,7 +84,7 @@ export function checkApk({ signed, apksigner, badging, pinned }) {
   }
   const allowed = allowedPermissions(app.packageName);
   for (const p of app.permissions.filter((p) => !allowed.includes(p))) {
-    problems.push(`the APK asks for ${p}; PromptDroid asks only for INTERNET, for the snippet assistant (README, Privacy)`);
+    problems.push(`the APK asks for ${p}; PromptDroid asks only for INTERNET, for the snippet assistant, and androidx.core's permission that keeps the app's own receivers private (README, Privacy)`);
   }
   return problems;
 }
@@ -105,7 +105,7 @@ function main() {
     for (const p of problems) console.log(`::error::${p}`);
     process.exit(1);
   }
-  const ok = 'No permission but INTERNET.';
+  const ok = 'No permission but INTERNET and the app\'s own receiver permission.';
   console.log(signed ? `Signed with the release certificate, not debuggable. ${ok}` : ok);
 }
 
