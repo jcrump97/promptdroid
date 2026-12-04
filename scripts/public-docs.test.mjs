@@ -23,3 +23,18 @@ test('the fingerprint the README shows is the one CI enforces', () => {
   assert.ok(block, 'README Verify your download has the fingerprint in a code block');
   assert.equal(normalizeFingerprint(block[1]), readPinnedFingerprint());
 });
+
+test('the going-public checklist covers each setting and names only files that exist', () => {
+  const g = read('documentation/GOING_PUBLIC.md');
+  for (const item of ['Secret scanning', 'Push protection', 'Private vulnerability reporting', 'Protect `main`',
+    'Protect release tags', 'fork pull request', 'Default workflow permissions', 'Allowed actions',
+    'environment', 'Dependabot alerts', 'Who can push and release']) {
+    assert.ok(g.includes(item), item);
+  }
+  for (const [, file] of g.matchAll(/`((?:scripts|\.github)\/[\w./-]+\.(?:mjs|sh|txt))`/g)) {
+    assert.doesNotThrow(() => read(file), file);
+  }
+  // The status checks it tells the maintainer to require are the jobs the workflows define.
+  assert.match(read('.github/workflows/build.yml'), /^  build:$/m);
+  assert.match(read('.github/workflows/check-messages.yml'), /^  check-messages:$/m);
+});
