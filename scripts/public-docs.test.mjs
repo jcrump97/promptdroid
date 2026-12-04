@@ -104,3 +104,15 @@ test('nothing shown to users says everything stays on the phone without naming t
   const intro = read('README.md').split('\n')[2];
   assert.match(intro, /keeps everything on your phone unless you turn on the optional snippet assistant/);
 });
+
+test('the rules and SECURITY.md say exactly what may be asked for and sent (#72, #74)', () => {
+  for (const f of ['AGENTS.md', '.claude/skills/review-pr/SKILL.md']) {
+    for (const line of read(f).split('\n').filter((l) => /INTERNET/.test(l))) {
+      assert.match(line, /receiver/i, `${f}: ${line.slice(0, 80)}`);
+    }
+  }
+  const security = read('SECURITY.md');
+  for (const part of ["the snippet you're editing", 'your instruction', 'the system prompt', 'variable guide']) {
+    assert.ok(security.includes(part), part);
+  }
+});
