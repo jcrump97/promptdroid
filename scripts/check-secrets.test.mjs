@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkContent, checkDiff, checkLine, checkPath, isPkcs12 } from './check-secrets.mjs';
+import { checkCommitFiles, checkContent, checkDiff, checkLine, checkPath, isPkcs12 } from './check-secrets.mjs';
 
 const script = join(dirname(fileURLToPath(import.meta.url)), 'check-secrets.mjs');
 
@@ -244,4 +244,42 @@ test('in a range, a secret added while merging (in no parent) is found', () => {
   const r = spawnSync('node', [script, 'HEAD~2..HEAD'], { cwd: dir, encoding: 'utf8' });
   assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /a\.txt: AWS access key/);
+});
+
+test("a commit's files are checked by name, and binary ones by content", () => {
+  const key = Buffer.concat([p12Head, Buffer.alloc(300, 0)]);
+  assert.deepEqual(checkCommitFiles('eeeeeee', [
+    { path: 'clé.bin', blob: key },
+    { path: 'release.jks', blob: null },
+    { path: 'notes.md', blob: Buffer.from(`old line ${fake.github}\n`) }, // a text file's lines come from the diff
+  ]), ['eeeeeee clé.bin: PKCS12 keystore', 'eeeeeee release.jks: keystore or key file']);
+});
+
+test('in a range, a binary key added by a merge or under a name git quotes is found, though later removed', () => {
+  const key = Buffer.concat([p12Head, Buffer.alloc(600, 0x5a)]);
+  const dir = mkdtempSync(join(tmpdir(), 'secrets-test-'));
+  const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: dir, encoding: 'utf8' });
+  git('init', '-q', '-b', 'main');
+  writeFileSync(join(dir, 'a.txt'), 'start\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'one');
+  git('checkout', '-q', '-b', 'side');
+  writeFileSync(join(dir, 'b.txt'), 'side\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'side');
+  git('checkout', '-q', 'main');
+  writeFileSync(join(dir, 'clé "x".bin'), key); // git quotes this name in a diff
+  git('add', '.');
+  git('commit', '-q', '-m', 'quoted');
+  git('merge', '-q', '--no-commit', 'side');
+  writeFileSync(join(dir, 'release.jks'), key); // added while merging: a combined diff shows no path for it
+  git('add', 'release.jks');
+  git('commit', '-q', '-m', 'merge');
+  git('rm', '-q', 'release.jks', 'clé "x".bin');
+  git('commit', '-q', '-m', 'remove');
+  const r = spawnSync('node', [script, 'HEAD~3..HEAD'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /[0-9a-f]{7} release\.jks: keystore or key file/);
+  assert.match(r.stdout, /[0-9a-f]{7} release\.jks: PKCS12 keystore/);
+  assert.match(r.stdout, /[0-9a-f]{7} clé "x"\.bin: PKCS12 keystore/);
 });

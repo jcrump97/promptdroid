@@ -103,13 +103,13 @@ export function checkContent(path, buffer) {
 }
 
 /**
- * Problems in a `git log -p --cc --format=%H` diff (merge commits as combined diffs): files the range adds,
- * and lines it adds. Each problem names the commit, so it can be found and rotated even if a later commit
- * removed it.
+ * Problems in a `git log -p --cc --format=%H` diff (merge commits as combined diffs): lines the range adds,
+ * and the names of files it adds where the diff shows them. Each problem names the commit, so it can be found
+ * and rotated even if a later commit removed it. A diff shows no bytes for a binary file, and none at all for
+ * one a merge adds, so checkCommitFiles reads those from the commit itself.
  */
-export function checkDiff(diff, readBlob = null) {
+export function checkDiff(diff) {
   const problems = [];
-  let sha = '';
   let commit = '';
   let file = '';
   let run = wrappedRun();
@@ -119,7 +119,6 @@ export function checkDiff(diff, readBlob = null) {
     const before = prev;
     prev = line;
     if (/^[0-9a-f]{40}$/.test(line)) {
-      sha = line;
       commit = line.slice(0, 7);
       continue;
     }
@@ -136,12 +135,7 @@ export function checkDiff(diff, readBlob = null) {
     }
     if (line.startsWith('Binary files ') && line.includes(' and b/')) {
       const added = / and b\/(.*) differ$/.exec(line)?.[1];
-      if (added) {
-        for (const name of checkPath(added)) problems.push(`${commit} ${added}: ${name}`);
-        // A diff shows no bytes for a binary file, so read the blob the commit added (a keystore under any name).
-        const blob = readBlob?.(sha, added);
-        if (blob) for (const p of checkContent(added, blob)) problems.push(`${commit} ${p}`);
-      }
+      if (added) for (const name of checkPath(added)) problems.push(`${commit} ${added}: ${name}`);
       continue;
     }
     const marks = line.slice(0, parents);
@@ -156,24 +150,58 @@ export function checkDiff(diff, readBlob = null) {
   return [...new Set(problems)];
 }
 
+/**
+ * Problems in the files one commit adds or changes, given as { path, blob }: each path's name, and a binary
+ * file's bytes (a keystore under any name). Text files' lines are left to checkDiff, which sees only the
+ * lines the commit added.
+ */
+export function checkCommitFiles(commit, files) {
+  const problems = [];
+  for (const { path, blob } of files) {
+    for (const name of checkPath(path)) problems.push(`${commit} ${path}: ${name}`);
+    if (blob?.includes(0)) for (const p of checkContent(path, blob)) problems.push(`${commit} ${p}`);
+  }
+  return problems;
+}
+
 function git(args) {
   return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+}
+
+/**
+ * The paths a commit adds or changes, read from its tree rather than a patch, so binary files and names git
+ * would quote (non-ASCII, quotes, backslashes) come through as they are. For a merge, only paths that differ
+ * from every parent: what the merge itself brought, since the merged commits are scanned on their own.
+ */
+function changedPaths(sha) {
+  const list = (args) => git(['diff-tree', '-r', '-z', '--no-renames', '--no-commit-id', '--name-only', '--diff-filter=AMT', ...args])
+    .split('\0').filter(Boolean);
+  const parents = git(['rev-list', '--parents', '-n', '1', sha]).trim().split(' ').slice(1);
+  if (parents.length === 0) return list(['--root', sha]);
+  const sets = parents.map((p) => new Set(list([p, sha])));
+  return [...sets[0]].filter((path) => sets.every((set) => set.has(path)));
+}
+
+function readBlob(sha, path) {
+  try {
+    return execFileSync('git', ['cat-file', 'blob', `${sha}:${path}`], { maxBuffer: 256 * 1024 * 1024 });
+  } catch {
+    return null; // a submodule or a path git can't resolve here; its name is still checked
+  }
 }
 
 function main() {
   const range = process.argv[2] ?? (process.env.BASE_SHA && process.env.HEAD_SHA ? `${process.env.BASE_SHA}..${process.env.HEAD_SHA}` : '');
   let problems = [];
   if (range) {
-    const readBlob = (sha, path) => {
-      try {
-        return execFileSync('git', ['cat-file', 'blob', `${sha}:${path}`], { maxBuffer: 256 * 1024 * 1024 });
-      } catch {
-        return null; // a path git can't resolve here; its name was still checked
-      }
-    };
     // --cc shows what a merge commit itself adds beyond its parents (a change made while merging), which
     // --no-merges used to skip; the commits a merge brings in are in the range and scanned on their own.
-    problems = checkDiff(git(['log', '-p', '--cc', '--no-color', '--no-ext-diff', '--no-renames', '--format=%H', range]), readBlob);
+    problems = checkDiff(git(['log', '-p', '--cc', '--no-color', '--no-ext-diff', '--no-renames', '--format=%H', range]));
+    for (const sha of git(['rev-list', range]).split('\n').filter(Boolean)) {
+      const files = changedPaths(sha).map((path) => ({ path, blob: readBlob(sha, path) }));
+      problems.push(...checkCommitFiles(sha.slice(0, 7), files));
+    }
+    problems = [...new Set(problems)];
   } else {
     for (const path of git(['ls-files', '-z']).split('\0').filter(Boolean)) {
       problems.push(...checkPath(path).map((n) => `${path}: ${n}`));
