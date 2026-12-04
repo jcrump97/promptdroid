@@ -51,13 +51,17 @@ class OpenAiClient internal constructor(
     internal constructor(endpoint: Endpoint, apiKey: String?, connectTimeoutMs: Int = 10_000, readTimeoutMs: Int = 120_000) :
         this(endpoint, { apiKey }, connectTimeoutMs, readTimeoutMs)
 
+    private val lock = Any()
     @Volatile private var current: HttpURLConnection? = null
     @Volatile private var cancelled = false
 
-    /** Stops the request in flight, from any thread. */
+    /** Stops the request in flight, from any thread. Once it returns, nothing more is sent. */
     fun cancel() {
-        cancelled = true
-        current?.disconnect()
+        val running = synchronized(lock) {
+            cancelled = true
+            current
+        }
+        running?.disconnect()
     }
 
     /** The model ids the server offers, sorted. */
@@ -105,6 +109,10 @@ class OpenAiClient internal constructor(
 
     private fun send(method: String, url: String, body: String?): String {
         if (cancelled) throw cancelledError()
+        // Read first: reading a saved key can be slow, and Cancel may come meanwhile.
+        val key = apiKey()?.trim()?.takeIf { it.isNotEmpty() }
+        // Checked before any header is set: a header the connection refuses would put the key in its error message.
+        if (key != null && ApiKeyRule.problem(key) != null) throw AssistantException(AssistantException.Kind.BAD_KEY, ApiKeyRule.PROBLEM)
         val conn = try {
             // Plain HTTP goes only to local addresses, so it goes straight there: a system proxy could be off
             // the network and would see the key and the text in clear.
@@ -113,7 +121,10 @@ class OpenAiClient internal constructor(
         } catch (e: Exception) {
             throw AssistantException(AssistantException.Kind.NETWORK, "That address can't be opened.")
         }
-        current = conn
+        synchronized(lock) {
+            if (cancelled) throw cancelledError()
+            current = conn
+        }
         try {
             conn.instanceFollowRedirects = false
             conn.useCaches = false
@@ -121,18 +132,18 @@ class OpenAiClient internal constructor(
             conn.readTimeout = readTimeoutMs
             conn.requestMethod = method
             conn.setRequestProperty("Accept", "application/json")
-            apiKey()?.trim()?.takeIf { it.isNotEmpty() }?.let { key ->
-                // Checked first: a header the connection refuses would put the key in its error message.
-                if (ApiKeyRule.problem(key) != null) throw AssistantException(AssistantException.Kind.BAD_KEY, ApiKeyRule.PROBLEM)
-                conn.setRequestProperty("Authorization", "Bearer $key")
-            }
-            if (body != null) {
-                val bytes = body.toByteArray(Charsets.UTF_8)
+            if (key != null) conn.setRequestProperty("Authorization", "Bearer $key")
+            val bytes = body?.toByteArray(Charsets.UTF_8)
+            if (bytes != null) {
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 conn.setFixedLengthStreamingMode(bytes.size)
-                conn.outputStream.use { it.write(bytes) }
             }
+            // Connecting sends nothing yet. A Cancel before this point is caught here; one after it closes the
+            // connection, so the write or read below fails.
+            conn.connect()
+            if (cancelled) throw cancelledError()
+            if (bytes != null) conn.outputStream.use { it.write(bytes) }
             val status = conn.responseCode
             val stream = if (status in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.use(::readCapped).orEmpty()
@@ -159,7 +170,7 @@ class OpenAiClient internal constructor(
             )
         } finally {
             conn.disconnect()
-            current = null
+            synchronized(lock) { if (current === conn) current = null }
         }
     }
 

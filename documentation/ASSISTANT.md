@@ -40,6 +40,7 @@ The snippet assistant drafts new snippets and edits existing ones through a lang
 | --- | --- |
 | Text typed in other apps leaks to a model | The service never reaches assistant code (boundary check); a request is built only from the editor's snippet and the user's instruction (`AssistantBoundaryTest`) |
 | The assistant changes text in other apps or acts on its own | Assistant code may not reference accessibility APIs, the service, the library store, backups, the clipboard or reflection, or any other app code (boundary check); proposals only fill the editor |
+| The snippet or key goes out after the user taps Cancel | The client reads the key before opening a connection and checks for Cancel after connecting and before writing anything; a Cancel after that closes the connection |
 | A proposal overwrites a snippet unseen | The diff is shown and nothing is saved until Approve and then Save |
 | A model inserts hostile template content | The proposal is shown before use; templates can only use PromptDroid's variables, which run locally and can't reach the network |
 | API key exposed | Keystore encryption, never logged, never in backups; plain HTTP is allowed only to local addresses and warns that the key and text travel unencrypted |

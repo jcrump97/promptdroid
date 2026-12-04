@@ -110,6 +110,13 @@ class OpenAiClientTest {
         assertEquals(1, server.requests.size)
     }
 
+    @Test fun cancelWhileTheKeyIsReadSendsNothing(): Unit = MockOpenAiServer { 200 to MockOpenAiServer.MODELS }.use { server ->
+        lateinit var client: OpenAiClient
+        client = OpenAiClient(server.endpoint, { client.cancel(); "sk-test" })
+        expectFailure(AssistantException.Kind.CANCELLED) { client.listModels() }
+        assertTrue(server.requests.isEmpty())
+    }
+
     @Test fun aClosedPortIsANetworkError() {
         val port = ServerSocket(0).use { it.localPort }
         expectFailure(AssistantException.Kind.NETWORK) {
