@@ -25,7 +25,7 @@ The snippet assistant drafts new snippets and edits existing ones through a lang
    - HTTPS is required, except for `localhost` and literal private network addresses (`10.x`, `172.16-31.x`, `192.168.x`, `127.x`, `169.254.x`, `100.64-127.x`, and IPv6 `::1`, `fc00::/7`, `fe80::/10`), which may use plain HTTP with a visible warning. Host names other than `localhost` need HTTPS, because a name can resolve outside the network.
    - An address typed without `http://` or `https://` gets `http://` when it is local and `https://` otherwise. A base URL with no path gets `/v1`.
    - Redirects are not followed. Connections time out (10 s to connect, 120 s to read, since local models can be slow), and errors say what failed without echoing the key.
-6. **Secrets.** The API key is encrypted with an Android Keystore AES-GCM key and kept apart from the snippet library, so backups and CSV exports never contain it. Neither the key nor request or reply text is logged; assistant code has no logging at all.
+6. **Secrets.** The API key is encrypted with an Android Keystore AES-GCM key and kept apart from the snippet library, so backups and CSV exports never contain it. A saved key is sent only to the address it was saved with (`AssistantGate.keyFollows`): changing the address removes it unless a new key is typed, so a key can't be sent to a server it wasn't meant for. A key that can't be decrypted is treated as missing. Neither the key nor request or reply text is logged; assistant code has no logging at all.
 7. **No new dependencies.** HTTP uses `HttpURLConnection`, JSON uses `kotlinx.serialization` (already in the engine), and tests use the JDK's built-in HTTP server as the mock API.
 
 ## Where it lives

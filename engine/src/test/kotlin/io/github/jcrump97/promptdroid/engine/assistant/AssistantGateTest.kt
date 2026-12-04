@@ -54,4 +54,14 @@ class AssistantGateTest {
         AssistantGate.setupClient(s.agreed(), server.endpoint.baseUrl, null).listModels()
         assertEquals(1, server.requests.size)
     }
+
+    @Test fun aSavedKeyGoesOnlyToTheAddressItWasSavedWith() {
+        assertTrue(AssistantGate.keyFollows("http://192.168.1.50:1234/v1", "192.168.1.50:1234"))
+        assertTrue(AssistantGate.keyFollows("https://api.example.com/v1", "https://API.example.com/v1/"))
+        assertFalse(AssistantGate.keyFollows("https://api.example.com/v1", "https://api.example.org/v1"))
+        assertFalse(AssistantGate.keyFollows("http://192.168.1.50:1234/v1", "http://192.168.1.51:1234/v1"))
+        assertFalse(AssistantGate.keyFollows("http://192.168.1.50:1234/v1", "http://192.168.1.50:1234/api/v1"))
+        assertFalse(AssistantGate.keyFollows("", "http://192.168.1.50:1234/v1"))
+        assertFalse(AssistantGate.keyFollows("http://192.168.1.50:1234/v1", "http://example.com"))
+    }
 }

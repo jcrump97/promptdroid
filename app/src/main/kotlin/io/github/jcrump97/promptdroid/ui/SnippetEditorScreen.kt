@@ -57,6 +57,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.jcrump97.promptdroid.assistant.AssistantDialog
+import io.github.jcrump97.promptdroid.assistant.AssistantStore
 import io.github.jcrump97.promptdroid.data.LibraryRepository
 import io.github.jcrump97.promptdroid.engine.ContactInfo
 import io.github.jcrump97.promptdroid.engine.LibraryOps
@@ -65,6 +67,9 @@ import io.github.jcrump97.promptdroid.engine.Renderer
 import io.github.jcrump97.promptdroid.engine.SelectionMode
 import io.github.jcrump97.promptdroid.engine.Snippet
 import io.github.jcrump97.promptdroid.engine.Transforms
+import io.github.jcrump97.promptdroid.engine.assistant.AssistantGate
+import io.github.jcrump97.promptdroid.engine.assistant.Readiness
+import io.github.jcrump97.promptdroid.engine.assistant.SnippetDraft
 
 /** Variables offered by the Insert variable menu: label to text inserted. */
 private val VARIABLES = listOf(
@@ -137,6 +142,8 @@ fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val assistantSettings by AssistantStore.settings.collectAsStateWithLifecycle()
+    var asking by remember { mutableStateOf(false) }
 
     val transformList = transforms.split(',').filter { it.isNotBlank() }
     val conflicts = remember(lib, keyword, caseSensitive, wordBoundary, enabled) {
@@ -267,6 +274,10 @@ fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit) {
                 }
             }
 
+            if (AssistantGate.readiness(assistantSettings) == Readiness.READY) {
+                OutlinedButton(onClick = { asking = true }) { Text("Ask the assistant") }
+            }
+
             if (templates.size > 1) {
                 Text("With several versions, use", style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -308,6 +319,20 @@ fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit) {
             }) { Text("Delete") }
         },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+    )
+    // The assistant sees only what is in these fields, and Approve only fills them; Save stays the user's.
+    if (asking) AssistantDialog(
+        current = SnippetDraft(keyword.trim(), name.trim(), templates.map { it.text }),
+        onApprove = { proposal ->
+            keyword = proposal.keyword
+            name = proposal.name
+            templates.clear()
+            templates.addAll(proposal.templates.map { TextFieldValue(it) })
+            focused = 0
+            error = null
+            asking = false
+        },
+        onDismiss = { asking = false },
     )
     if (confirmDiscard) AlertDialog(
         onDismissRequest = { confirmDiscard = false },

@@ -57,6 +57,16 @@ object AssistantGate {
         return OpenAiClient(ok.endpoint, apiKey)
     }
 
+    /**
+     * A saved API key is sent only to the address it was saved with. Any other address, including one being
+     * typed in Settings, needs the key typed again, so a key can't be sent to a server it wasn't meant for.
+     */
+    fun keyFollows(savedUrl: String, typedUrl: String): Boolean {
+        val saved = EndpointPolicy.check(savedUrl) as? EndpointCheck.Ok ?: return false
+        val typed = EndpointPolicy.check(typedUrl) as? EndpointCheck.Ok ?: return false
+        return saved.endpoint == typed.endpoint
+    }
+
     /** The assistant, ready to draft; fails unless [readiness] is [Readiness.READY]. */
     fun assistant(settings: AssistantSettings, apiKey: String?): SnippetAssistant {
         val ready = readiness(settings)

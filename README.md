@@ -47,13 +47,26 @@ Put these in a snippet's text. The in-app **Variable guide** (ⓘ) has the same 
 
 Fill-ins with the same label share one answer, and fill-ins work inside math: `{math:{input:Bill=50}*0.2:2}`.
 
+## Snippet assistant
+
+An optional assistant drafts new snippets and edits existing ones with a language model on a server you choose: one on your own network, like LM Studio, or any OpenAI-compatible service over HTTPS. It is off by default. Turning it on in **Settings > Snippet assistant** shows what it sends first: only the snippet you're editing, your instruction, the system prompt and PromptDroid's variable guide. It never sends your other snippets, your clipboard or anything typed in other apps, and it never acts in other apps. Its answer is shown as changes; **Approve** copies it into the editor and nothing is saved until you tap **Save**. The API key, if you use one, is encrypted on the phone and left out of backups. Details: `documentation/ASSISTANT.md`.
+
+To use LM Studio on a computer on the same Wi-Fi:
+
+1. In LM Studio, load a model, open **Developer**, start the server and turn on **Serve on Local Network**. Note the address it shows, like `http://192.168.1.50:1234`.
+2. On the phone, open **Settings > Snippet assistant**, turn it on and read the page that opens, then tap **Agree and turn on**.
+3. Enter the address as the **Base URL** (`/v1` is added if you leave it off), tap **Fetch models**, pick the model and tap **Save**.
+4. In a snippet, tap **Ask the assistant**, say what you want, and review the changes.
+
+Plain `http://` works only for addresses on your own network, and the app warns that it is unencrypted. Anything else needs `https://`.
+
 ## Not in this version
 
 Auto-send after expanding, keyboard actions after expanding (like pressing Enter), and cloud sync are planned for a later version.
 
 ## Privacy
 
-PromptDroid has no internet permission. The accessibility service reads the text field you are typing in to find keywords and never reads password fields. Nothing is stored except your snippets, settings and how often each snippet is used.
+PromptDroid's only network use is the snippet assistant, which is off until you turn it on and agree to what it sends (see below). The accessibility service reads the text field you are typing in to find keywords and never reads password fields. Nothing is stored except your snippets, settings and how often each snippet is used.
 
 A few apps refuse text typed in by an accessibility service. There PromptDroid pastes the expansion instead, then clears the clipboard so the snippet doesn't stay there. On Android 9 and lower it puts back what you had copied. On Android 10 and later it usually can't read your clipboard, so what you had copied before is lost.
 
