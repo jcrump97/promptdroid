@@ -57,10 +57,19 @@ class EndpointPolicyTest {
     @Test fun everyLocalRangeMayUsePlainHttp() {
         listOf(
             "10.1.2.3", "127.0.0.1", "172.16.0.1", "172.31.255.255", "192.168.0.1", "169.254.1.1",
-            "100.64.0.1", "100.127.255.255", "[::1]", "[fd12:3456::1]", "[fe80::1]", "[::ffff:192.168.1.5]",
+            "[::1]", "[fd12:3456::1]", "[fe80::1]", "[::ffff:192.168.1.5]",
         ).forEach { assertTrue(it, ok("http://$it:1234").endpoint.cleartext) }
         assertFalse(EndpointPolicy.isLocal("[2001:db8::1]"))
         assertFalse(EndpointPolicy.isLocal("[::ffff:8.8.8.8]"))
+    }
+
+    @Test fun carrierSharedAddressesNeedHttps() {
+        // 100.64.0.0/10 is the carrier's network on mobile data, not the user's.
+        listOf("100.64.0.1", "100.100.1.2", "100.127.255.255").forEach {
+            assertFalse(it, EndpointPolicy.isLocal(it))
+            invalid("http://$it:1234/v1")
+            assertFalse(ok("https://$it:1234/v1").endpoint.cleartext)
+        }
     }
 
     @Test fun httpsWorksAnywhere() {

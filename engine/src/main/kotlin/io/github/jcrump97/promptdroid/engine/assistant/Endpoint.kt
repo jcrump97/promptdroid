@@ -78,7 +78,8 @@ object EndpointPolicy {
     }
 
     /**
-     * True for `localhost` and for literal loopback, private, link-local and shared (100.64/10) addresses.
+     * True for `localhost` and for literal loopback, private and link-local addresses. The shared 100.64/10 range
+     * is not local: on mobile data it is the carrier's network.
      * [host] is as [URI.getHost] gives it: IPv6 in brackets.
      */
     fun isLocal(host: String): Boolean {
@@ -108,7 +109,6 @@ object EndpointPolicy {
         b[0] == 172 && b[1] in 16..31 -> true
         b[0] == 192 && b[1] == 168 -> true
         b[0] == 169 && b[1] == 254 -> true
-        b[0] == 100 && b[1] in 64..127 -> true
         else -> false
     }
 }
