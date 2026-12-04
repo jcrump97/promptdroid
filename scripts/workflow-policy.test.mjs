@@ -137,7 +137,8 @@ test('every APK is checked by verify-apk before it is kept or published', () => 
 
 // Runs one step's script in a fresh folder holding dist/ and the pinned certificate file, with a gh stand-in
 // that logs each call's arguments one per line, separated by a line holding only "--", and answers `gh api` with
-// the version tags given (one per line), as the tag list the release job asks for.
+// the version tags given (one per line), as the tag list the release job asks for. With apiFails it prints
+// those tags and then fails, as a lookup that breaks partway through its pages would.
 function runStep(stepName, { apk = 'promptdroid-1.2.0.apk', tamper = false, tags = 'v1.0.0\nv1.2.0', apiFails = false } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'publish-step-'));
   const bin = join(tmp, 'bin');
@@ -154,8 +155,8 @@ function runStep(stepName, { apk = 'promptdroid-1.2.0.apk', tamper = false, tags
   writeFileSync(join(bin, 'gh'), `#!/usr/bin/env bash
 for a in "$@"; do printf '%s\\n' "$a"; done >> "$GH_LOG"; printf -- '--\\n' >> "$GH_LOG"
 if [ "$1" = api ]; then
-  if [ -n "$GH_API_FAILS" ]; then echo 'HTTP 502: Bad Gateway' >&2; exit 1; fi
   printf '%s\\n' "$GH_TAGS"
+  if [ -n "$GH_API_FAILS" ]; then echo 'HTTP 502: Bad Gateway' >&2; exit 1; fi
 fi
 `);
   chmodSync(join(bin, 'gh'), 0o755);
@@ -191,7 +192,9 @@ test('a back-port release is not marked Latest', () => {
 // newer tag" and hand a back-port Latest (PR 85 review, round 1).
 test('a release whose tag list could not be read is not published', () => {
   for (const [why, opts] of [
-    ['the tag lookup fails', { apiFails: true }],
+    ['the tag lookup fails', { tags: '', apiFails: true }],
+    // The tag being released was read, but a higher one on a page never read may exist: only pipefail stops this.
+    ['the tag lookup fails after part of the list, which holds the tag', { tags: 'v1.0.0\nv1.2.0', apiFails: true }],
     ['the tag list is empty', { tags: '' }],
     ['the tag list leaves out the tag being released', { tags: 'v1.0.0\nv1.1.0' }],
   ]) {
