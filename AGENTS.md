@@ -30,5 +30,5 @@
 - `app/` — Android: `service/ExpanderService` (watch, match, replace), `service/SuggestionOverlay`, `service/QuickAccessTileService`, `ui/ExpandActivity` (template pick, forms, contact, clipboard), `ui/QuickAccessActivity`, `ui/MainActivity` and its screens, `data/LibraryRepository` (the one in-memory library, saved to `library.json`).
 - `documentation/` — `ARCHITECTURE.md` and `AUDIT_LEDGER.md`.
 - `.github/workflows/build.yml` — Tests, then a signed release APK (debug until the signing secrets exist); a `v1.2.0` tag publishes a GitHub Release and each push to `main` updates the `main-latest` pre-release in place (`scripts/release-plan.mjs` decides which; `scripts/publish-main-prerelease.sh` publishes it); `check-messages.yml` — commit and PR message rules, and the PR description's Reviews section.
-- `LICENSE` — the verbatim GNU GPL v3 text from gnu.org; `scripts/check-license.mjs` (tested by `license.test.mjs`) fails CI if it changes or the README's License section goes missing.
+- `LICENSE` — the verbatim GNU GPL v3 text from gnu.org; `scripts/license.test.mjs` (logic in `check-license.mjs`, which only exports functions) fails CI if it changes or the README's License section goes missing.
 - `AGENTS.md` holds the rules; `CLAUDE.md` loads it with `@AGENTS.md` and adds Claude Code specifics, so no rule is written twice.

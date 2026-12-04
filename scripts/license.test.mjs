@@ -24,6 +24,12 @@ test('the README has a License section naming the license and the copyright hold
   assert.equal(readmeLicenseProblem(read('README.md')), null);
 });
 
+test('the README states the source obligation as GPLv3 section 6 does', () => {
+  // Any distributor must make the source available (in the download, by written offer or
+  // from a server), under GPL version 3 or later; not only changed versions, not "give".
+  assert.match(read('README.md'), /changed or not, must make its source code available[^.]*version 3 or later/);
+});
+
 test('a missing or edited LICENSE is refused', () => {
   assert.match(licenseProblem(null), /missing/);
   assert.match(licenseProblem(read('LICENSE') + '\nextra line\n'), /differs/);
