@@ -140,3 +140,18 @@ test('a release in apksigner --verbose output, one line per scheme, is read', ()
   const other = checkApk({ signed: true, apksigner: verbose(['V2'], OTHER), badging: badging(), pinned: RELEASE });
   assert.match(other.join('\n'), /not the release certificate/);
 });
+
+// One signer reported, but certificate lines that can't be read, or two different certificates: the message names
+// both counts, so a format change in apksigner's output doesn't read as a signing problem (issue #81).
+test('the one-signer failure names the signer count and the certificate count separately', () => {
+  const unreadable = verbose(['V2']).replace(/^V2 Signer: certificate SHA-256 digest: .*$/m, 'V2 Signer (minSdkVersion=33): certificate SHA-256 digest: ' + RELEASE);
+  const none = checkApk({ signed: true, apksigner: unreadable, badging: badging(), pinned: RELEASE }).join('\n');
+  assert.match(none, /apksigner reports 1 signer/);
+  assert.match(none, /read 0 signer certificates \(expected 1\)/);
+  assert.match(none, /output format may have changed/);
+  assert.doesNotMatch(none, /found 1\)/);
+  const two = verbose(['V2']) + verbose(['V3'], OTHER).split('\n').filter((l) => l.startsWith('V3 Signer')).join('\n') + '\n';
+  assert.match(checkApk({ signed: true, apksigner: two, badging: badging(), pinned: RELEASE }).join('\n'), /read 2 signer certificates \(expected 1\)/);
+  const zero = checkApk({ signed: true, apksigner: apksigner([]), badging: badging(), pinned: RELEASE }).join('\n');
+  assert.match(zero, /apksigner reports 0 signers/);
+});
