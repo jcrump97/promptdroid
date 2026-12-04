@@ -110,7 +110,12 @@ class OpenAiClient internal constructor(
     private fun send(method: String, url: String, body: String?): String {
         if (cancelled) throw cancelledError()
         // Read first: reading a saved key can be slow, and Cancel may come meanwhile.
-        val key = apiKey()?.trim()?.takeIf { it.isNotEmpty() }
+        val key = try {
+            apiKey()?.trim()?.takeIf { it.isNotEmpty() }
+        } catch (e: AssistantException) {
+            throw if (cancelled) cancelledError() else e
+        }
+        if (cancelled) throw cancelledError()
         // Checked before any header is set: a header the connection refuses would put the key in its error message.
         if (key != null && ApiKeyRule.problem(key) != null) throw AssistantException(AssistantException.Kind.BAD_KEY, ApiKeyRule.PROBLEM)
         val conn = try {
@@ -139,8 +144,9 @@ class OpenAiClient internal constructor(
                 conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 conn.setFixedLengthStreamingMode(bytes.size)
             }
-            // Connecting sends nothing yet. A Cancel before this point is caught here; one after it closes the
-            // connection, so the write or read below fails.
+            // Nothing leaves the phone before the body is written (Android may buffer the headers on connect).
+            // A Cancel before this point is caught here; one after it closes the connection, so the write or read
+            // below fails.
             conn.connect()
             if (cancelled) throw cancelledError()
             if (bytes != null) conn.outputStream.use { it.write(bytes) }

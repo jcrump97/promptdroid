@@ -117,6 +117,16 @@ class OpenAiClientTest {
         assertTrue(server.requests.isEmpty())
     }
 
+    @Test fun aCancelDuringTheKeyReadIsReportedAsCancelled(): Unit = MockOpenAiServer { 200 to MockOpenAiServer.MODELS }.use { server ->
+        lateinit var unreadable: OpenAiClient
+        unreadable = OpenAiClient(server.endpoint, { unreadable.cancel(); throw SavedKey.readFailure(java.security.KeyStoreException("busy"))!! })
+        expectFailure(AssistantException.Kind.CANCELLED) { unreadable.listModels() }
+        lateinit var badKey: OpenAiClient
+        badKey = OpenAiClient(server.endpoint, { badKey.cancel(); "sk test" })
+        expectFailure(AssistantException.Kind.CANCELLED) { badKey.listModels() }
+        assertTrue(server.requests.isEmpty())
+    }
+
     @Test fun aKeyThatCantBeReadStopsTheRequest(): Unit = MockOpenAiServer { 200 to MockOpenAiServer.MODELS }.use { server ->
         val client = OpenAiClient(server.endpoint, { throw SavedKey.readFailure(java.security.KeyStoreException("busy"))!! })
         val e = expectFailure(AssistantException.Kind.BAD_KEY) { client.listModels() }
