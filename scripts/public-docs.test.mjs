@@ -50,6 +50,9 @@ test('the README promises a .sha256 only for releases that have one, and gives v
   // v1.0.0 was published before checksums; its APK's SHA-256 (checked against the release asset).
   assert.ok(section.includes('a80a6a9c4530ec221fddbf7ba3532fc4bd36cf144d05f6a96761431d8d26bf0a'));
   assert.doesNotMatch(section, /promptdroid-1\.0\.0\.apk\.sha256/);
+  // v1.0.0 has no .sha256 file, so it gets its own step that compares by eye with the hash named above.
+  assert.doesNotMatch(section, /the value above\), ignoring case/);
+  assert.match(section, /\*\*The file, for v1\.0\.0\*\*.*`sha256sum promptdroid-1\.0\.0\.apk`.*APK SHA-256 for v1\.0\.0/);
 });
 
 test('the docs claim no more than the signing gate and checksums do, and rank the settings that close the gap first', () => {

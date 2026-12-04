@@ -23,7 +23,8 @@ C4:E7:E8:19:1E:74:38:00:EA:EC:B4:76:E7:1A:41:33:10:E0:F4:56:9A:6F:6E:B6:65:97:16
 
 - **The certificate, on the phone:** after installing, open the app AppVerifier (on F-Droid), pick PromptDroid (`io.github.jcrump97.promptdroid`) and compare its SHA-256 with the line above. A different value means the APK wasn't built here: uninstall it.
 - **The certificate, on a computer:** `apksigner verify --print-certs promptdroid-<version>.apk` (Android SDK build-tools). `Signer #1 certificate SHA-256 digest` must be the value above, in lower case without colons.
-- **The file, on Windows (PowerShell):** `(Get-FileHash .\promptdroid-<version>.apk -Algorithm SHA256).Hash` must match the first word of `promptdroid-<version>.apk.sha256` (for v1.0.0, the value above), ignoring case. On macOS or Linux: `sha256sum -c promptdroid-<version>.apk.sha256` (`shasum -a 256 -c` on macOS).
+- **The file, on Windows (PowerShell):** `(Get-FileHash .\promptdroid-<version>.apk -Algorithm SHA256).Hash` must match the first word of `promptdroid-<version>.apk.sha256`, ignoring case. On macOS or Linux: `sha256sum -c promptdroid-<version>.apk.sha256` (`shasum -a 256 -c` on macOS).
+- **The file, for v1.0.0** (no `.sha256` file): compare the output of `(Get-FileHash .\promptdroid-1.0.0.apk -Algorithm SHA256).Hash`, or `sha256sum promptdroid-1.0.0.apk` (`shasum -a 256` on macOS), with the APK SHA-256 for v1.0.0 at the top of this section, ignoring case.
 
 The checksum shows the file arrived intact; the certificate shows it was signed with this project's key. Once PromptDroid is installed, Android itself refuses an update signed with any other key.
 
