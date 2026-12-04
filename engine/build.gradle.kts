@@ -23,6 +23,9 @@ dependencies {
 }
 
 tasks.test {
+    // VariableDocsTest compares documentation/VARIABLES.md with the registry; -Dpromptdroid.writeDocs=true rewrites it.
+    systemProperty("promptdroid.writeDocs", System.getProperty("promptdroid.writeDocs") ?: "false")
+    inputs.files("../documentation/VARIABLES.md")
     testLogging {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

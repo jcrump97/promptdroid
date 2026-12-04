@@ -45,6 +45,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jcrump97.promptdroid.BuildConfig
+import io.github.jcrump97.promptdroid.assistant.AssistantStore
+import io.github.jcrump97.promptdroid.assistant.assistantSummary
 import io.github.jcrump97.promptdroid.data.LibraryRepository
 import io.github.jcrump97.promptdroid.engine.BackupCodec
 import io.github.jcrump97.promptdroid.engine.CsvCodec
@@ -59,10 +61,11 @@ import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
     val context = LocalContext.current
     val lib by LibraryRepository.library.collectAsStateWithLifecycle()
     val enabled = rememberServiceEnabled()
+    val assistant by AssistantStore.settings.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var renaming by remember { mutableStateOf<Folder?>(null) }
@@ -221,8 +224,17 @@ fun SettingsScreen(onBack: () -> Unit) {
             )
 
             HorizontalDivider()
+            Section("Snippet assistant")
+            ListItem(
+                headlineContent = { Text("Snippet assistant") },
+                supportingContent = { Text(assistantSummary(assistant)) },
+                modifier = Modifier.clickable(onClick = onAssistant),
+            )
+
+            HorizontalDivider()
             Text(
-                "PromptDroid ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}). Your snippets stay on this phone.",
+                "PromptDroid ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}). Your snippets stay on this phone " +
+                    "unless you send one to the snippet assistant.",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(16.dp),
             )
