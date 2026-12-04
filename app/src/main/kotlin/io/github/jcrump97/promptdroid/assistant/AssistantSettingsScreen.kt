@@ -156,7 +156,7 @@ fun AssistantSettingsScreen(onBack: () -> Unit) {
             say(keyProblem)
             return
         }
-        val outcome = SettingsSave.apply(settings, url, model, prompt, removeKey)
+        val outcome = SettingsSave.apply(settings, url, model, prompt, removeKey, typedKey)
         if (outcome is SettingsSave.Outcome.Refused) {
             say(outcome.reason)
             return
@@ -249,7 +249,7 @@ fun AssistantSettingsScreen(onBack: () -> Unit) {
                         Text(
                             when {
                                 keyProblem != null -> keyProblem
-                            typedKey.isNotEmpty() -> "Saved encrypted on this phone when you tap Save."
+                                typedKey.isNotEmpty() -> "Saved encrypted on this phone when you tap Save."
                                 keyKept -> "A key is saved for this address."
                                 hasKey && !removeKey -> "Changing the address removes the saved key. Type it again to keep using one."
                                 else -> "Local servers like LM Studio usually need none."

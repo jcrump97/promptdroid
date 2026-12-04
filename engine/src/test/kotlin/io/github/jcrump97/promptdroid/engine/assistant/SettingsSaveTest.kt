@@ -18,6 +18,12 @@ class SettingsSaveTest {
         assertEquals(Readiness.NEEDS_ENDPOINT, AssistantGate.readiness(s.settings))
     }
 
+    @Test fun aTypedKeyNeedsAnAddress() {
+        val o = SettingsSave.apply(on, " ", "m", default, removeKey = false, typedKey = "sk-test")
+        assertEquals(SettingsSave.KEY_NEEDS_ADDRESS, (o as SettingsSave.Outcome.Refused).reason)
+        assertTrue(SettingsSave.apply(on, "192.168.1.50:1234", "m", default, false, "sk-test") is SettingsSave.Outcome.Saved)
+    }
+
     @Test fun anAddressIsStoredNormalised() {
         val s = saved(SettingsSave.apply(on, "192.168.1.50:1234", "m", default, removeKey = false))
         assertEquals("http://192.168.1.50:1234/v1", s.settings.baseUrl)

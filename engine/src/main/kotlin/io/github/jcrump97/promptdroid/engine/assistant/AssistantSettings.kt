@@ -85,6 +85,8 @@ object AssistantGate {
 
 /** What Save in the assistant's settings does with the fields as typed. */
 object SettingsSave {
+    const val KEY_NEEDS_ADDRESS = "Enter the server address too: an API key is saved for one address and sent only there."
+
     sealed interface Outcome {
         /** Store [settings]; drop the saved API key when [dropKey], unless a new one was typed. */
         data class Saved(val settings: AssistantSettings, val dropKey: Boolean) : Outcome
@@ -95,11 +97,20 @@ object SettingsSave {
     /**
      * An empty address saves as empty, so the model and the system prompt can be saved before there is a server.
      * Any other address must pass [EndpointPolicy] and is stored normalised. A prompt equal to the default is
-     * stored as no prompt, so a later default reaches the user. The saved key stays only with its own address.
+     * stored as no prompt, so a later default reaches the user. The saved key stays only with its own address,
+     * and a newly typed key needs an address to belong to.
      */
-    fun apply(current: AssistantSettings, typedUrl: String, model: String, prompt: String, removeKey: Boolean): Outcome {
+    fun apply(
+        current: AssistantSettings,
+        typedUrl: String,
+        model: String,
+        prompt: String,
+        removeKey: Boolean,
+        typedKey: String = "",
+    ): Outcome {
         val url = typedUrl.trim()
         val base = if (url.isEmpty()) {
+            if (typedKey.isNotBlank()) return Outcome.Refused(KEY_NEEDS_ADDRESS)
             ""
         } else {
             when (val check = EndpointPolicy.check(url)) {
