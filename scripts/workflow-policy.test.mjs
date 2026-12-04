@@ -126,3 +126,11 @@ test('a release tag is checked to be on main before the key is decoded', () => {
   assert.ok(check < build.indexOf('- name: Decode signing key'));
   assert.match(namedStep(build, 'Check a release tag is on main'), /run: bash scripts\/check-tag-on-main\.sh/);
 });
+
+test('every APK is checked by verify-apk before it is kept or published', () => {
+  const step = namedStep(build, 'Verify signature and name the APK');
+  const verify = step.indexOf('node scripts/verify-apk.mjs "$apk"');
+  assert.ok(verify >= 0, step);
+  assert.ok(verify < step.indexOf('cp "$apk"'), 'the APK is checked before it is copied to dist');
+  assert.match(step, /SIGNED: \$\{\{ steps\.key\.outputs\.signed \}\}/);
+});

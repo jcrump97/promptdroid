@@ -1,0 +1,4 @@
+# SHA-256 fingerprint of the certificate that signs PromptDroid releases (CN=PromptDroid, O=Personal).
+# scripts/verify-apk.mjs fails any signed build whose certificate differs, and the README tells people
+# to check their download against it. Change it only when the signing key is replaced on purpose.
+c4e7e8191e743800eaecb476e71a413310e0f4569a6f6eb6659716628777c701

@@ -101,7 +101,8 @@ jobs:
           fi
           test -f "$apk" || { echo "::error::No APK was produced"; ls -R app/build/outputs/apk; exit 1; }
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$tools/apksigner" verify --verbose "$apk"
+          # Signed: the release certificate in .github/release-cert-sha256.txt, not debuggable. Every build: no INTERNET.
+          APKSIGNER="$tools/apksigner" AAPT2="$tools/aapt2" node scripts/verify-apk.mjs "$apk"
           mkdir -p dist && cp "$apk" "dist/$APK_NAME"
 
       - name: Remove signing key
