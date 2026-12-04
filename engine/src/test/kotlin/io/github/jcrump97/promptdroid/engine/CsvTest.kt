@@ -41,6 +41,26 @@ class CsvTest {
         assertEquals("Home address", s.name)
     }
 
+    @Test fun severalVersionsWithNoModeAskWhichToUse() {
+        // No mode column, a blank mode or one this app doesn't know: First would make versions 2+ unreachable.
+        val noColumn = CsvCodec.import("keyword,template\nthx,Thanks!\nthx,Thank you!\nhi,Hi\n").snippets
+        assertEquals(SelectionMode.PICK, noColumn.single { it.keyword == "thx" }.mode)
+        assertEquals(SelectionMode.FIRST, noColumn.single { it.keyword == "hi" }.mode)
+        val blank = CsvCodec.import("keyword,template,mode\nthx,Thanks!,\nthx,Thank you!,\n").snippets.single()
+        assertEquals(SelectionMode.PICK, blank.mode)
+        val unknown = CsvCodec.import("keyword,template,mode\nthx,Thanks!,sometimes\nthx,Thank you!,sometimes\n").snippets.single()
+        assertEquals(SelectionMode.PICK, unknown.mode)
+        val headerless = CsvCodec.import("thx,Thanks!\nthx,Thank you!\n").snippets.single()
+        assertEquals(SelectionMode.PICK, headerless.mode)
+    }
+
+    @Test fun aModeTheFileGivesIsKept() {
+        val first = CsvCodec.import("keyword,template,mode\nthx,Thanks!,first\nthx,Thank you!,first\n").snippets.single()
+        assertEquals(SelectionMode.FIRST, first.mode)
+        val random = CsvCodec.import("keyword,template,mode\nthx,Thanks!,random\nthx,Thank you!,random\n").snippets.single()
+        assertEquals(SelectionMode.RANDOM, random.mode)
+    }
+
     @Test fun importsHeaderlessTwoColumnCsv() {
         val s = CsvCodec.import("\",thx\",Thanks!\n").snippets.single()
         assertEquals(",thx", s.keyword)
