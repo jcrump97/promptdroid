@@ -64,4 +64,21 @@ class AssistantGateTest {
         assertFalse(AssistantGate.keyFollows("", "http://192.168.1.50:1234/v1"))
         assertFalse(AssistantGate.keyFollows("http://192.168.1.50:1234/v1", "http://example.com"))
     }
+
+    @Test fun aCancelledAssistantNeitherReadsTheKeyNorSends(): Unit = MockOpenAiServer {
+        200 to MockOpenAiServer.chatReply("""{"keyword":",a","name":"","templates":["b"],"note":""}""")
+    }.use { server ->
+        val settings = AssistantSettings(baseUrl = server.endpoint.baseUrl, model = "m").agreed()
+        var reads = 0
+        val cancelled = AssistantGate.assistant(settings) { reads++; "sk-test" }
+        cancelled.cancel()
+        val e = runCatching { cancelled.propose(SnippetDraft(",a", "", listOf("a")), "x") }.exceptionOrNull()
+        assertTrue("$e", e is AssistantException && e.kind == AssistantException.Kind.CANCELLED)
+        assertEquals(0, reads)
+        assertTrue(server.requests.isEmpty())
+
+        AssistantGate.assistant(settings) { reads++; "sk-test" }.propose(SnippetDraft(",a", "", listOf("a")), "x")
+        assertEquals(1, reads)
+        assertEquals("Bearer sk-test", server.requests.single().authorization)
+    }
 }

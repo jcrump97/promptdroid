@@ -40,8 +40,10 @@ import io.github.jcrump97.promptdroid.engine.assistant.FieldDiff
 import io.github.jcrump97.promptdroid.engine.assistant.ProposalReview
 import io.github.jcrump97.promptdroid.engine.assistant.SnippetAssistant
 import io.github.jcrump97.promptdroid.engine.assistant.SnippetDraft
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicReference
@@ -78,24 +80,31 @@ fun AssistantDialog(current: SnippetDraft, onApprove: (SnippetDraft) -> Unit, on
     fun send() {
         val ask = instruction
         val draft = current
-        val s = settings
+        // Made and held before anything slow starts, so Cancel always reaches the request that is running.
+        val assistant = try {
+            AssistantGate.assistant(settings) { AssistantStore.apiKey() }
+        } catch (e: IllegalStateException) {
+            step = Step.Failed("The assistant is off or not set up. Check Settings, Snippet assistant.")
+            return
+        }
+        running.getAndSet(assistant)?.cancel()
         step = Step.Working
         job = scope.launch {
-            step = try {
+            try {
                 val review = withContext(Dispatchers.IO) {
-                    val assistant = AssistantGate.assistant(s, AssistantStore.apiKey())
-                    running.set(assistant)
+                    ensureActive()
                     assistant.propose(draft, ask)
                 }
-                Step.Review(review)
+                step = Step.Review(review)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: AssistantException) {
-                if (e.kind == AssistantException.Kind.CANCELLED) Step.Asking else Step.Failed(e.message ?: "The request failed.")
+                // A cancelled request leaves the dialog as Cancel set it.
+                if (e.kind != AssistantException.Kind.CANCELLED) step = Step.Failed(e.message ?: "The request failed.")
             } catch (e: IllegalArgumentException) {
-                Step.Failed(e.message ?: "Check the instruction.")
-            } catch (e: IllegalStateException) {
-                Step.Failed("The assistant is off or not set up. Check Settings, Snippet assistant.")
+                step = Step.Failed(e.message ?: "Check the instruction.")
             } finally {
-                running.set(null)
+                running.compareAndSet(assistant, null)
             }
         }
     }

@@ -40,10 +40,14 @@ data class ChatMessage(val role: String, val content: String)
  */
 class OpenAiClient(
     private val endpoint: Endpoint,
-    private val apiKey: String?,
+    private val apiKey: () -> String?,
     private val connectTimeoutMs: Int = 10_000,
     private val readTimeoutMs: Int = 120_000,
 ) {
+    /** A client with a key already in hand. The other constructor reads the key only when a request is sent. */
+    constructor(endpoint: Endpoint, apiKey: String?, connectTimeoutMs: Int = 10_000, readTimeoutMs: Int = 120_000) :
+        this(endpoint, { apiKey }, connectTimeoutMs, readTimeoutMs)
+
     @Volatile private var current: HttpURLConnection? = null
     @Volatile private var cancelled = false
 
@@ -111,7 +115,7 @@ class OpenAiClient(
             conn.readTimeout = readTimeoutMs
             conn.requestMethod = method
             conn.setRequestProperty("Accept", "application/json")
-            apiKey?.trim()?.takeIf { it.isNotEmpty() }?.let { key ->
+            apiKey()?.trim()?.takeIf { it.isNotEmpty() }?.let { key ->
                 // Checked first: a header the connection refuses would put the key in its error message.
                 if (ApiKeyRule.problem(key) != null) throw AssistantException(AssistantException.Kind.BAD_KEY, ApiKeyRule.PROBLEM)
                 conn.setRequestProperty("Authorization", "Bearer $key")

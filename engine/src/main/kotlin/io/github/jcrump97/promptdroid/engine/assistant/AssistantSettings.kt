@@ -68,7 +68,14 @@ object AssistantGate {
     }
 
     /** The assistant, ready to draft; fails unless [readiness] is [Readiness.READY]. */
-    fun assistant(settings: AssistantSettings, apiKey: String?): SnippetAssistant {
+    fun assistant(settings: AssistantSettings, apiKey: String?): SnippetAssistant = assistant(settings) { apiKey }
+
+    /**
+     * As above, but [apiKey] is read only when a request is sent, off the caller's thread. Making it is quick, so
+     * a caller can hold it (and [SnippetAssistant.cancel] it) before anything slow starts; once cancelled it
+     * neither reads the key nor sends anything.
+     */
+    fun assistant(settings: AssistantSettings, apiKey: () -> String?): SnippetAssistant {
         val ready = readiness(settings)
         check(ready == Readiness.READY) { "The assistant isn't ready: $ready" }
         val endpoint = (EndpointPolicy.check(settings.baseUrl) as EndpointCheck.Ok).endpoint
