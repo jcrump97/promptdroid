@@ -100,6 +100,9 @@ jobs:
         env:
           SIGNED: ${{ steps.key.outputs.signed }}
           APK_NAME: ${{ steps.plan.outputs.apk }}
+          # Pinned, so apksigner's output only changes when this does. scripts/verify-apk.test.mjs holds this
+          # version's real `apksigner verify --verbose --print-certs` output: bump both together (issue #82).
+          BUILD_TOOLS: '36.0.0'
         run: |
           if [ "$SIGNED" = "true" ]; then
             apk=app/build/outputs/apk/release/app-release.apk
@@ -107,7 +110,9 @@ jobs:
             apk=app/build/outputs/apk/debug/app-debug.apk
           fi
           test -f "$apk" || { echo "::error::No APK was produced"; ls -R app/build/outputs/apk; exit 1; }
-          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;$BUILD_TOOLS" < /dev/null > /dev/null
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          test -x "$tools/apksigner" || { echo "::error::build-tools $BUILD_TOOLS did not install"; exit 1; }
           # Signed: the release certificate in .github/release-cert-sha256.txt, not debuggable. Every build: no permission but INTERNET (the assistant's) and the app's own receiver permission.
           APKSIGNER="$tools/apksigner" AAPT2="$tools/aapt2" node scripts/verify-apk.mjs "$apk"
           mkdir -p dist && cp "$apk" "dist/$APK_NAME"
