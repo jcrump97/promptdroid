@@ -190,9 +190,9 @@ const ISSUE_WORK =
 // make without asking, and that every other pull request still needs the maintainer's yes.
 const ISSUE_PR_MERGE =
   " pull request that only resolves open issues, naming each in a `Closes #N` line, may be merged by an agent " +
-  "without asking the maintainer once it is merge-ready (**Merge-ready** above) and its last fresh-session review " +
-  "covers its head commit, after the final merge from `main`, with nothing left to fix. Any other pull request, " +
-  "including one that changes these rules, still needs the maintainer's yes.";
+  "without asking the maintainer once it is merge-ready (**Merge-ready** above), its branch contains the latest " +
+  "commit of `main`, and its last fresh-session review covers its head commit and found nothing. Any other pull " +
+  "request, including one that changes these rules, still needs the maintainer's yes.";
 
 test('AGENTS.md and the issue skill agree on issue work', () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
