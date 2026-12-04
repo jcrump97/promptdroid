@@ -77,7 +77,14 @@ export function checkApk({ signed, apksigner, badging, pinned }) {
   if (!sig.verified) problems.push('apksigner did not verify the APK');
   if (signed) {
     if (sig.signers !== 1 || sig.digests.length !== 1) {
-      problems.push(`a release APK must have exactly one signer (found ${sig.signers})`);
+      // Both counts, so a certificate line apksigner prints in a new way doesn't read as a signing problem (#81).
+      const n = sig.signers;
+      const m = sig.digests.length;
+      problems.push(
+        `a release APK must have exactly one signer: apksigner reports ${n} signer${n === 1 ? '' : 's'}, and ` +
+          `read ${m} signer certificate${m === 1 ? '' : 's'} (expected 1)` +
+          (n === 1 && m === 0 ? "; apksigner's output format may have changed" : ''),
+      );
     } else if (sig.digests[0] !== pinned) {
       problems.push(
         `the APK is signed with certificate ${sig.digests[0]}, not the release certificate ${pinned} ` +

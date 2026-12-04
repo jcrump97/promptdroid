@@ -136,26 +136,34 @@ test('every APK is checked by verify-apk before it is kept or published', () => 
 });
 
 // Runs one step's script in a fresh folder holding dist/ and the pinned certificate file, with a gh stand-in
-// that logs each call's arguments one per line, separated by a line holding only "--".
-function runStep(stepName, { apk = 'promptdroid-1.2.0.apk', tamper = false } = {}) {
+// that logs each call's arguments one per line, separated by a line holding only "--", and answers `gh api` with
+// the version tags given (one per line), as the tag list the release job asks for. With apiFails it prints
+// those tags and then fails, as a lookup that breaks partway through its pages would.
+function runStep(stepName, { apk = 'promptdroid-1.2.0.apk', tamper = false, tags = 'v1.0.0\nv1.2.0', apiFails = false } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'publish-step-'));
   const bin = join(tmp, 'bin');
   const log = join(tmp, 'gh.log');
   mkdirSync(bin);
   mkdirSync(join(tmp, 'dist'));
   mkdirSync(join(tmp, '.github'));
+  mkdirSync(join(tmp, 'scripts'));
+  writeFileSync(join(tmp, 'scripts', 'release-plan.mjs'), readFileSync(join(dir, '..', '..', 'scripts', 'release-plan.mjs')));
   writeFileSync(join(tmp, '.github', 'release-cert-sha256.txt'), readFileSync(join(dir, '..', 'release-cert-sha256.txt')));
   writeFileSync(join(tmp, 'dist', apk), 'apk bytes');
   spawnSync('bash', ['-c', `sha256sum ${apk} > ${apk}.sha256`], { cwd: join(tmp, 'dist') });
   if (tamper) writeFileSync(join(tmp, 'dist', apk), 'changed bytes');
   writeFileSync(join(bin, 'gh'), `#!/usr/bin/env bash
 for a in "$@"; do printf '%s\\n' "$a"; done >> "$GH_LOG"; printf -- '--\\n' >> "$GH_LOG"
+if [ "$1" = api ]; then
+  printf '%s\\n' "$GH_TAGS"
+  if [ -n "$GH_API_FAILS" ]; then echo 'HTTP 502: Bad Gateway' >&2; exit 1; fi
+fi
 `);
   chmodSync(join(bin, 'gh'), 0o755);
   const r = spawnSync('bash', ['-e', '-c', runScript(namedStep(build, stepName))], {
     cwd: tmp,
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_LOG: log, GITHUB_REF_NAME: 'v1.2.0', GITHUB_REPOSITORY: 'owner/repo' },
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_LOG: log, GH_TAGS: tags, GH_API_FAILS: apiFails ? '1' : '', GITHUB_REF_NAME: 'v1.2.0', GITHUB_REPOSITORY: 'owner/repo' },
   });
   return { ...r, gh: existsSync(log) ? readFileSync(log, 'utf8') : '' };
 }
@@ -170,6 +178,30 @@ test('a release carries the APK checksum and the certificate fingerprint', () =>
   assert.match(r.gh, new RegExp(`^APK SHA-256: ${sum}$`, 'm'));
   assert.match(r.gh, /^Signing certificate SHA-256: c4e7e8191e743800eaecb476e71a413310e0f4569a6f6eb6659716628777c701$/m);
   assert.match(r.gh, /Verify your download/);
+  assert.match(r.gh, /^--latest=true$/m, 'v1.2.0 is the highest version tag, so it becomes Latest');
+});
+
+test('a back-port release is not marked Latest', () => {
+  const r = runStep('Publish the APK to a GitHub Release', { tags: 'v1.0.0\nv1.2.0\nv1.3.0\nmain-latest' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.gh, /^--latest=false$/m, 'v1.3.0 already exists, so v1.2.0 does not take Latest');
+  assert.match(r.gh, /^repos\/owner\/repo\/git\/matching-refs\/tags\/v$/m, 'the tags are read from the repository');
+});
+
+// The step runs under bash -e without pipefail, as GitHub runs it, so a failed tag lookup must not read as "no
+// newer tag" and hand a back-port Latest (PR 85 review, round 1).
+test('a release whose tag list could not be read is not published', () => {
+  for (const [why, opts] of [
+    ['the tag lookup fails', { tags: '', apiFails: true }],
+    // The tag being released was read, but a higher one on a page never read may exist: only pipefail stops this.
+    ['the tag lookup fails after part of the list, which holds the tag', { tags: 'v1.0.0\nv1.2.0', apiFails: true }],
+    ['the tag list is empty', { tags: '' }],
+    ['the tag list leaves out the tag being released', { tags: 'v1.0.0\nv1.1.0' }],
+  ]) {
+    const r = runStep('Publish the APK to a GitHub Release', opts);
+    assert.notEqual(r.status, 0, why);
+    assert.doesNotMatch(r.gh, /^release$/m, `${why}: nothing is published`);
+  }
 });
 
 test('an APK changed after its checksum was made is not released', () => {

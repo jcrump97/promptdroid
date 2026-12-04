@@ -100,6 +100,9 @@ jobs:
         env:
           SIGNED: ${{ steps.key.outputs.signed }}
           APK_NAME: ${{ steps.plan.outputs.apk }}
+          # Pinned, so apksigner's output only changes when this does. scripts/verify-apk.test.mjs holds this
+          # version's real `apksigner verify --verbose --print-certs` output: bump both together (issue #82).
+          BUILD_TOOLS: '36.0.0'
         run: |
           if [ "$SIGNED" = "true" ]; then
             apk=app/build/outputs/apk/release/app-release.apk
@@ -107,7 +110,9 @@ jobs:
             apk=app/build/outputs/apk/debug/app-debug.apk
           fi
           test -f "$apk" || { echo "::error::No APK was produced"; ls -R app/build/outputs/apk; exit 1; }
-          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;$BUILD_TOOLS" < /dev/null > /dev/null
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          test -x "$tools/apksigner" || { echo "::error::build-tools $BUILD_TOOLS did not install"; exit 1; }
           # Signed: the release certificate in .github/release-cert-sha256.txt, not debuggable. Every build: no permission but INTERNET (the assistant's) and the app's own receiver permission.
           APKSIGNER="$tools/apksigner" AAPT2="$tools/aapt2" node scripts/verify-apk.mjs "$apk"
           mkdir -p dist && cp "$apk" "dist/$APK_NAME"
@@ -160,9 +165,15 @@ jobs:
           Signing certificate SHA-256: $cert
 
           Check both before installing: README, Verify your download."
+          # Latest only when no higher version tag exists, so a back-port (v1.0.1 after v1.1.0) doesn't take it.
+          # pipefail (GitHub's default bash has none) and --latest's check that it read this tag both stop a failed
+          # lookup from reading as "no newer tag".
+          set -o pipefail
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate --jq '.[].ref | ltrimstr("refs/tags/")' \
+            | node scripts/release-plan.mjs --latest "$GITHUB_REF_NAME")"
           gh release create "$GITHUB_REF_NAME" dist/*.apk dist/*.apk.sha256 \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "PromptDroid $GITHUB_REF_NAME" \
-            --notes "$notes"
+            --notes "$notes" --latest="$latest"
 
   # Each push to main updates one pre-release, main-latest, so the newest main build can be
   # installed from a phone. It's never marked Latest; that stays with the newest signed tag.
