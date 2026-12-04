@@ -96,3 +96,11 @@ test('the docs say which permissions a build may have, and what leaves the phone
   assert.doesNotMatch(security, /It keeps everything on the phone/);
   assert.match(security, /unless you turn on the snippet assistant/);
 });
+
+test('nothing shown to users says everything stays on the phone without naming the assistant (#73)', () => {
+  const description = /name="accessibility_description">([^<]*)</.exec(read('app/src/main/res/values/strings.xml'))[1];
+  assert.doesNotMatch(description, /sends nothing anywhere|keeps everything on this phone/);
+  assert.match(description, /snippet assistant/);
+  const intro = read('README.md').split('\n')[2];
+  assert.match(intro, /keeps everything on your phone unless you turn on the optional snippet assistant/);
+});

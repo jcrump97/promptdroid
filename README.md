@@ -1,6 +1,6 @@
 # PromptDroid
 
-A private text expander for Android. Type a short keyword like `,addr` in any app and it becomes your full address. It works with any keyboard, on-screen or connected, and keeps everything on your phone.
+A private text expander for Android. Type a short keyword like `,addr` in any app and it becomes your full address. It works with any keyboard, on-screen or connected, and keeps everything on your phone unless you turn on the optional snippet assistant, which sends the snippet you're editing to a server you choose.
 
 ## Install
 
