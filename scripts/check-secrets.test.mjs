@@ -202,3 +202,46 @@ test('in a range, a binary keystore under any name and a wrapped base64 key are 
   assert.match(r.stdout, /[0-9a-f]{7} data\.bin: PKCS12 keystore/);
   assert.match(r.stdout, /[0-9a-f]{7} b\.txt: wrapped base64 blob/);
 });
+
+test("a merge commit's combined diff is read column by column", () => {
+  const sha = 'd'.repeat(40);
+  const diff = [
+    sha,
+    '',
+    'diff --cc a.txt',
+    'index 1111111,2222222..3333333',
+    '--- a/a.txt',
+    '+++ b/a.txt',
+    '@@@ -1,2 -1,2 +1,3 @@@',
+    '  start',
+    `++key ${fake.aws}`,
+    ` +from the first parent only ${fake.github}`,
+    ` -${fake.slack}`,
+  ].join('\n');
+  // A line added against either parent counts (marks in either column); a removed line doesn't.
+  assert.deepEqual(checkDiff(diff), ['ddddddd a.txt: AWS access key', 'ddddddd a.txt: GitHub token']);
+});
+
+test('in a range, a secret added while merging (in no parent) is found', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'secrets-test-'));
+  const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: dir, encoding: 'utf8' });
+  git('init', '-q', '-b', 'main');
+  writeFileSync(join(dir, 'a.txt'), 'start\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'one');
+  git('checkout', '-q', '-b', 'side');
+  writeFileSync(join(dir, 'b.txt'), 'side\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'side');
+  git('checkout', '-q', 'main');
+  writeFileSync(join(dir, 'c.txt'), 'main\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'main');
+  git('merge', '-q', '--no-commit', 'side');
+  writeFileSync(join(dir, 'a.txt'), `start\nkey ${fake.aws}\n`);
+  git('add', 'a.txt');
+  git('commit', '-q', '-m', 'merge');
+  const r = spawnSync('node', [script, 'HEAD~2..HEAD'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /a\.txt: AWS access key/);
+});

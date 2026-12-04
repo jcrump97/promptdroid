@@ -103,8 +103,9 @@ export function checkContent(path, buffer) {
 }
 
 /**
- * Problems in a `git log -p --format=%H` diff: files the range adds, and lines it adds. Each problem names
- * the commit, so it can be found and rotated even if a later commit removed it.
+ * Problems in a `git log -p --cc --format=%H` diff (merge commits as combined diffs): files the range adds,
+ * and lines it adds. Each problem names the commit, so it can be found and rotated even if a later commit
+ * removed it.
  */
 export function checkDiff(diff, readBlob = null) {
   const problems = [];
@@ -112,13 +113,21 @@ export function checkDiff(diff, readBlob = null) {
   let commit = '';
   let file = '';
   let run = wrappedRun();
+  let parents = 1; // columns of +/- markers: 1 in a normal diff, one per parent in a merge's combined diff
+  let prev = '';
   for (const line of diff.split('\n')) {
+    const before = prev;
+    prev = line;
     if (/^[0-9a-f]{40}$/.test(line)) {
       sha = line;
       commit = line.slice(0, 7);
       continue;
     }
-    const header = /^\+\+\+ (?:b\/(.*)|\/dev\/null)$/.exec(line);
+    if (line.startsWith('diff --git ')) parents = 1;
+    if (line.startsWith('diff --cc ') || line.startsWith('diff --combined ')) parents = 2;
+    const hunk = /^(@{3,}) /.exec(line);
+    if (hunk) parents = hunk[1].length - 1;
+    const header = before.startsWith('--- ') && /^\+\+\+ (?:b\/(.*)|\/dev\/null)$/.exec(line);
     if (header) {
       file = header[1] ?? '';
       run = wrappedRun();
@@ -135,9 +144,11 @@ export function checkDiff(diff, readBlob = null) {
       }
       continue;
     }
-    if (line.startsWith('+') && !line.startsWith('+++')) {
-      for (const name of checkLine(line.slice(1))) problems.push(`${commit} ${file}: ${name}`);
-      if (run(line.slice(1))) problems.push(`${commit} ${file}: wrapped base64 blob`);
+    const marks = line.slice(0, parents);
+    if (marks.length === parents && marks.includes('+') && !marks.includes('-') && /^[+ ]+$/.test(marks) && !line.startsWith('@')) {
+      const text = line.slice(parents);
+      for (const name of checkLine(text)) problems.push(`${commit} ${file}: ${name}`);
+      if (run(text)) problems.push(`${commit} ${file}: wrapped base64 blob`);
     } else {
       run(''); // a context or removed line ends a run of added lines
     }
@@ -160,7 +171,9 @@ function main() {
         return null; // a path git can't resolve here; its name was still checked
       }
     };
-    problems = checkDiff(git(['log', '-p', '--no-merges', '--no-color', '--no-ext-diff', '--no-renames', '--format=%H', range]), readBlob);
+    // --cc shows what a merge commit itself adds beyond its parents (a change made while merging), which
+    // --no-merges used to skip; the commits a merge brings in are in the range and scanned on their own.
+    problems = checkDiff(git(['log', '-p', '--cc', '--no-color', '--no-ext-diff', '--no-renames', '--format=%H', range]), readBlob);
   } else {
     for (const path of git(['ls-files', '-z']).split('\0').filter(Boolean)) {
       problems.push(...checkPath(path).map((n) => `${path}: ${n}`));
