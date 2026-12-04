@@ -4,7 +4,7 @@ A private text expander for Android. Type a short keyword like `,addr` in any ap
 
 ## Install
 
-1. On the phone, open the repository's **Releases** page. The newest signed version is marked **Latest**; **PromptDroid main** is a pre-release with the newest build of `main`, updated on every merge. Download the `.apk` from either. (Each run of the **Build** workflow also keeps its APK as the `promptdroid-apk` artifact; only those from `main` and tags are signed.)
+1. On the phone, open the repository's **Releases** page. The newest signed version is marked **Latest**; **PromptDroid main** is a pre-release with the newest build of `main`, updated on every merge: it isn't a tested release, so install **Latest** unless you want to try a change early. Download the `.apk` from either. (Each run of the **Build** workflow also keeps its APK as the `promptdroid-apk` artifact; only those from `main` and tags are signed.)
 2. Open the downloaded `promptdroid-<version>.apk`. Allow your browser or file manager to install apps when Android asks.
 3. Open **PromptDroid**. The banner at the top takes you to Accessibility settings: choose **PromptDroid** and turn it on.
 4. **Android 13 and later:** if that switch is greyed out or says the setting is restricted, go to Settings › Apps › PromptDroid, tap the **⋮** menu, choose **Allow restricted settings**, then go back to step 3. Android does this for every app installed from a file.

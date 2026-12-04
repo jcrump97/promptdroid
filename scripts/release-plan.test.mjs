@@ -86,5 +86,13 @@ test('the main pre-release notes promise only installs Android allows', () => {
   assert.match(signed, /uninstall/i);
   assert.doesNotMatch(signed, /any signed PromptDroid release/);
   const debug = plan({ ref: 'refs/heads/main', event: 'push', runNumber: '81', signed: false }).notes;
-  assert.match(debug, /^Debug build of main\. .*uninstall the previous one/);
+  assert.match(debug, /Debug build of main\. .*uninstall the previous one/);
+});
+
+test('the main pre-release notes start by pointing people to the tested release', () => {
+  for (const signed of [true, false]) {
+    const notes = plan({ ref: 'refs/heads/main', event: 'push', runNumber: '90', signed }).notes;
+    assert.match(notes, /^Not a tested release: /, String(signed));
+    assert.match(notes, /install the release marked Latest instead/, String(signed));
+  }
 });
