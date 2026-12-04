@@ -18,6 +18,6 @@ What follows is specific to Claude Code.
 ## Pre-Commit Checklist
 1. **Skeptical audit**: Is the logic in `:engine` with a test? Could an existing engine function do it?
 2. **Caller audit**: Any new side effect in an existing function? List its callers (AGENTS.md §3).
-3. **Security**: No password fields touched, no new permission, no network, no secret in the repo.
+3. **Security**: No password fields touched, no new permission, no network outside `assistant` packages (`node scripts/check-assistant-boundary.mjs`), no secret in the repo.
 4. **Docs**: A row in `documentation/AUDIT_LEDGER.md`; README and `ARCHITECTURE.md` still true.
 5. **Message**: `(type) Description`, with no AI attribution trailer or footer.
