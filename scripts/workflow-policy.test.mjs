@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -133,4 +133,56 @@ test('every APK is checked by verify-apk before it is kept or published', () => 
   assert.ok(verify >= 0, step);
   assert.ok(verify < step.indexOf('cp "$apk"'), 'the APK is checked before it is copied to dist');
   assert.match(step, /SIGNED: \$\{\{ steps\.key\.outputs\.signed \}\}/);
+});
+
+// Runs one step's script in a fresh folder holding dist/ and the pinned certificate file, with a gh stand-in
+// that logs each call's arguments one per line, separated by a line holding only "--".
+function runStep(stepName, { apk = 'promptdroid-1.2.0.apk', tamper = false } = {}) {
+  const tmp = mkdtempSync(join(tmpdir(), 'publish-step-'));
+  const bin = join(tmp, 'bin');
+  const log = join(tmp, 'gh.log');
+  mkdirSync(bin);
+  mkdirSync(join(tmp, 'dist'));
+  mkdirSync(join(tmp, '.github'));
+  writeFileSync(join(tmp, '.github', 'release-cert-sha256.txt'), readFileSync(join(dir, '..', 'release-cert-sha256.txt')));
+  writeFileSync(join(tmp, 'dist', apk), 'apk bytes');
+  spawnSync('bash', ['-c', `sha256sum ${apk} > ${apk}.sha256`], { cwd: join(tmp, 'dist') });
+  if (tamper) writeFileSync(join(tmp, 'dist', apk), 'changed bytes');
+  writeFileSync(join(bin, 'gh'), `#!/usr/bin/env bash
+for a in "$@"; do printf '%s\\n' "$a"; done >> "$GH_LOG"; printf -- '--\\n' >> "$GH_LOG"
+`);
+  chmodSync(join(bin, 'gh'), 0o755);
+  const r = spawnSync('bash', ['-e', '-c', runScript(namedStep(build, stepName))], {
+    cwd: tmp,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_LOG: log, GITHUB_REF_NAME: 'v1.2.0', GITHUB_REPOSITORY: 'owner/repo' },
+  });
+  return { ...r, gh: existsSync(log) ? readFileSync(log, 'utf8') : '' };
+}
+
+test('a release carries the APK checksum and the certificate fingerprint', () => {
+  const r = runStep('Publish the APK to a GitHub Release');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const args = r.gh.split('\n');
+  assert.ok(args.includes('dist/promptdroid-1.2.0.apk'));
+  assert.ok(args.includes('dist/promptdroid-1.2.0.apk.sha256'));
+  const sum = spawnSync('bash', ['-c', "printf 'apk bytes' | sha256sum | cut -d' ' -f1"], { encoding: 'utf8' }).stdout.trim();
+  assert.match(r.gh, new RegExp(`^APK SHA-256: ${sum}$`, 'm'));
+  assert.match(r.gh, /^Signing certificate SHA-256: c4e7e8191e743800eaecb476e71a413310e0f4569a6f6eb6659716628777c701$/m);
+  assert.match(r.gh, /Verify your download/);
+});
+
+test('an APK changed after its checksum was made is not released', () => {
+  const r = runStep('Publish the APK to a GitHub Release', { tamper: true });
+  assert.notEqual(r.status, 0);
+  assert.equal(r.gh, '');
+});
+
+test('every published APK is uploaded with its checksum', () => {
+  assert.match(namedStep(build, 'Verify signature and name the APK'), /sha256sum "\$APK_NAME" > "\$APK_NAME\.sha256"/);
+  const upload = stepBlocks(build, 'actions/upload-artifact')[0];
+  assert.match(upload, /dist\/\*\.apk\.sha256/);
+  const pre = namedStep(build, 'Update the main pre-release');
+  assert.match(pre, /sha256sum -c/);
+  assert.match(pre, /publish-main-prerelease\.sh dist\/\*\.apk dist\/\*\.apk\.sha256/);
 });

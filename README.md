@@ -13,6 +13,20 @@ Updates install over the old version and keep your snippets, as long as they com
 
 The app was first built as Typing Hero. A Typing Hero build installs as a separate app, so to move your snippets: turn off Typing Hero under Accessibility (otherwise both apps expand the same keywords), then in Typing Hero open Settings and tap **Back up**, install PromptDroid, tap **Restore** in its Settings and pick that file, then uninstall Typing Hero.
 
+## Verify your download
+
+Every APK on the Releases page has a `.sha256` file beside it, and a release's notes repeat the APK's SHA-256 and the signing certificate's. Every signed build, release or main, is signed with one key, whose certificate has this SHA-256 fingerprint (also in `.github/release-cert-sha256.txt`; CI refuses to publish a signed build with any other):
+
+```
+C4:E7:E8:19:1E:74:38:00:EA:EC:B4:76:E7:1A:41:33:10:E0:F4:56:9A:6F:6E:B6:65:97:16:62:87:77:C7:01
+```
+
+- **The certificate, on the phone:** after installing, open the app AppVerifier (on F-Droid), pick PromptDroid (`io.github.jcrump97.promptdroid`) and compare its SHA-256 with the line above. A different value means the APK wasn't built here: uninstall it.
+- **The certificate, on a computer:** `apksigner verify --print-certs promptdroid-1.0.0.apk` (Android SDK build-tools). `Signer #1 certificate SHA-256 digest` must be the value above, in lower case without colons.
+- **The file, on Windows (PowerShell):** `(Get-FileHash .\promptdroid-1.0.0.apk -Algorithm SHA256).Hash` must match the first word of `promptdroid-1.0.0.apk.sha256`, ignoring case. On macOS or Linux: `sha256sum -c promptdroid-1.0.0.apk.sha256` (`shasum -a 256 -c` on macOS).
+
+The checksum shows the file arrived intact; the certificate shows it was signed with this project's key. Once PromptDroid is installed, Android itself refuses an update signed with any other key.
+
 ## Using it
 
 - **Snippets** have a keyword, optional name and folder, and one or more versions of text. With several versions, PromptDroid uses the first, asks you, picks at random, or takes turns.

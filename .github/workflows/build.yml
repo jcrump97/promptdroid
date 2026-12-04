@@ -104,6 +104,8 @@ jobs:
           # Signed: the release certificate in .github/release-cert-sha256.txt, not debuggable. Every build: no INTERNET.
           APKSIGNER="$tools/apksigner" AAPT2="$tools/aapt2" node scripts/verify-apk.mjs "$apk"
           mkdir -p dist && cp "$apk" "dist/$APK_NAME"
+          # Published beside the APK, so a download can be checked (README, Verify your download).
+          (cd dist && sha256sum "$APK_NAME" > "$APK_NAME.sha256")
 
       - name: Remove signing key
         if: always()
@@ -112,7 +114,9 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: promptdroid-apk
-          path: dist/*.apk
+          path: |
+            dist/*.apk
+            dist/*.apk.sha256
           if-no-files-found: error
           retention-days: 90
 
@@ -123,6 +127,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: promptdroid-apk
@@ -135,9 +142,19 @@ jobs:
             echo "::error::Releases are only made from signed builds. Add the signing key secrets first."
             exit 1
           fi
-          gh release create "$GITHUB_REF_NAME" dist/*.apk \
+          # The checksum was made in the build job; checking it here catches an APK changed in between.
+          (cd dist && sha256sum -c ./*.apk.sha256)
+          apk="$(ls dist/*.apk)"
+          cert="$(grep -v '^#' .github/release-cert-sha256.txt | head -1)"
+          notes="Signed APK. Install steps are in the README.
+
+          APK SHA-256: $(cut -d' ' -f1 "$apk.sha256")
+          Signing certificate SHA-256: $cert
+
+          Check both before installing: README, Verify your download."
+          gh release create "$GITHUB_REF_NAME" dist/*.apk dist/*.apk.sha256 \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "PromptDroid $GITHUB_REF_NAME" \
-            --notes "Signed APK. Install steps are in the README."
+            --notes "$notes"
 
   # Each push to main updates one pre-release, main-latest, so the newest main build can be
   # installed from a phone. It's never marked Latest; that stays with the newest signed tag.
@@ -163,4 +180,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
           NOTES: ${{ needs.build.outputs.notes }}
-        run: bash scripts/publish-main-prerelease.sh dist/*.apk
+        run: |
+          (cd dist && sha256sum -c ./*.apk.sha256)
+          bash scripts/publish-main-prerelease.sh dist/*.apk dist/*.apk.sha256
