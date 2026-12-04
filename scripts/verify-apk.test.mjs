@@ -8,7 +8,7 @@ import { allowedPermissions, checkApk, normalizeFingerprint, parseApksigner, par
 const RELEASE = 'c4e7e8191e743800eaecb476e71a413310e0f4569a6f6eb6659716628777c701';
 const OTHER = 'a'.repeat(64);
 
-// What `apksigner verify --verbose --print-certs` prints for an APK with one v2 signer.
+// What `apksigner verify --print-certs` prints without --verbose for an APK with one v2 signer.
 const apksigner = (digests) => [
   'Verifies',
   'Verified using v1 scheme (JAR signing): false',
@@ -113,4 +113,30 @@ test('INTERNET and the app\'s own receiver permission are the only permissions a
 test('a debug build is not held to the release certificate or the debug flag', () => {
   const problems = checkApk({ signed: false, apksigner: apksigner([OTHER]), badging: badging({ debuggable: true }), pinned: null });
   assert.deepEqual(problems, []);
+});
+
+// What CI's apksigner really prints with --verbose: each line names the scheme ("V2 Signer:"), not "Signer #1".
+// The release build of v1.1.0 failed with "exactly one signer (found 1)" because these lines were not read.
+const verbose = (schemes, digest = RELEASE) => [
+  'Verifies',
+  'Verified using v1 scheme (JAR signing): false',
+  ...['v2', 'v3'].map((s) => `Verified using ${s} scheme (APK Signature Scheme ${s}): ${schemes.includes(s.toUpperCase())}`),
+  'Number of signers: 1',
+  ...schemes.flatMap((s) => [
+    `${s} Signer: certificate DN: CN=PromptDroid, O=Personal`,
+    `${s} Signer: certificate SHA-256 digest: ${digest}`,
+    `${s} Signer: certificate SHA-1 digest: 8be390ae4d15c9745636141b8850cd97e2b1e8ed`,
+    `${s} Signer: key algorithm: RSA`,
+    `${s} Signer: public key SHA-256 digest: bf82d80b376a933479669939e6d11f36a8a2bdde8985ad19c88b2450bfe0f8c3`,
+  ]),
+  '',
+].join('\n');
+
+test('a release in apksigner --verbose output, one line per scheme, is read', () => {
+  assert.deepEqual(parseApksigner(verbose(['V2'])), { verified: true, signers: 1, digests: [RELEASE] });
+  // The same certificate under two schemes is one signer, and the public key digest is never taken for it.
+  assert.deepEqual(parseApksigner(verbose(['V2', 'V3'])).digests, [RELEASE]);
+  assert.deepEqual(checkApk({ signed: true, apksigner: verbose(['V2', 'V3']), badging: badging(), pinned: RELEASE }), []);
+  const other = checkApk({ signed: true, apksigner: verbose(['V2'], OTHER), badging: badging(), pinned: RELEASE });
+  assert.match(other.join('\n'), /not the release certificate/);
 });
