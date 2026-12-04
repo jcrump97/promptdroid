@@ -17,8 +17,9 @@ jobs:
       group: check-messages-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Check commit messages (type tag, no AI attribution)
         env:
@@ -27,3 +28,11 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node scripts/check-commit-messages.mjs
+      # Every commit of the pull request, so a secret added and then removed again is still caught. It runs
+      # even when the message check above fails, so a bad title or description never skips the scan.
+      - name: Secrets scan (every commit of the pull request)
+        if: ${{ !cancelled() }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-secrets.mjs

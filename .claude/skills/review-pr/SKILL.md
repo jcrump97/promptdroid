@@ -28,7 +28,7 @@ Bugs first: wrong results, races, state left behind, error paths. Then:
 - **State.** What happens to a pending expansion when the dialog is closed by back, home, rotation or process death? Is round-robin advanced only on insert?
 - **Storage.** Can a save lose data (crash mid-write, a restore over a newer library, an import that drops fields)? Does a bad backup or CSV fail with a message instead of a crash?
 - **Caller audit.** Each existing function that gained a side effect: list its callers (screens, service, Quick Access) and check each wants it.
-- **Privacy and permissions.** No permission beyond `INTERNET`, no network outside `assistant` packages, no logging of typed text, clipboard or snippet contents.
+- **Privacy and permissions.** No permission beyond `INTERNET` (and androidx.core's receiver permission, which `verify-apk.mjs` allows), no network outside `assistant` packages, no logging of typed text, clipboard or snippet contents.
 - **Assistant boundary** (`documentation/ASSISTANT.md`). Off until consent; a request carries only the edited snippet, the instruction, the system prompt and the variable guide; nothing saved without the diff approval and the editor's Save; never acts through the accessibility service; HTTPS outside the local network; the API key never logged or backed up.
 - **Promises.** Every behaviour the README states that can be tested off-device has a test. Every `(fix)` commit has a test that fails without it.
 - **Docs.** A ledger row per commit; README, AGENTS.md, CLAUDE.md and ARCHITECTURE.md still describe the code.

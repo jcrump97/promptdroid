@@ -16,10 +16,16 @@ const TAG = /^refs\/tags\/v(\d+\.\d+\.\d+)$/;
 
 // The main pre-release's notes. versionCode is the CI run number, so a build installs over older
 // builds only: going back to an older release needs the app uninstalled first.
+// Both start by saying it isn't a tested release, since the Releases page is public.
+const NOT_A_RELEASE =
+  'Not a tested release: the newest build of main, for trying changes early. ' +
+  'Most people should install the release marked Latest instead. ';
 const SIGNED_NOTES =
+  NOT_A_RELEASE +
   'Signed build of main. It installs over older signed builds. To go back to an older release, ' +
   'back up your snippets in Settings and uninstall this first.';
 const DEBUG_NOTES =
+  NOT_A_RELEASE +
   'Debug build of main. Each debug build is signed with a different throwaway key, so uninstall the ' +
   'previous one before installing this (back up your snippets in Settings first).';
 
