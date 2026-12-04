@@ -179,19 +179,20 @@ test('AGENTS.md and the review skill agree on how a review is recorded', () => {
 
 // The Issue work rule (AGENTS.md §3), word for word in AGENTS.md and the issue skill.
 const ISSUE_WORK =
-  'n open issue that says what goes wrong and gives a fix direction is the spec for the work that closes it, ' +
-  'so that work needs no separate ask for its goal, limits, done-when or out-of-scope. ' +
-  'Unless the issue says otherwise, it is out of scope to add a feature beyond the issue, add a dependency or change a repository setting. ' +
-  "This waives no other rule: a tag, a release or any other change that cannot be undone still needs the maintainer's yes, " +
-  'and so does a merge unless **Issue PR merge** allows it.';
+  "n open issue opened by the maintainer (`jcrump97`) that says what goes wrong and gives a fix direction is the " +
+  "spec for the work that closes it, so that work needs no separate ask for its goal, limits, done-when or " +
+  "out-of-scope. That work adds no feature beyond the issue, and a new dependency or a change to a repository " +
+  "setting still needs the maintainer's yes, whatever the issue says. This waives no other rule: a tag, a release " +
+  "or any other change that cannot be undone still needs the maintainer's yes, and so does a merge unless **Issue " +
+  "PR merge** allows it.";
 
 // The Issue PR merge rule (AGENTS.md §3), word for word in AGENTS.md and the issue skill: the one merge an agent may
 // make without asking, and that every other pull request still needs the maintainer's yes.
 const ISSUE_PR_MERGE =
-  ' pull request that only resolves open issues, naming each in a `Closes #N` line, may be merged by an agent without asking ' +
-  'the maintainer once it is merge-ready (**Merge-ready** above) and its last fresh-session review covers its head commit, ' +
-  'after the final merge from `main`, with nothing left to fix. ' +
-  "Any other pull request, including one that changes these rules, still needs the maintainer's yes.";
+  " pull request that only resolves open issues, naming each in a `Closes #N` line, may be merged by an agent " +
+  "without asking the maintainer once it is merge-ready (**Merge-ready** above) and its last fresh-session review " +
+  "covers its head commit, after the final merge from `main`, with nothing left to fix. Any other pull request, " +
+  "including one that changes these rules, still needs the maintainer's yes.";
 
 test('AGENTS.md and the issue skill agree on issue work', () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
