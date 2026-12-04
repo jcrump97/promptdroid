@@ -75,7 +75,9 @@ export function isPkcs12(buffer) {
 function wrappedRun() {
   let n = 0;
   return (line) => {
-    if (line.includes(ALLOW) || !WRAPPED_LINE.test(line.trim())) {
+    const text = line.trim();
+    // Hex digits alone are checksums or hashes (sha256sum output, pinned SHAs), not base64.
+    if (line.includes(ALLOW) || !WRAPPED_LINE.test(text) || /^[0-9a-fA-F]+$/.test(text)) {
       n = 0;
       return false;
     }

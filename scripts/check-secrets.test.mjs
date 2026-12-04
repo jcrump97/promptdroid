@@ -298,3 +298,9 @@ test("this project's signing password names are found with an unquoted value; lo
     assert.deepEqual(checkLine(line), [], line);
   }
 });
+
+test('lines of hex digits alone (SHA-256 values) are not a wrapped base64 blob', () => {
+  const hashes = Array.from({ length: 6 }, (_, i) => rand(64, '0123456789abcdef'.slice(i) + '0123456789abcdef'.slice(0, i)));
+  assert.deepEqual(checkContent('SHA256SUMS', Buffer.from(hashes.join('\n') + '\n')), []);
+  assert.deepEqual(checkContent('PINS', Buffer.from(hashes.map((h) => h.toUpperCase()).join('\n'))), []);
+});
