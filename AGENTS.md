@@ -3,7 +3,7 @@
 > **Purpose**: The rules for any AI coding agent (or person) working on **PromptDroid**, a private Android text expander that replaces typed keywords with snippets in any app.
 
 ## 1. Guiding Principles
-1. **On-device only**: Snippets, settings and usage counts live in app-private storage (`library.json`). The app has no network permission, no analytics and no cloud sync. Do not add the `INTERNET` permission.
+1. **On-device by default**: Snippets, settings and usage counts live in app-private storage (`library.json`). No analytics and no cloud sync. The one network use is the opt-in snippet assistant (`documentation/ASSISTANT.md`): off by default, on only after its disclosure and consent, and it sends only the snippet being edited, the user's instruction, the system prompt and the variable guide to the endpoint the user enters. Network code lives only in `assistant` packages, the accessibility service never reaches them, and assistant code never acts through accessibility or saves snippets itself (`scripts/check-assistant-boundary.mjs`). `INTERNET` is the only permission; add no other network use or permission.
 2. **Keyboard-agnostic**: Expansion runs in an Accessibility Service (`ExpanderService`), so it works with any keyboard. Never read or act on password fields (`TextFields.isTypingTarget`).
 3. **Logic lives in `:engine`**: Matching, template parsing, variables, transforms, CSV and backup are pure Kotlin in `engine/` with unit tests. `app/` only wires Android to the engine. If logic can be tested without Android, it belongs in the engine.
 4. **Ask the platform, not a permission**: Prefer flows that need no runtime permission (the contact picker instead of `READ_CONTACTS`, an accessibility overlay instead of `SYSTEM_ALERT_WINDOW`). Clipboard reads happen in `ExpandActivity` because Android 10+ blocks background reads.
@@ -28,6 +28,6 @@
 ## 4. Repository Map
 - `engine/` — Pure Kotlin/JVM: `Model` (Library, Snippet, Folder, Settings), `Matcher` (keyword index, suggestions, search), `TemplateParser`, `Renderer` (variables and fill-in fields), `DateSpec`, `MathEval`, `Transforms`, `Selection` (which template), `Csv`, `Backup`, `LibraryOps`.
 - `app/` — Android: `service/ExpanderService` (watch, match, replace), `service/SuggestionOverlay`, `service/QuickAccessTileService`, `ui/ExpandActivity` (template pick, forms, contact, clipboard), `ui/QuickAccessActivity`, `ui/MainActivity` and its screens, `data/LibraryRepository` (the one in-memory library, saved to `library.json`).
-- `documentation/` — `ARCHITECTURE.md` and `AUDIT_LEDGER.md`.
+- `documentation/` — `ARCHITECTURE.md`, `AUDIT_LEDGER.md`, and `ASSISTANT.md` (snippet assistant spec and threat model).
 - `.github/workflows/build.yml` — Tests, then a signed release APK (debug until the signing secrets exist); a `v1.2.0` tag publishes a GitHub Release and each push to `main` updates the `main-latest` pre-release in place (`scripts/release-plan.mjs` decides which; `scripts/publish-main-prerelease.sh` publishes it); `check-messages.yml` — commit and PR message rules, and the PR description's Reviews section.
 - `AGENTS.md` holds the rules; `CLAUDE.md` loads it with `@AGENTS.md` and adds Claude Code specifics, so no rule is written twice.
