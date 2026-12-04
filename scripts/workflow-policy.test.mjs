@@ -194,4 +194,6 @@ test('the secrets scan runs on every build and on every commit of a pull request
   assert.match(step, /BASE_SHA: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
   assert.match(step, /HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
   assert.match(pr, /fetch-depth: 0/);
+  // A failed message check must not skip the scan.
+  assert.match(step, /if: \$\{\{ !cancelled\(\) \}\}/);
 });

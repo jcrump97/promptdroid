@@ -28,8 +28,10 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node scripts/check-commit-messages.mjs
-      # Every commit of the pull request, so a secret added and then removed again is still caught.
+      # Every commit of the pull request, so a secret added and then removed again is still caught. It runs
+      # even when the message check above fails, so a bad title or description never skips the scan.
       - name: Secrets scan (every commit of the pull request)
+        if: ${{ !cancelled() }}
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
