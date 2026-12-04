@@ -189,13 +189,13 @@ const ISSUE_WORK =
 // The Issue PR merge rule (AGENTS.md §3), word for word in AGENTS.md and the issue skill: the one merge an agent may
 // make without asking, and that every other pull request still needs the maintainer's yes.
 const ISSUE_PR_MERGE =
-  "n issue PR is one whose every commit either closes an open issue that **Issue work** covers, named in a " +
-  "`Closes #N` line, or fixes a finding from that PR's own review, and each issue it closes was opened before the " +
-  "PR's first commit. An agent may merge an issue PR without asking the maintainer once it is merge-ready " +
-  "(**Merge-ready** above), its branch contains the latest commit of `main`, and its last fresh-session review " +
-  "covers its head commit and found nothing. Any other pull request still needs the maintainer's yes, and so does " +
-  "any change to AGENTS.md, CLAUDE.md, a skill, a workflow in `.github/workflows/` or a check script " +
-  "(`scripts/check-*.mjs`), even in an issue PR.";
+  "n issue PR is one whose every commit other than a merge from `main` either closes an open issue that **Issue " +
+  "work** covers, named in a `Closes #N` line, or fixes a finding from that PR's own review, and each issue it " +
+  "closes was opened before the PR's first commit. An agent may merge an issue PR without asking the maintainer " +
+  "once it is merge-ready (**Merge-ready** above), its branch contains the latest commit of `main`, and its last " +
+  "fresh-session review covers its head commit and found nothing. Any other pull request still needs the " +
+  "maintainer's yes, and so does any change to AGENTS.md, CLAUDE.md, a skill, a workflow in `.github/workflows/` " +
+  "or a check script (`scripts/check-*.mjs`), even in an issue PR.";
 
 test('AGENTS.md and the issue skill agree on issue work', () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
