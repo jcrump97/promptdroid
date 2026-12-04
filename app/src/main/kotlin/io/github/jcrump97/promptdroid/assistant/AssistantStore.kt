@@ -62,7 +62,11 @@ object AssistantStore {
     /** True when a key is saved. Doesn't decrypt it. */
     fun hasApiKey(): Boolean = prefs.contains(KEY_DATA)
 
-    /** The saved key, or null. Call off the main thread: the Keystore can be slow. */
+    /**
+     * The saved key, or null when none is saved or it was lost for good. Throws an [AssistantException] when it
+     * can't be read just now, so the request stops instead of going out without it. Call off the main thread:
+     * the Keystore can be slow.
+     */
     @Synchronized
     fun apiKey(): String? {
         val iv = prefs.getString(KEY_IV, null) ?: return null
@@ -78,9 +82,12 @@ object AssistantStore {
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
             String(cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)), Charsets.UTF_8)
         } catch (e: Exception) {
-            // Lost for good (invalidated, or the data doesn't decrypt): drop it. Otherwise keep it for next time.
-            if (SavedKey.isLost(e)) clearApiKey()
-            null
+            // Lost for good (invalidated, or the data doesn't decrypt): drop it. Otherwise keep it and stop here.
+            val failure = SavedKey.readFailure(e) ?: run {
+                clearApiKey()
+                return null
+            }
+            throw failure
         }
     }
 

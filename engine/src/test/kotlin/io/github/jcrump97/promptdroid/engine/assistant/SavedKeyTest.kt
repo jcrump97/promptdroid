@@ -1,6 +1,8 @@
 package io.github.jcrump97.promptdroid.engine.assistant
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -18,6 +20,13 @@ class SavedKeyTest {
             UnrecoverableKeyException("gone"),
             IllegalArgumentException("bad base-64"),
         ).forEach { assertTrue(it.toString(), SavedKey.isLost(it)) }
+    }
+
+    @Test fun aPassingFailureStopsTheRequestInsteadOfSendingWithoutTheKey() {
+        assertNull(SavedKey.readFailure(AEADBadTagException("tag mismatch")))
+        val e = SavedKey.readFailure(KeyStoreException("busy sk-secret"))!!
+        assertEquals(AssistantException.Kind.BAD_KEY, e.kind)
+        assertEquals(SavedKey.UNREADABLE, e.message)
     }
 
     @Test fun aPassingKeystoreFailureKeepsTheKey() {

@@ -16,4 +16,14 @@ object SavedKey {
             e is InvalidKeyException || // includes Android's KeyPermanentlyInvalidatedException
             e is UnrecoverableKeyException ||
             e is IllegalArgumentException // the stored text isn't Base64
+
+    const val UNREADABLE = "Couldn't read the saved API key just now, so nothing was sent. Try again."
+
+    /**
+     * What reading the saved key ends in when it throws [e]: null when the key is lost (drop it and go on as if
+     * none were saved), otherwise an error to stop the request with, so it never goes out without the key and
+     * comes back as a misleading "key refused". The message never repeats [e].
+     */
+    fun readFailure(e: Throwable): AssistantException? =
+        if (isLost(e)) null else AssistantException(AssistantException.Kind.BAD_KEY, UNREADABLE)
 }

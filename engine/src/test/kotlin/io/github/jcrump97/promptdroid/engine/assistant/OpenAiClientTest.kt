@@ -117,6 +117,13 @@ class OpenAiClientTest {
         assertTrue(server.requests.isEmpty())
     }
 
+    @Test fun aKeyThatCantBeReadStopsTheRequest(): Unit = MockOpenAiServer { 200 to MockOpenAiServer.MODELS }.use { server ->
+        val client = OpenAiClient(server.endpoint, { throw SavedKey.readFailure(java.security.KeyStoreException("busy"))!! })
+        val e = expectFailure(AssistantException.Kind.BAD_KEY) { client.listModels() }
+        assertEquals(SavedKey.UNREADABLE, e.message)
+        assertTrue(server.requests.isEmpty())
+    }
+
     @Test fun aClosedPortIsANetworkError() {
         val port = ServerSocket(0).use { it.localPort }
         expectFailure(AssistantException.Kind.NETWORK) {
