@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { plan } from './release-plan.mjs';
+import { isNewest, plan } from './release-plan.mjs';
 
 const script = join(dirname(fileURLToPath(import.meta.url)), 'release-plan.mjs');
 
@@ -95,4 +95,27 @@ test('the main pre-release notes start by pointing people to the tested release'
     assert.match(notes, /^Not a tested release: /, String(signed));
     assert.match(notes, /install the release marked Latest instead/, String(signed));
   }
+});
+
+// gh release create marks a release Latest by default, so a back-port tag pushed after a newer one took Latest
+// and pointed phones at the older version (issue #41).
+test('a release is marked Latest only when its tag is the highest version tag', () => {
+  const tags = ['v1.0.0', 'v1.1.0', 'v1.1.1', 'main-latest', 'v2.0', 'vnext'];
+  assert.equal(isNewest('v1.1.1', tags), true);
+  assert.equal(isNewest('v1.2.0', [...tags, 'v1.2.0']), true);
+  assert.equal(isNewest('v1.0.1', [...tags, 'v1.0.1']), false, 'a back-port after v1.1.1');
+  assert.equal(isNewest('v1.1.1', [...tags, 'v1.10.0']), false, 'versions compare as numbers, not text');
+  assert.equal(isNewest('v1.9.0', ['v1.10.0', 'v1.9.0']), false);
+  assert.equal(isNewest('v2.0.0', ['v10.0.0']), false);
+  assert.equal(isNewest('v1.2.0', []), true, 'the first release');
+
+  const latest = (tag, input) => spawnSync('node', [script, '--latest', tag], { input, encoding: 'utf8' });
+  assert.equal(latest('v1.0.1', 'v1.0.0\nv1.1.1\nv1.0.1\n').stdout, 'false\n');
+  assert.equal(latest('v1.2.0', 'v1.0.0\nv1.1.1\nv1.2.0\n').stdout, 'true\n');
+  const bad = latest('main-latest', 'v1.0.0\n');
+  assert.equal(bad.status, 1, 'only a version tag can be compared');
+
+  const workflow = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '.github', 'workflows', 'build.yml'), 'utf8');
+  assert.match(workflow, /node scripts\/release-plan\.mjs --latest "\$GITHUB_REF_NAME"/, 'the release job asks which release is newest');
+  assert.match(workflow, /gh release create [^\n]*\\\r?\n[^\n]*\\\r?\n\s*--notes "\$notes" --latest="\$latest"/, 'and passes the answer to gh release create');
 });

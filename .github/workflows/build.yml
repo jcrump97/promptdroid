@@ -165,9 +165,12 @@ jobs:
           Signing certificate SHA-256: $cert
 
           Check both before installing: README, Verify your download."
+          # Latest only when no higher version tag exists, so a back-port (v1.0.1 after v1.1.0) doesn't take it.
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate --jq '.[].ref | ltrimstr("refs/tags/")' \
+            | node scripts/release-plan.mjs --latest "$GITHUB_REF_NAME")"
           gh release create "$GITHUB_REF_NAME" dist/*.apk dist/*.apk.sha256 \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "PromptDroid $GITHUB_REF_NAME" \
-            --notes "$notes"
+            --notes "$notes" --latest="$latest"
 
   # Each push to main updates one pre-release, main-latest, so the newest main build can be
   # installed from a phone. It's never marked Latest; that stays with the newest signed tag.
