@@ -11,7 +11,7 @@
  * - only the engine's assistant package makes a client, an endpoint or a proposal review;
  * - every manifest asks for no permission outside the allowlist.
  * It reads every Kotlin and Java file in the app and engine source sets (tests aside) and refuses one anywhere
- * else. It is a tripwire for honest mistakes, not a proof: review still decides.
+ * else in the repository, so a module it doesn't know about can't slip past. It is a tripwire for honest mistakes, not a proof: review still decides.
  * CI runs it through its test (`scripts/check-assistant-boundary.test.mjs`).
  *
  *   node scripts/check-assistant-boundary.mjs [repo root]
@@ -229,7 +229,7 @@ export function check(root) {
   for (const rel of files.filter((f) => f.endsWith('.kt') || f.endsWith('.java'))) {
     const at = sourceRootOf(rel);
     if (!at) {
-      if (MODULES.includes(rel.split('/')[0])) problems.push(`${rel}: source file outside the checked source folders`);
+      problems.push(`${rel}: source file outside the checked source folders`);
       continue;
     }
     if (at.test) continue;

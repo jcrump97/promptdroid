@@ -261,11 +261,28 @@ test('a package named like a tool folder is still checked; the tool folders them
   ]);
 });
 
+/** The modules a `settings.gradle.kts` includes, written with or without the leading colon. */
+function includedModules(settings) {
+  return [...settings.matchAll(/include\(([^)]*)\)/g)]
+    .flatMap((m) => [...m[1].matchAll(/"\s*:?([^"]+)"/g)].map((n) => n[1].replace(/:/g, '/')));
+}
+
 test('every Gradle module is checked', () => {
   const settings = readFileSync(join(repo, 'settings.gradle.kts'), 'utf8');
-  const included = [...settings.matchAll(/include\(([^)]*)\)/g)]
-    .flatMap((m) => [...m[1].matchAll(/"\s*:([^"]+)"/g)].map((n) => n[1].replace(/:/g, '/')));
-  assert.deepEqual([...included].sort(), [...MODULES].sort());
+  assert.deepEqual([...includedModules(settings)].sort(), [...MODULES].sort());
+});
+
+test('a module included without a colon still counts', () => {
+  assert.deepEqual(includedModules('include(":app")\ninclude("wear", ":engine")\n'), ['app', 'wear', 'engine']);
+});
+
+test('a source file in a module the check does not know is refused', () => {
+  const root = tree({
+    'wear/src/main/kotlin/io/github/jcrump97/promptdroid/wear/Tile.kt': `package ${base}.wear\nimport java.net.Socket\n`,
+  });
+  assert.deepEqual(check(root), [
+    'wear/src/main/kotlin/io/github/jcrump97/promptdroid/wear/Tile.kt: source file outside the checked source folders',
+  ]);
 });
 
 test('the screens that may open the assistant must also be in the ui package', () => {
