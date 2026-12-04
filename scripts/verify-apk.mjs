@@ -34,13 +34,17 @@ export function readPinnedFingerprint(file = CERT_FILE) {
   return fp;
 }
 
-/** From `apksigner verify --print-certs` output: whether it verified, and each signer's certificate SHA-256. */
+/**
+ * From `apksigner verify --print-certs` output: whether it verified, and each distinct signer certificate's SHA-256.
+ * Without --verbose a line starts "Signer #1 certificate"; with it (as CI runs it) each scheme prints its own,
+ * "V2 Signer: certificate" or "V3 Signer #1: certificate", so one certificate under two schemes is counted once.
+ */
 export function parseApksigner(output) {
   const text = output ?? '';
   const verified = /^Verifies\s*$/m.test(text);
   const signers = Number(/^Number of signers:\s*(\d+)\s*$/m.exec(text)?.[1] ?? 0);
-  const digests = [...text.matchAll(/^Signer #\d+ certificate SHA-256 digest:\s*([0-9a-fA-F:]+)\s*$/gm)]
-    .map((m) => normalizeFingerprint(m[1]));
+  const line = /^(?:Signer #\d+|V\d+(?:\.\d+)? Signer(?: #\d+)?:) certificate SHA-256 digest:\s*([0-9a-fA-F:]+)\s*$/gm;
+  const digests = [...new Set([...text.matchAll(line)].map((m) => normalizeFingerprint(m[1])))];
   return { verified, signers, digests };
 }
 
