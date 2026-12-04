@@ -26,4 +26,17 @@ object SavedKey {
      */
     fun readFailure(e: Throwable): AssistantException? =
         if (isLost(e)) null else AssistantException(AssistantException.Kind.BAD_KEY, UNREADABLE)
+
+    /**
+     * Reads the saved key with [decrypt]: its value, or null after [onLost] when it can never be read again; a
+     * passing failure throws [readFailure]'s error and keeps it.
+     */
+    fun read(onLost: () -> Unit, decrypt: () -> String?): String? = try {
+        decrypt()
+    } catch (e: Exception) {
+        val failure = readFailure(e)
+        if (failure != null) throw failure
+        onLost()
+        null
+    }
 }

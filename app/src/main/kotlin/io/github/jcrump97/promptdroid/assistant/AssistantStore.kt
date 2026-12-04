@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import java.security.KeyStore
+import java.security.UnrecoverableKeyException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -23,7 +24,7 @@ import javax.crypto.spec.GCMParameterSpec
  *
  * The key is encrypted with an AES-GCM key that lives in the Android Keystore and never leaves it. A key that can
  * never be decrypted again (the Keystore entry was removed or invalidated) is dropped; a passing Keystore failure
- * only makes this request go without it ([SavedKey.isLost]).
+ * keeps it and stops that request with a try-again message, so it never goes out without the key ([SavedKey.read]).
  */
 object AssistantStore {
     private const val PREFS = "assistant"
@@ -71,23 +72,12 @@ object AssistantStore {
     fun apiKey(): String? {
         val iv = prefs.getString(KEY_IV, null) ?: return null
         val data = prefs.getString(KEY_DATA, null) ?: return null
-        return try {
-            val key = existingKey()
-            if (key == null) {
-                // The Keystore key is gone, so the saved key can never be read: ask for it again.
-                clearApiKey()
-                return null
-            }
+        return SavedKey.read(onLost = ::clearApiKey) {
+            // A missing Keystore key means the saved key can never be read: dropped and asked for again.
+            val key = existingKey() ?: throw UnrecoverableKeyException("The Keystore key is gone")
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
             String(cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)), Charsets.UTF_8)
-        } catch (e: Exception) {
-            // Lost for good (invalidated, or the data doesn't decrypt): drop it. Otherwise keep it and stop here.
-            val failure = SavedKey.readFailure(e) ?: run {
-                clearApiKey()
-                return null
-            }
-            throw failure
         }
     }
 

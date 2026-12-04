@@ -3,6 +3,7 @@ package io.github.jcrump97.promptdroid.engine.assistant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.fail
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -27,6 +28,20 @@ class SavedKeyTest {
         val e = SavedKey.readFailure(KeyStoreException("busy sk-secret"))!!
         assertEquals(AssistantException.Kind.BAD_KEY, e.kind)
         assertEquals(SavedKey.UNREADABLE, e.message)
+    }
+
+    @Test fun readDropsOnlyALostKeyAndStopsOnAPassingFailure() {
+        var dropped = 0
+        assertEquals("sk", SavedKey.read({ dropped++ }) { "sk" })
+        assertNull(SavedKey.read({ dropped++ }) { throw UnrecoverableKeyException("gone") })
+        assertEquals(1, dropped)
+        try {
+            SavedKey.read({ dropped++ }) { throw KeyStoreException("busy") }
+            fail("expected BAD_KEY")
+        } catch (e: AssistantException) {
+            assertEquals(AssistantException.Kind.BAD_KEY, e.kind)
+        }
+        assertEquals(1, dropped)
     }
 
     @Test fun aPassingKeystoreFailureKeepsTheKey() {
