@@ -51,3 +51,22 @@ test('the README promises a .sha256 only for releases that have one, and gives v
   assert.ok(section.includes('a80a6a9c4530ec221fddbf7ba3532fc4bd36cf144d05f6a96761431d8d26bf0a'));
   assert.doesNotMatch(section, /promptdroid-1\.0\.0\.apk\.sha256/);
 });
+
+test('the docs claim no more than the signing gate and checksums do, and rank the settings that close the gap first', () => {
+  const g = read('documentation/GOING_PUBLIC.md');
+  const build = read('.github/workflows/build.yml');
+  // The gate binds only the committed workflow; a branch's own workflow can still read repository secrets.
+  assert.doesNotMatch(build, /key never reaches/);
+  assert.match(build, /covers only this file/);
+  assert.match(g, /doesn't stop someone with write access who pushes an edited workflow/);
+  // The checksum travels with the APK, so checking it between jobs catches damage, not tampering.
+  assert.doesNotMatch(build, /catches an APK changed in between/);
+  assert.match(g, /it isn't tamper protection/);
+  const row = (name) => Number(new RegExp(`^\\| (\\d+) \\| ${name} \\|`, 'm').exec(g)?.[1]);
+  assert.equal(row('Signing secrets in an environment'), 4);
+  assert.equal(row('Protect release tags'), 5);
+  assert.ok(row('Approval for fork pull request workflows') > 5);
+  // Rows run 1, 2, 3, ... with no gap or repeat.
+  const nums = [...g.matchAll(/^\| (\d+) \|/gm)].map((m) => Number(m[1]));
+  assert.deepEqual(nums, nums.map((_, i) => i + 1));
+});

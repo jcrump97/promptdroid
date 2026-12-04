@@ -20,15 +20,15 @@ No secret needs rotating.
 - [x] No script injection: PR titles, descriptions, branch names and job outputs reach shell scripts only through `env:`, never inside `run:`.
 - [x] **Fixed here:** actions were referenced by moveable tags (`@v4`, `@v5`). They are pinned to full commit SHAs.
 - [x] **Fixed here:** `actions/checkout` left the job token in `.git/config`, readable by Gradle and every later step. Every checkout sets `persist-credentials: false`.
-- [x] **Fixed here:** pull requests from branches of this repository were built and signed with the release key, and the signed APK was kept as a public artifact. Only `main` and `v*` tags are signed now; everything else is a debug build.
-- [x] **Fixed here:** any `v*` tag produced a signed release, whatever branch its commit was on. A release tag must point at a commit on `main` (`scripts/check-tag-on-main.sh`).
+- [x] **Fixed here:** pull requests from branches of this repository were built and signed with the release key, and the signed APK was kept as a public artifact. Only `main` and `v*` tags are signed now; everything else is a debug build. This gate is in the committed workflow, so it doesn't stop someone with write access who pushes an edited workflow on a branch or tag: repository secrets reach that too. Settings 4 and 5 close that.
+- [x] **Fixed here:** any `v*` tag produced a signed release, whatever branch its commit was on. A release tag must point at a commit on `main` (`scripts/check-tag-on-main.sh`). Like the signing gate, a tag on a commit that edits the workflow can skip it; the tag ruleset (setting 5) decides who can push `v*` tags at all.
 
 ## 3. What protects people who install the app (in CI)
 
 - [x] **Certificate pin:** `scripts/verify-apk.mjs` fails a signed build with more than one signer or a certificate other than `.github/release-cert-sha256.txt` (`CN=PromptDroid`, the v1.0.0 certificate).
 - [x] **No debug flags:** a signed build that is debuggable fails.
 - [x] **Privacy promise:** any build that asks for the `INTERNET` permission fails.
-- [x] **Checksums:** every APK is published with `<apk>.sha256`; the publish jobs check it before uploading, and release notes give the APK and certificate SHA-256.
+- [x] **Checksums:** every APK is published with `<apk>.sha256`, and release notes give the APK and certificate SHA-256. The publish jobs check the file before uploading, which catches a damaged download between jobs; it isn't tamper protection, since the checksum comes in the same artifact. The certificate pin is the tamper check.
 - [x] **Verify your download:** the README gives the fingerprint and the AppVerifier, `apksigner`, PowerShell and `sha256sum` steps; a test keeps that fingerprint equal to the pinned one.
 - [x] **Pre-release labelled:** the `main-latest` notes say it isn't a tested release and point to Latest.
 - [x] **Secrets scan:** every build and every pull request commit (section 1).
@@ -36,19 +36,19 @@ No secret needs rotating.
 
 ## 4. Settings for the maintainer
 
-None of these were changed; each is a choice for the maintainer. In order of what matters most.
+None of these were changed; each is a choice for the maintainer. In order of what matters most: 1 to 5 before the next release.
 
 | # | Setting | State | Where, and what to set |
 | --- | --- | --- | --- |
 | 1 | Secret scanning | Off | Settings › Code security › Secret Protection: turn on (free for public repositories) |
 | 2 | Push protection | Off | Same page: turn on, so GitHub refuses a push that holds a known token |
 | 3 | Private vulnerability reporting | Off | Settings › Code security › Private vulnerability reporting: turn on. `SECURITY.md` sends reporters there; until it's on, they can only ask for a private advisory in a details-free issue |
-| 4 | Protect `main` | No branch protection or ruleset | Settings › Rules › Rulesets › New branch ruleset for `main`: require a pull request, require the status checks `build` and `check-messages`, block force pushes and deletion. Leave yourself on the bypass list, since there is no second reviewer who could approve |
+| 4 | Signing secrets in an environment | Repository secrets | Create an environment `release` whose deployment branches and tags are `main` and `v*`, and move the four `TH_` secrets into it. Then the key can't reach any other ref even if a workflow is edited on a branch. It matters most because the signing gate in `build.yml` only binds the committed workflow. Needs a follow-up workflow change (`environment:` on the build job, set to `release` only for `main` and `v*` so pull request builds still run), offered separately; do it with setting 5 |
 | 5 | Protect release tags | No tag ruleset | New tag ruleset for `v*`: restrict creation, updates and deletion to you (bypass list). Leave `main-latest` out; the pre-release job moves it |
-| 6 | Approval for fork pull request workflows | Couldn't read | Settings › Actions › General: "Require approval for all external contributors" |
-| 7 | Default workflow permissions | Couldn't read | Same page: "Read repository contents and packages permissions", and untick "Allow GitHub Actions to create and approve pull requests". Both workflows already ask for what they need |
-| 8 | Allowed actions | Couldn't read | Same page: allow only actions by GitHub and `gradle/actions`, and tick "Require actions to be pinned to a full-length commit SHA" |
-| 9 | Signing secrets in an environment | Repository secrets | Create an environment `release` whose deployment branches and tags are `main` and `v*`, and move the four `TH_` secrets into it. Then the key can't reach any other ref even if a workflow is edited on a branch. Needs a follow-up workflow change (`environment: release`), offered separately |
+| 6 | Protect `main` | No branch protection or ruleset | Settings › Rules › Rulesets › New branch ruleset for `main`: require a pull request, require the status checks `build` and `check-messages`, block force pushes and deletion. Leave yourself on the bypass list, since there is no second reviewer who could approve |
+| 7 | Approval for fork pull request workflows | Couldn't read | Settings › Actions › General: "Require approval for all external contributors" |
+| 8 | Default workflow permissions | Couldn't read | Same page: "Read repository contents and packages permissions", and untick "Allow GitHub Actions to create and approve pull requests". Both workflows already ask for what they need |
+| 9 | Allowed actions | Couldn't read | Same page: allow only actions by GitHub and `gradle/actions`, and tick "Require actions to be pinned to a full-length commit SHA" |
 | 10 | Dependabot alerts | Couldn't read | Settings › Code security: turn on the dependency graph and Dependabot alerts |
 | 11 | Dependabot security updates | Off | Optional. Its pull requests fail the commit message and Reviews checks unless they are rewritten, so alerts alone may suit better |
 | 12 | Code scanning | Not set up | Optional: Settings › Code security › Code scanning › CodeQL, default setup (supports Kotlin) |

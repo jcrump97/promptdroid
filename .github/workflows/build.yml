@@ -50,7 +50,10 @@ jobs:
         run: bash scripts/check-tag-on-main.sh
 
       # Only main and v* tags get the release key. A pull request or another branch is unreviewed code, so
-      # its APK is a debug build that can't install over the signed app, and the key never reaches its run.
+      # its APK is a debug build that can't install over the signed app, and this workflow doesn't give it the key.
+      # This gate covers only this file: a branch runs its own copy of the workflows, and repository secrets
+      # reach any workflow pushed by someone with write access. Moving the secrets into a `release`
+      # environment limited to main and v* closes that (documentation/GOING_PUBLIC.md, setting 4).
       - name: Decode signing key
         id: key
         env:
@@ -145,7 +148,8 @@ jobs:
             echo "::error::Releases are only made from signed builds. Add the signing key secrets first."
             exit 1
           fi
-          # The checksum was made in the build job; checking it here catches an APK changed in between.
+          # The checksum was made in the build job and travels in the same artifact, so this catches a damaged
+          # download between jobs, not tampering; the certificate pin in the build job is the tamper check.
           (cd dist && sha256sum -c ./*.apk.sha256)
           apk="$(ls dist/*.apk)"
           cert="$(grep -v '^#' .github/release-cert-sha256.txt | head -1)"
