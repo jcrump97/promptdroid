@@ -40,13 +40,19 @@ export const LINE_RULES = [
   // The signing backup's own lines (scripts/create-signing-key.sh writes "Keystore password: <value>"),
   // unquoted, pasted anywhere. A shell variable or placeholder ($pass, <...>, {...}) is not a value.
   { name: 'keystore or key password', pattern: /\b(?:[Kk]eystore|KEYSTORE|[Ss]tore|STORE|[Kk]ey|KEY)\s+(?:[Pp]assword|PASSWORD)\s*[:=]\s*(?![$<{%`'"(])(?![A-Z][A-Z0-9_]*(?![\w.]))\S{8,}/ },
-  // This project's own names for the signing passwords given a literal value: an env file or `export`
-  // (TH_KEYSTORE_PASSWORD=...), Gradle (storePassword = ...) or keytool (-storepass ...). The value must be one
-  // token of letters and digits running to the end of the word, so a variable ($pass), a lookup or expression
-  // (System.getenv(...), props["..."], another property's name) and prose never count.
+  // This project's own names for the signing passwords, given a literal. In an env file, a shell `export` or a
+  // keytool command (TH_KEYSTORE_PASSWORD=..., -storepass ...) a bare word is always a literal, so any 8 or
+  // more characters count unless they start with a variable ($pass), a quote or a placeholder.
   {
     name: 'signing password',
-    pattern: /(?:(?<![\w-])(?:TH_KEYSTORE_PASSWORD|TH_KEY_PASSWORD|storePassword|keyPassword)\s*[=:]\s*|(?<![\w-])-(?:src|dest)?(?:storepass|keypass)\s+)(?=\S*\d)(?=\S*[A-Za-z])[^\s"'`$(){}[\]<>,;]{8,}(?=\s|$)/,
+    pattern: /(?:(?<![\w-])(?:TH_KEYSTORE_PASSWORD|TH_KEY_PASSWORD)\s*[=:]\s*|(?<![\w-])-(?:src|dest)?(?:storepass|keypass)\s+)(?!["'`$<{%(])\S{8,}/,
+  },
+  // In Gradle (storePassword = ...) the right side can be code, so only a bare token of letters and digits
+  // (both) running to the end of the word counts: never a lookup, expression, property or dotted name, and
+  // never prose without = or :. A real Gradle literal is quoted, which the quoted-password rule finds.
+  {
+    name: 'signing password',
+    pattern: /(?<![\w-])(?:storePassword|keyPassword)\s*[=:]\s*(?=\S*\d)(?=\S*[A-Za-z])[^\s"'`$(){}[\]<>,;.]{8,}(?=\s|$)/,
   },
   // A Java keystore starts with FE ED FE ED, which base64 encodes as /u3+7Q.
   { name: 'base64 Java keystore', pattern: /\/u3\+7Q[A-Za-z0-9+/]{20,}/ },

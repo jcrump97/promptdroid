@@ -343,3 +343,18 @@ test('a keystore written out as hex is found by its header, wrapped or not', (t)
   assert.deepEqual(checkLine(jks), ['hex keystore']);
   assert.deepEqual(checkLine('a80a6a9c4530ec221fddbf7ba3532fc4bd36cf144d05f6a96761431d8d26bf0a'), []); // a SHA-256
 });
+
+test('a bare signing password after an env or keytool name is found whatever characters it has (#62)', () => {
+  // create-signing-key.sh's passwords are 32 letters and digits; about 1 in 290 has no digit.
+  const lettersOnly = rand(32, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ');
+  for (const line of [`TH_KEYSTORE_PASSWORD=${lettersOnly}`, `export TH_KEY_PASSWORD=${lettersOnly}\r`,
+    `keytool -list -storepass ${lettersOnly}`, 'keytool -importkeystore -deststorepass ' + '123456789',
+    'TH_KEY_PASSWORD=' + `Pa${'$$'}w0rd2024`, 'TH_KEYSTORE_PASSWORD=' + 'pass(word);1']) {
+    assert.deepEqual(checkLine(line), ['signing password'], line);
+  }
+  // Gradle keeps the strict test, since its right side can be code: a dotted name or version is not a literal.
+  for (const line of ['keyPassword = env.KEY_PASSWORD_V2', 'storePassword: v1.2.0-only', 'TH_KEYSTORE_PASSWORD="$pass"',
+    "-storepass '$PASS'", '-storepass:file pass.txt']) {
+    assert.deepEqual(checkLine(line), [], line);
+  }
+});
