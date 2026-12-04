@@ -11,6 +11,7 @@ What follows is specific to Claude Code.
 - **Debug APK**: `./gradlew :app:assembleDebug` (needs the Android SDK; output in `app/build/outputs/apk/debug/`)
 - **Signing key (once)**: `BACKUP_DIR=<new folder outside the repo> scripts/create-signing-key.sh` makes that folder, saves the key and its passwords to it first, then stores the key in repo secrets, and refuses to replace an existing key or backup. It never prints a password.
 - **Signed release APK**: built by CI (`.github/workflows/build.yml`) from repository secrets. Locally, set `TH_KEYSTORE_PATH`, `TH_KEYSTORE_PASSWORD`, `TH_KEY_ALIAS`, `TH_KEY_PASSWORD` and run `./gradlew :app:assembleRelease`.
+- **Secrets scan**: `node scripts/check-secrets.mjs` (tracked files) or `node scripts/check-secrets.mjs origin/main..HEAD` (each commit)
 - **Message check**: `node scripts/check-commit-messages.mjs origin/main..HEAD`; its tests: `node --test scripts/*.test.mjs`
 - **Review a pull request (in a session that did not write it)**: `/review-pr <number>`
 

@@ -15,7 +15,7 @@
 - **No AI attribution**: No `Co-Authored-By:` trailers for AI tools and no "Generated with …" footers in commits or PR descriptions. CI refuses them (`scripts/check-commit-messages.mjs`).
 - **Tests in every commit**: Each commit adds or updates a test (`engine/src/test/`, or `scripts/*.test.mjs` for tooling) and keeps `./gradlew :engine:test` green.
 - **Ledger**: Each commit adds a row to `documentation/AUDIT_LEDGER.md` and updates any document it makes stale.
-- **Secrets**: The signing keystore and its passwords exist only as GitHub Actions secrets. Never commit a keystore, a password, or a decoded copy of one. `.gitignore` blocks `*.jks` and `*.keystore`.
+- **Secrets**: The signing keystore and its passwords exist only as GitHub Actions secrets. Never commit a keystore, a password, or a decoded copy of one. `.gitignore` blocks `*.jks` and `*.keystore`, and CI's secrets scan (`scripts/check-secrets.mjs`) fails a build whose tracked files, or a pull request any of whose commits, hold a key file, a token or a quoted password. A secret that reached GitHub is rotated, not just deleted.
 
 ## 3. Review & Findings
 - **Fresh-session review**: Every pull request is reviewed before merge by a person or a session that did not write it (`/review-pr <number>` in a new Claude Code session). The author never counts as the reviewer.

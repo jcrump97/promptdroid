@@ -186,3 +186,12 @@ test('every published APK is uploaded with its checksum', () => {
   assert.match(pre, /sha256sum -c/);
   assert.match(pre, /publish-main-prerelease\.sh dist\/\*\.apk dist\/\*\.apk\.sha256/);
 });
+
+test('the secrets scan runs on every build and on every commit of a pull request', () => {
+  assert.match(namedStep(build, 'Secrets scan \\(tracked files\\)'), /run: node scripts\/check-secrets\.mjs\s*$/);
+  const pr = workflows.find((w) => w.name === 'check-messages.yml').text;
+  const step = namedStep(pr, 'Secrets scan \\(every commit of the pull request\\)');
+  assert.match(step, /BASE_SHA: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
+  assert.match(step, /HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
+  assert.match(pr, /fetch-depth: 0/);
+});
