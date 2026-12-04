@@ -166,6 +166,9 @@ jobs:
 
           Check both before installing: README, Verify your download."
           # Latest only when no higher version tag exists, so a back-port (v1.0.1 after v1.1.0) doesn't take it.
+          # pipefail (GitHub's default bash has none) and --latest's check that it read this tag both stop a failed
+          # lookup from reading as "no newer tag".
+          set -o pipefail
           latest="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate --jq '.[].ref | ltrimstr("refs/tags/")' \
             | node scripts/release-plan.mjs --latest "$GITHUB_REF_NAME")"
           gh release create "$GITHUB_REF_NAME" dist/*.apk dist/*.apk.sha256 \

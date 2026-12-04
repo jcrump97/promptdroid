@@ -70,6 +70,9 @@ export function isNewest(tag, tags) {
   const parts = (t) => VERSION_TAG.exec(t)?.slice(1).map(Number);
   const mine = parts(tag);
   if (!mine) throw new Error(`${tag} isn't a version tag like v1.2.0`);
+  // The tag being released is always among the repository's tags, so a list without it was not read properly
+  // (a failed or empty lookup): fail rather than call the release the newest.
+  if (!tags.includes(tag)) throw new Error(`${tag} isn't in the tag list read (${tags.length} tags), so the tags were not read properly`);
   const higher = (a, b) => {
     for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
     return false;

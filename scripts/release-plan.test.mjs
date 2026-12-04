@@ -106,8 +106,12 @@ test('a release is marked Latest only when its tag is the highest version tag', 
   assert.equal(isNewest('v1.0.1', [...tags, 'v1.0.1']), false, 'a back-port after v1.1.1');
   assert.equal(isNewest('v1.1.1', [...tags, 'v1.10.0']), false, 'versions compare as numbers, not text');
   assert.equal(isNewest('v1.9.0', ['v1.10.0', 'v1.9.0']), false);
-  assert.equal(isNewest('v2.0.0', ['v10.0.0']), false);
-  assert.equal(isNewest('v1.2.0', []), true, 'the first release');
+  assert.equal(isNewest('v2.0.0', ['v10.0.0', 'v2.0.0']), false);
+  assert.equal(isNewest('v1.2.0', ['v1.2.0']), true, 'the first release');
+  // The tag being released is always in the repository's list, so a list without it was not read properly
+  // (a failed or empty lookup), and must not make the release Latest (PR 85 review, round 1).
+  assert.throws(() => isNewest('v1.2.0', []), /v1\.2\.0 isn't in the tag list/);
+  assert.throws(() => isNewest('v1.2.0', ['v1.0.0', 'v1.1.0']), /v1\.2\.0 isn't in the tag list/);
 
   const latest = (tag, input) => spawnSync('node', [script, '--latest', tag], { input, encoding: 'utf8' });
   assert.equal(latest('v1.0.1', 'v1.0.0\nv1.1.1\nv1.0.1\n').stdout, 'false\n');
