@@ -177,6 +177,32 @@ test('AGENTS.md and the review skill agree on how a review is recorded', () => {
   assert.match(skill, /gh api -X PATCH repos\/\{owner\}\/\{repo\}\/pulls\/<n> -F body=@/, 'the skill says how to save the description');
 });
 
+// The Issue work rule (AGENTS.md §3), word for word in AGENTS.md and the issue skill.
+const ISSUE_WORK =
+  'n open issue that says what goes wrong and gives a fix direction is the spec for the work that closes it, ' +
+  'so that work needs no separate ask for its goal, limits, done-when or out-of-scope. ' +
+  'Unless the issue says otherwise, it is out of scope to add a feature beyond the issue, add a dependency or change a repository setting. ' +
+  "This waives no other rule: a merge, a tag, a release or any other change that cannot be undone still needs the maintainer's yes.";
+
+test('AGENTS.md and the issue skill agree on issue work', () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const agents = readFileSync(join(root, 'AGENTS.md'), 'utf8');
+  const claude = readFileSync(join(root, 'CLAUDE.md'), 'utf8');
+  const skill = readFileSync(join(root, '.claude', 'skills', 'resolve-issues', 'SKILL.md'), 'utf8');
+  const rule = agents.split('\n').find((line) => line.startsWith('- **Issue work**'));
+  assert.ok(rule, 'AGENTS.md says when issue work needs no separate ask');
+  assert.equal(rule.trimEnd(), `- **Issue work**: A${ISSUE_WORK}`, 'AGENTS.md states the Issue work rule exactly');
+  const skillRule = skill.split('\n').find((line) => line.includes('**Issue work**'));
+  assert.ok(skillRule, 'the issue skill states the Issue work rule');
+  assert.equal(
+    skillRule.trimEnd(),
+    `AGENTS.md §3's **Issue work** rule, which this restates word for word: a${ISSUE_WORK}`,
+    'the issue skill restates the Issue work rule exactly, with nothing widening it',
+  );
+  assert.match(skill, /\*\*Merge-ready\*\* rule in AGENTS\.md §3 holds\. Never merge without the maintainer's yes\./, 'the skill keeps the merge rule');
+  assert.match(claude, /`\/resolve-issues`/, 'CLAUDE.md points at the issue skill');
+});
+
 test('a placeholder item is not a recorded review', () => {
   for (const item of ['1. ...', '1. …', '- TBD', '- TODO', '- tbd.', '- [ ]', '- [x]', '- N/A', '- TBD: fill in', '1. **TBD**', '- `...`', '- -', '- ?', '1. Pending']) {
     assert.equal(checkPrReviews(`## Reviews\n\n${item}\n`).length, 1, item);
