@@ -189,10 +189,11 @@ const ISSUE_WORK =
 // The Issue PR merge rule (AGENTS.md §3), word for word in AGENTS.md and the issue skill: the one merge an agent may
 // make without asking, and that every other pull request still needs the maintainer's yes.
 const ISSUE_PR_MERGE =
-  " pull request that only resolves open issues, naming each in a `Closes #N` line, may be merged by an agent " +
-  "without asking the maintainer once it is merge-ready (**Merge-ready** above), its branch contains the latest " +
-  "commit of `main`, and its last fresh-session review covers its head commit and found nothing. Any other pull " +
-  "request, including one that changes these rules, still needs the maintainer's yes.";
+  "n issue PR is one whose every commit either closes an open issue named in a `Closes #N` line or fixes a " +
+  "finding from that PR's own review. An agent may merge an issue PR without asking the maintainer once it is " +
+  "merge-ready (**Merge-ready** above), its branch contains the latest commit of `main`, and its last " +
+  "fresh-session review covers its head commit and found nothing. Any other pull request still needs the " +
+  "maintainer's yes, and so does any change to AGENTS.md, CLAUDE.md or a skill, even in an issue PR.";
 
 test('AGENTS.md and the issue skill agree on issue work', () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
