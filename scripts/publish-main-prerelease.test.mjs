@@ -11,13 +11,13 @@ const SHA = 'a'.repeat(40);
 
 // Runs the script with a gh stand-in that logs every call, one line each, and answers the reads:
 // main's head commit, whether main-latest exists, and its current assets.
-function run({ mainHead = SHA, exists = false, oldAssets = '', refPatchFails = false } = {}) {
+function run({ mainHead = SHA, exists = false, oldAssets = '', refPatchFails = false, files = ['promptdroid-main.80.apk'] } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'prerelease-test-'));
   const bin = join(tmp, 'bin');
   const log = join(tmp, 'gh.log');
   mkdirSync(bin);
   mkdirSync(join(tmp, 'dist'));
-  writeFileSync(join(tmp, 'dist', 'promptdroid-main.80.apk'), 'apk');
+  for (const f of files) writeFileSync(join(tmp, 'dist', f), 'apk');
   writeFileSync(join(bin, 'gh'), `#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$GH_LOG"
 case "$*" in
@@ -41,7 +41,7 @@ esac
     VERSION: 'main.80',
     NOTES: 'Signed build of main.',
   };
-  const r = spawnSync('bash', [script, 'dist/promptdroid-main.80.apk'], { cwd: tmp, env, encoding: 'utf8' });
+  const r = spawnSync('bash', [script, ...files.map((f) => `dist/${f}`)], { cwd: tmp, env, encoding: 'utf8' });
   const calls = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
   return { ...r, calls };
 }
@@ -84,4 +84,17 @@ test('an older run, once main has moved on, publishes nothing', () => {
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(writes(r.calls), []);
   assert.match(r.stdout, /main has moved on/);
+});
+
+test('the APK goes up with its checksum, and the old build\'s checksum is removed with it', () => {
+  const r = run({
+    exists: true,
+    oldAssets: 'promptdroid-main.79.apk\npromptdroid-main.79.apk.sha256\n',
+    files: ['promptdroid-main.80.apk', 'promptdroid-main.80.apk.sha256'],
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const w = writes(r.calls);
+  assert.ok(w.includes('release upload main-latest dist/promptdroid-main.80.apk dist/promptdroid-main.80.apk.sha256 --repo owner/repo --clobber'), w.join('\n'));
+  assert.ok(w.includes('release delete-asset main-latest promptdroid-main.79.apk --repo owner/repo --yes'));
+  assert.ok(w.includes('release delete-asset main-latest promptdroid-main.79.apk.sha256 --repo owner/repo --yes'));
 });

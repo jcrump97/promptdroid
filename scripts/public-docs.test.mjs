@@ -1,0 +1,118 @@
+// What the public documents promise people who install the app must match the repository.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { normalizeFingerprint, readPinnedFingerprint } from './verify-apk.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const read = (f) => readFileSync(join(root, f), 'utf8');
+
+test('SECURITY.md asks for private reports and names what is supported', () => {
+  const s = read('SECURITY.md');
+  assert.match(s, /Report a vulnerability/);
+  assert.match(s, /not in a public issue/);
+  assert.match(s, /newest release/);
+  // Private vulnerability reporting can be off, so a reporter needs a way in that still keeps details private.
+  assert.match(s, /no \*\*Report a vulnerability\*\* button/);
+  assert.match(s, /with no details/);
+  assert.match(s, /private security advisory/);
+  assert.match(s, /Verify your download/);
+  assert.ok(read('README.md').includes('## Verify your download'));
+});
+
+test('the fingerprint the README shows is the one CI enforces', () => {
+  const block = /## Verify your download[\s\S]*?```\n([0-9A-F:]+)\n```/.exec(read('README.md'));
+  assert.ok(block, 'README Verify your download has the fingerprint in a code block');
+  assert.equal(normalizeFingerprint(block[1]), readPinnedFingerprint());
+});
+
+test('the going-public checklist covers each setting and names only files that exist', () => {
+  const g = read('documentation/GOING_PUBLIC.md');
+  for (const item of ['Secret scanning', 'Push protection', 'Private vulnerability reporting', 'Protect `main`',
+    'Protect release tags', 'fork pull request', 'Default workflow permissions', 'Allowed actions',
+    'environment', 'Dependabot alerts', 'Who can push and release']) {
+    assert.ok(g.includes(item), item);
+  }
+  for (const [, file] of g.matchAll(/`((?:scripts|\.github)\/[\w./-]+\.(?:mjs|sh|txt))`/g)) {
+    assert.doesNotThrow(() => read(file), file);
+  }
+  // The status checks it tells the maintainer to require are the jobs the workflows define.
+  assert.match(read('.github/workflows/build.yml'), /^  build:$/m);
+  assert.match(read('.github/workflows/check-messages.yml'), /^  check-messages:$/m);
+});
+
+test('the README promises a .sha256 only for releases that have one, and gives v1.0.0 its hash', () => {
+  const r = read('README.md');
+  const section = /## Verify your download[\s\S]*?(?=\n## )/.exec(r)[0];
+  assert.doesNotMatch(section, /^Every APK on the Releases page has a `\.sha256`/m);
+  // v1.0.0 was published before checksums; its APK's SHA-256 (checked against the release asset).
+  assert.ok(section.includes('a80a6a9c4530ec221fddbf7ba3532fc4bd36cf144d05f6a96761431d8d26bf0a'));
+  assert.doesNotMatch(section, /promptdroid-1\.0\.0\.apk\.sha256/);
+  // v1.0.0 has no .sha256 file, so it gets its own step that compares by eye with the hash named above.
+  assert.doesNotMatch(section, /the value above\), ignoring case/);
+  assert.match(section, /\*\*The file, for v1\.0\.0\*\*.*`sha256sum promptdroid-1\.0\.0\.apk`.*APK SHA-256 for v1\.0\.0/);
+});
+
+test('the docs claim no more than the signing gate and checksums do, and rank the settings that close the gap first', () => {
+  const g = read('documentation/GOING_PUBLIC.md');
+  const build = read('.github/workflows/build.yml');
+  // The gate binds only the committed workflow; a branch's own workflow can still read repository secrets.
+  assert.doesNotMatch(build, /key never reaches/);
+  assert.match(build, /covers only this file/);
+  assert.match(g, /doesn't stop someone with write access who pushes an edited workflow/);
+  // The checksum travels with the APK, so checking it between jobs catches damage, not tampering.
+  assert.doesNotMatch(build, /catches an APK changed in between/);
+  assert.match(g, /it isn't tamper protection/);
+  const row = (name) => Number(new RegExp(`^\\| (\\d+) \\| ${name} \\|`, 'm').exec(g)?.[1]);
+  assert.equal(row('Signing secrets in an environment'), 4);
+  assert.equal(row('Protect release tags'), 5);
+  assert.equal(row('Protect `main`'), 6);
+  assert.ok(row('Approval for fork pull request workflows') > 6);
+  // The environment only limits the key to main and v*, so it closes the gap only with both rulesets, and
+  // all three are in the group the checklist asks for before the next release.
+  assert.match(g, /Settings 4 to 6 close that together/);
+  assert.match(g, /without the `main` ruleset/);
+  assert.match(g, /bypass list/);
+  assert.match(g, /1 to 6 before the next release/);
+  assert.match(build, /settings 4 to 6/);
+  // A ruleset that only requires a pull request and checks doesn't decide who can merge; Restrict updates does.
+  assert.match(/^\| 6 \| Protect `main` \|.*$/m.exec(g)[0], /Restrict updates/);
+  assert.match(g, /doesn't decide who can merge/);
+  assert.match(build, /only their bypass list update main/);
+  // Rows run 1, 2, 3, ... with no gap or repeat.
+  const nums = [...g.matchAll(/^\| (\d+) \|/gm)].map((m) => Number(m[1]));
+  assert.deepEqual(nums, nums.map((_, i) => i + 1));
+});
+
+test('the docs say which permissions a build may have, and what leaves the phone (#70, #71)', () => {
+  for (const f of ['README.md', 'SECURITY.md', 'AGENTS.md']) {
+    const text = read(f);
+    assert.match(text, /INTERNET/, f);
+    assert.match(text, /receiver/i, `${f} names the receiver permission verify-apk.mjs also allows`);
+  }
+  const security = read('SECURITY.md');
+  assert.doesNotMatch(security, /It keeps everything on the phone/);
+  assert.match(security, /unless you turn on the snippet assistant/);
+});
+
+test('nothing shown to users says everything stays on the phone without naming the assistant (#73)', () => {
+  const description = /name="accessibility_description">([^<]*)</.exec(read('app/src/main/res/values/strings.xml'))[1];
+  assert.doesNotMatch(description, /sends nothing anywhere|keeps everything on this phone/);
+  assert.match(description, /snippet assistant/);
+  const intro = read('README.md').split('\n')[2];
+  assert.match(intro, /keeps everything on your phone unless you turn on the optional snippet assistant/);
+});
+
+test('the rules and SECURITY.md say exactly what may be asked for and sent (#72, #74)', () => {
+  for (const f of ['AGENTS.md', '.claude/skills/review-pr/SKILL.md']) {
+    for (const line of read(f).split('\n').filter((l) => /INTERNET/.test(l))) {
+      assert.match(line, /receiver/i, `${f}: ${line.slice(0, 80)}`);
+    }
+  }
+  const security = read('SECURITY.md');
+  for (const part of ["the snippet you're editing", 'your instruction', 'the system prompt', 'variable guide']) {
+    assert.ok(security.includes(part), part);
+  }
+});
