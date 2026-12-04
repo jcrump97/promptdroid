@@ -6,6 +6,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import io.github.jcrump97.promptdroid.engine.assistant.AssistantSettings
+import io.github.jcrump97.promptdroid.engine.assistant.SavedKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,8 +21,9 @@ import javax.crypto.spec.GCMParameterSpec
  * The assistant's settings and API key, in their own private preferences file: never in `library.json`,
  * so backups and CSV exports can't carry them (documentation/ASSISTANT.md §6).
  *
- * The key is encrypted with an AES-GCM key that lives in the Android Keystore and never leaves it. A key that
- * can't be decrypted (the Keystore entry was removed or invalidated) is treated as missing and dropped.
+ * The key is encrypted with an AES-GCM key that lives in the Android Keystore and never leaves it. A key that can
+ * never be decrypted again (the Keystore entry was removed or invalidated) is dropped; a passing Keystore failure
+ * only makes this request go without it ([SavedKey.isLost]).
  */
 object AssistantStore {
     private const val PREFS = "assistant"
@@ -66,13 +68,18 @@ object AssistantStore {
         val iv = prefs.getString(KEY_IV, null) ?: return null
         val data = prefs.getString(KEY_DATA, null) ?: return null
         return try {
-            val key = existingKey() ?: throw IllegalStateException("no Keystore key")
+            val key = existingKey()
+            if (key == null) {
+                // The Keystore key is gone, so the saved key can never be read: ask for it again.
+                clearApiKey()
+                return null
+            }
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
             String(cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)), Charsets.UTF_8)
         } catch (e: Exception) {
-            // Invalidated, removed or tampered with: the key is gone, so ask for it again.
-            clearApiKey()
+            // Lost for good (invalidated, or the data doesn't decrypt): drop it. Otherwise keep it for next time.
+            if (SavedKey.isLost(e)) clearApiKey()
             null
         }
     }
