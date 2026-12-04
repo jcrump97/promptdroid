@@ -77,7 +77,7 @@ class OverlayPlacementTest {
     }
 
     @Test fun aTallerRowFromALargerFontIsPlacedByItsRealHeight() {
-        // At the default font the row measures under 48 dp, and is placed by 48 dp as before.
+        // A row measuring under 48 dp (a one-line chip) is placed by 48 dp, as before.
         assertEquals(rowHeight, OverlayPlacement.rowHeightPx(dp(40), density))
         val tall = dp(78)
         assertEquals(tall, OverlayPlacement.rowHeightPx(tall, density))
