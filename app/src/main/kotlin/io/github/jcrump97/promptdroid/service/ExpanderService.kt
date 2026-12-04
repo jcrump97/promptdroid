@@ -132,7 +132,7 @@ class ExpanderService : AccessibilityService() {
         if (suggestions.isEmpty()) {
             overlay.hide()
         } else {
-            overlay.show(node, suggestions) { s ->
+            overlay.show(node, suggestions, lib.settings.suggestionPosition, lib.settings.suggestionGapDp) { s ->
                 overlay.hide()
                 val typed = text.subSequence(s.start, cursor).toString()
                 start(Target(node, s.start, cursor, typed, pkg), s.snippet, CaseStyle.AS_IS)

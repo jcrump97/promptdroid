@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
@@ -42,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jcrump97.promptdroid.BuildConfig
@@ -53,6 +57,8 @@ import io.github.jcrump97.promptdroid.engine.CsvCodec
 import io.github.jcrump97.promptdroid.engine.Folder
 import io.github.jcrump97.promptdroid.engine.Library
 import io.github.jcrump97.promptdroid.engine.LibraryOps
+import io.github.jcrump97.promptdroid.engine.OverlayPlacement
+import io.github.jcrump97.promptdroid.engine.SuggestionPosition
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -179,6 +185,35 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
                         steps = 3,
                     )
                 }
+                Text(
+                    "Show suggestions",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                )
+                Column(Modifier.selectableGroup()) {
+                    SUGGESTION_POSITIONS.forEach { (position, label) ->
+                        Choice(label, lib.settings.suggestionPosition == position) {
+                            if (position != lib.settings.suggestionPosition) {
+                                LibraryRepository.update { it.copy(settings = it.settings.copy(suggestionPosition = position)) }
+                            }
+                        }
+                    }
+                }
+                val gap = OverlayPlacement.clampGapDp(lib.settings.suggestionGapDp)
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    Text("Distance from the field: $gap dp", style = MaterialTheme.typography.bodyMedium)
+                    Slider(
+                        value = gap.toFloat(),
+                        onValueChange = { v ->
+                            val n = OverlayPlacement.clampGapDp(Math.round(v / GAP_STEP_DP) * GAP_STEP_DP)
+                            if (n != lib.settings.suggestionGapDp) {
+                                LibraryRepository.update { it.copy(settings = it.settings.copy(suggestionGapDp = n)) }
+                            }
+                        },
+                        valueRange = OverlayPlacement.MIN_GAP_DP.toFloat()..OverlayPlacement.MAX_GAP_DP.toFloat(),
+                        steps = (OverlayPlacement.MAX_GAP_DP - OverlayPlacement.MIN_GAP_DP) / GAP_STEP_DP - 1,
+                    )
+                }
             }
 
             HorizontalDivider()
@@ -296,6 +331,28 @@ private fun Section(title: String) = Text(
     color = MaterialTheme.colorScheme.primary,
     modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
 )
+
+/** The slider moves the suggestion row this many dp at a time. */
+private const val GAP_STEP_DP = 4
+
+private val SUGGESTION_POSITIONS = listOf(
+    SuggestionPosition.AUTO to "Above the field, or below when there's no room",
+    SuggestionPosition.ABOVE to "Always above the field",
+    SuggestionPosition.BELOW to "Always below the field",
+)
+
+@Composable
+private fun Choice(label: String, selected: Boolean, onSelect: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .selectable(selected = selected, onClick = onSelect, role = Role.RadioButton)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(label, Modifier.padding(start = 12.dp))
+    }
+}
 
 @Composable
 private fun Toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
