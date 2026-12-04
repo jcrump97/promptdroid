@@ -40,12 +40,13 @@ export const LINE_RULES = [
   // The signing backup's own lines (scripts/create-signing-key.sh writes "Keystore password: <value>"),
   // unquoted, pasted anywhere. A shell variable or placeholder ($pass, <...>, {...}) is not a value.
   { name: 'keystore or key password', pattern: /\b(?:[Kk]eystore|KEYSTORE|[Ss]tore|STORE|[Kk]ey|KEY)\s+(?:[Pp]assword|PASSWORD)\s*[:=]\s*(?![$<{%`'"(])(?![A-Z][A-Z0-9_]*(?![\w.]))\S{8,}/ },
-  // This project's own names for the signing passwords, given an unquoted value: an env file or `export`
-  // (TH_KEYSTORE_PASSWORD=...), Gradle (storePassword ...) or keytool (-storepass ...). A variable, a lookup
-  // (System.getenv, providers, findProperty), keytool's :env/:file forms or an ALL_CAPS name is not a value.
+  // This project's own names for the signing passwords given a literal value: an env file or `export`
+  // (TH_KEYSTORE_PASSWORD=...), Gradle (storePassword = ...) or keytool (-storepass ...). The value must be one
+  // token of letters and digits running to the end of the word, so a variable ($pass), a lookup or expression
+  // (System.getenv(...), props["..."], another property's name) and prose never count.
   {
     name: 'signing password',
-    pattern: /(?<![\w-])(?:TH_KEYSTORE_PASSWORD|TH_KEY_PASSWORD|storePassword|keyPassword|-(?:src|dest)?storepass|-(?:src|dest)?keypass)(?![\w:])(?:\s*[=:]\s*|\s+)(?![$<{%`'"(\-]|System\.|providers\.|project\.|findProperty|env\b)(?![A-Z][A-Z0-9_]*(?![\w.]))\S{8,}/,
+    pattern: /(?:(?<![\w-])(?:TH_KEYSTORE_PASSWORD|TH_KEY_PASSWORD|storePassword|keyPassword)\s*[=:]\s*|(?<![\w-])-(?:src|dest)?(?:storepass|keypass)\s+)(?=\S*\d)(?=\S*[A-Za-z])[^\s"'`$(){}[\]<>,;]{8,}(?=\s|$)/,
   },
   // A Java keystore starts with FE ED FE ED, which base64 encodes as /u3+7Q.
   { name: 'base64 Java keystore', pattern: /\/u3\+7Q[A-Za-z0-9+/]{20,}/ },
