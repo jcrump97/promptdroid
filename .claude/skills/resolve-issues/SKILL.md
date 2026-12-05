@@ -29,7 +29,7 @@ Group the remaining issues into pull requests:
 - Issues that change the same files go in the same PR, so two open PRs never edit the same code. `documentation/AUDIT_LEDGER.md` is the exception: every PR adds rows to it.
 - Order commits inside a PR so that each builds on the last (a narrowing fix before the fix that extends the same rule).
 - Order the PRs: release and CI safety first, then fixes that make the tests reliable, then the rest. A PR that needs an on-device test can be built alongside the others but merges only after that test.
-- Write the plan down before building, in the first PR's description, where GitHub keeps each edit: each PR, the issues it closes, whether it needs an on-device test, its commit order, and the merge order. An issue added to it after work on it started is not covered by **Issue PR merge**.
+- Write the plan down before building, in the first PR's description, where GitHub keeps each edit: each PR, the issues it closes, its commit order, and the merge order. An issue added to it after work on it started is not covered by **Issue PR merge**.
 
 ## 3. Build each PR
 
