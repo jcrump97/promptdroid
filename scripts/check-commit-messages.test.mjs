@@ -249,6 +249,12 @@ test('AGENTS.md and the issue skill agree on issue work', () => {
     "the issue skill's triage asks the maintainer about any issue that isn't a bug or documentation",
   );
   assert.match(claude, /`\/resolve-issues`/, 'CLAUDE.md points at the issue skill');
+  // The ledger row for removing the no-ask merge names the issues that must come before one returns.
+  const ledger = readFileSync(join(root, 'documentation', 'AUDIT_LEDGER.md'), 'utf8');
+  const removal = ledger.split('\n').find((line) => line.startsWith("| `(doc) Every merge needs the maintainer's yes; the no-ask merge rule is removed`"));
+  assert.ok(removal, 'the ledger records the removal of the no-ask merge');
+  assert.match(removal, /#86/, 'it names #86, keeping the release key off main builds');
+  assert.match(removal, /#87/, 'it names #87, the CI check on which files a PR changes');
 });
 
 test('a placeholder item is not a recorded review', () => {
