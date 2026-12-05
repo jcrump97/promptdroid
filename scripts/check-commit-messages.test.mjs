@@ -194,8 +194,9 @@ const ISSUE_PR_MERGE =
   "closes was opened before the PR's first commit. An agent may merge an issue PR without asking the maintainer " +
   "once it is merge-ready (**Merge-ready** above), its branch contains the latest commit of `main`, and its last " +
   "fresh-session review covers its head commit and found nothing. Any other pull request still needs the " +
-  "maintainer's yes, and so does any change to AGENTS.md, CLAUDE.md, a skill, a workflow in `.github/workflows/` " +
-  "or a check script (`scripts/check-*.mjs`), even in an issue PR.";
+  "maintainer's yes, and so does any change to AGENTS.md, CLAUDE.md, or anything under `.claude/` (the skills), " +
+  "`.github/` or `scripts/` (workflows, release and check scripts and their tests, the release certificate pin, " +
+  "templates), even in an issue PR.";
 
 test('AGENTS.md and the issue skill agree on issue work', () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
