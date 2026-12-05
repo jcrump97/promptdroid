@@ -191,8 +191,9 @@ const ISSUE_WORK =
 const ISSUE_PR_MERGE =
   "n issue PR is one whose every commit other than a merge from `main` either closes an open issue that **Issue " +
   "work** covers, named in a `Closes #N` line, or fixes a finding from that PR's own review, and each issue it " +
-  "closes was opened before the PR's first commit. An agent may merge an issue PR without asking the maintainer " +
-  "once it is merge-ready (**Merge-ready** above), its branch contains the latest commit of `main`, and its last " +
+  "closes was opened before the PR itself (by the `createdAt` GitHub gives each) and by the maintainer, not by " +
+  "the session doing the work. An agent may merge an issue PR without asking the maintainer once it is " +
+  "merge-ready (**Merge-ready** above), its branch contains the latest commit of `main`, and its last " +
   "fresh-session review covers its head commit and found nothing, and every finding from every round was fixed in " +
   "the PR, none left to an issue. Any other pull request still needs the maintainer's yes, and so does any change " +
   "to AGENTS.md, CLAUDE.md, or anything under `.claude/` (the skills), `.github/` or `scripts/` (workflows, " +
