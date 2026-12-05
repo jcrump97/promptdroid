@@ -192,13 +192,13 @@ const ISSUE_PR_MERGE =
   "n issue PR is one whose every commit, other than a merge from `main` that brings in only `main`'s commits and " +
   "the resolution of their conflicts, either closes an open issue that **Issue work** covers, named in a `Closes " +
   "#N` line, or fixes a finding from that PR's own review, and each issue it closes was opened before the PR " +
-  "itself (by the `createdAt` GitHub gives each) and by the maintainer, not by the session doing the work. An " +
-  "agent may merge an issue PR without asking the maintainer once it is merge-ready (**Merge-ready** above), " +
-  "every file it changes is under `app/src/`, `engine/src/` or `documentation/`, its branch contains the latest " +
-  "commit of `main`, and its last fresh-session review covers its head commit and found nothing, and every " +
-  "finding from every round was fixed in the PR, none left to an issue. Any other pull request still needs the " +
-  "maintainer's yes, and so does an issue PR that changes any other file (workflows, scripts, Gradle files, " +
-  "AGENTS.md, CLAUDE.md, skills, or a folder added later).";
+  "itself (by the `createdAt` GitHub gives each) and was listed in the written plan (`/resolve-issues`, Plan) " +
+  "before work on it started. An agent may merge an issue PR without asking the maintainer once it is merge-ready " +
+  "(**Merge-ready** above), every file it changes is under `app/src/`, `engine/src/` or `documentation/`, its " +
+  "branch contains the latest commit of `main`, and its last fresh-session review covers its head commit and " +
+  "found nothing, and every finding from every round was fixed in the PR, none left to an issue. Any other pull " +
+  "request still needs the maintainer's yes, and so does an issue PR that changes any other file (workflows, " +
+  "scripts, Gradle files, AGENTS.md, CLAUDE.md, skills, or a folder added later).";
 
 test('AGENTS.md and the issue skill agree on issue work', () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
