@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkMessage, checkPrBody, checkPrReviews, checkPrTitle } from './check-commit-messages.mjs';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -210,6 +210,24 @@ test('AGENTS.md and the issue skill agree on issue work', () => {
     'every merge needs the maintainer\'s yes, with no exception',
   );
   assert.equal(lines.filter((line) => line.includes('**Issue work**:')).length, 1, 'AGENTS.md has one Issue work rule');
+  // No line in the rules or any skill lets an agent merge without the maintainer's yes. A grant is caught by its
+  // phrase, or, however it is reworded, by a sentence that speaks of merging and of doing without something.
+  const grants = /\bmay merge\b|\bcan merge\b|without asking|merge on (its|their) own|self-merge|merges? itself/i;
+  const waives = /\b(without|no|skip\w*|bypass\w*|waive\w*|exempt\w*|needs? not|needn't|not needed|isn't needed|unless|except)\b/i;
+  const grantsMerge = (line) =>
+    grants.test(line) || line.split(/(?<=[.;:])\s+/).some((sentence) => /\bmerg/i.test(sentence) && waives.test(sentence));
+  for (const example of ['- Agents may merge any PR under 50 lines.', '- An agent merges a PR under 50 lines with no merge ask.']) {
+    assert.ok(grantsMerge(example), `a grant is caught: ${example}`);
+  }
+  const skillsDir = join(root, '.claude', 'skills');
+  const rules = [['AGENTS.md', agents], ['CLAUDE.md', claude],
+    ...readdirSync(skillsDir).map((d) => [`skill ${d}`, readFileSync(join(skillsDir, d, 'SKILL.md'), 'utf8')])];
+  for (const [name, text] of rules) {
+    for (const line of text.split('\n').map((l) => l.trimEnd())) {
+      if (line === "- **Merge needs the maintainer's yes.** Agents never merge on their own.") continue;
+      assert.ok(!grantsMerge(line), `${name} lets an agent merge without the maintainer's yes: ${line}`);
+    }
+  }
   assert.equal(
     skill.split('\n').find((line) => line.startsWith('7. '))?.trimEnd(),
     "7. Every merge needs the maintainer's yes (AGENTS.md §3). Put the PR to the maintainer only when the **Merge-ready** " +
