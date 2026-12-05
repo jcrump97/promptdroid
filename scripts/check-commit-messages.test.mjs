@@ -220,6 +220,21 @@ test('AGENTS.md and the issue skill agree on issue work', () => {
     'the merge rule names its one exception and no other',
   );
   assert.ok(lines.includes(`- **Issue PR merge**: A${ISSUE_PR_MERGE}`), 'AGENTS.md states the Issue PR merge rule exactly');
+  // One statement of each rule, and no other line anywhere in the rules that lets an agent merge without asking.
+  assert.equal(lines.filter((line) => line.includes('**Issue PR merge**:')).length, 1, 'AGENTS.md has one Issue PR merge rule');
+  assert.equal(lines.filter((line) => line.includes('**Issue work**:')).length, 1, 'AGENTS.md has one Issue work rule');
+  const grants = /\bmay merge\b|\bcan merge\b|without asking|merge on (its|their) own|self-merge|merges? itself/i;
+  const allowed = new Set([
+    "- **Merge needs the maintainer's yes.** Agents never merge on their own, except as **Issue PR merge** allows.",
+    `- **Issue PR merge**: A${ISSUE_PR_MERGE}`,
+    `7. Merge only as AGENTS.md §3 allows. Its **Issue PR merge** rule, which this restates word for word: a${ISSUE_PR_MERGE} ` +
+      'Otherwise put the PR to the maintainer only when the **Merge-ready** rule holds, and merge only on their yes.',
+  ]);
+  for (const [name, text] of [['AGENTS.md', agents], ['CLAUDE.md', claude], ['the issue skill', skill]]) {
+    for (const line of text.split('\n').map((l) => l.trimEnd())) {
+      if (grants.test(line)) assert.ok(allowed.has(line), `${name} lets an agent merge without asking outside Issue PR merge: ${line}`);
+    }
+  }
   const skillMerge = skill.split('\n').find((line) => line.startsWith('7. Merge'));
   assert.equal(
     skillMerge?.trimEnd(),
