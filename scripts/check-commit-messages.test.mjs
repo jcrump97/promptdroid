@@ -184,8 +184,10 @@ const ISSUE_WORK =
   "for its goal, limits, done-when or out-of-scope. That work adds no feature beyond the issue, and a new " +
   "dependency or a change to a repository setting still needs the maintainer's yes, whatever the issue says. Any " +
   "other issue, an `enhancement` included, still needs its goal, limits, done-when and out-of-scope from the " +
-  "maintainer before work starts. This waives no other rule: a tag, a release or any other change that cannot be " +
-  "undone still needs the maintainer's yes, and so does every merge.";
+  "maintainer before work starts. This waives no other rule. A one-way change (the repository's visibility, a " +
+  "release or a tag, a signing key or a secret, a history rewrite, or a delete) always waits for its pre-flight, " +
+  "which states to the maintainer exactly what will change and whether it can be undone, and then for the " +
+  "maintainer's explicit yes. Every merge needs the maintainer's yes too.";
 
 test('AGENTS.md and the issue skill agree on issue work', () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
