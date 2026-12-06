@@ -211,12 +211,32 @@ test('AGENTS.md and the issue skill agree on issue work', () => {
   );
   assert.equal(lines.filter((line) => line.includes('**Issue work**:')).length, 1, 'AGENTS.md has one Issue work rule');
   // No line in the rules or any skill lets an agent merge without the maintainer's yes. A grant is caught by its
-  // phrase, or, however it is reworded, by a sentence that speaks of merging and of doing without something.
+  // phrase; by a sentence that speaks of merging and of doing without something; or, however plainly it is
+  // reworded, by any mention of merging that is neither a plain noun ("before merge", "the merge order", "merge
+  // `main` into the branch") nor in a sentence that ties the merge to the maintainer's yes.
   const grants = /\bmay merge\b|\bcan merge\b|without asking|merge on (its|their) own|self-merge|merges? itself/i;
   const waives = /\b(without|no|skip\w*|bypass\w*|waive\w*|exempt\w*|needs? not|needn't|not needed|isn't needed|unless|except)\b/i;
+  const tiedToYes = /maintainer's yes|their yes|never merge|put to the maintainer for merge|maintainer is asked to merge/i;
+  const plainNoun = new RegExp(
+    [
+      'before (the )?merg(e|ing)\\b', 'after the merge\\b', 'the last merge from `main`', 'every merge or rebase from `main`',
+      'the merge order', 'merge `main` into the branch', 'ready to merge\\b', 'ask for a merge\\b', '\\*\\*Merge-ready\\*\\*',
+      '\\*\\*Merge needs',
+    ].join('|'),
+    'gi',
+  );
+  const looseMerge = (sentence) => !tiedToYes.test(sentence) && /\bmerg/i.test(sentence.replace(plainNoun, ''));
   const grantsMerge = (line) =>
-    grants.test(line) || line.split(/(?<=[.;:])\s+/).some((sentence) => /\bmerg/i.test(sentence) && waives.test(sentence));
-  for (const example of ['- Agents may merge any PR under 50 lines.', '- An agent merges a PR under 50 lines with no merge ask.']) {
+    grants.test(line) ||
+    line.split(/(?<=[.;:!?])\s+/).some((sentence) => (/\bmerg/i.test(sentence) && waives.test(sentence)) || looseMerge(sentence));
+  for (const example of [
+    '- Agents may merge any PR under 50 lines.',
+    '- An agent merges a PR under 50 lines with no merge ask.',
+    '- Agents merge PRs under 50 lines.',
+    '- Small PRs merge once CI is green.',
+    '- A docs-only PR is merged by the agent.',
+    '- Claude merges bug fixes after review.',
+  ]) {
     assert.ok(grantsMerge(example), `a grant is caught: ${example}`);
   }
   const skillsDir = join(root, '.claude', 'skills');
