@@ -255,6 +255,7 @@ test('AGENTS.md and the issue skill agree on issue work', () => {
   assert.ok(removal, 'the ledger records the removal of the no-ask merge');
   assert.match(removal, /#86/, 'it names #86, keeping the release key off main builds');
   assert.match(removal, /#87/, 'it names #87, the CI check on which files a PR changes');
+  assert.match(removal, /check of build step 5/, 'it records that the check of /resolve-issues build step 5 was dropped');
 });
 
 test('a placeholder item is not a recorded review', () => {
