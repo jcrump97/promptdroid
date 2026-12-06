@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { allowedPermissions, checkApk, normalizeFingerprint, parseApksigner, parseBadging, readPinnedFingerprint } from './verify-apk.mjs';
 
 const RELEASE = 'c4e7e8191e743800eaecb476e71a413310e0f4569a6f6eb6659716628777c701';
@@ -139,4 +140,53 @@ test('a release in apksigner --verbose output, one line per scheme, is read', ()
   assert.deepEqual(checkApk({ signed: true, apksigner: verbose(['V2', 'V3']), badging: badging(), pinned: RELEASE }), []);
   const other = checkApk({ signed: true, apksigner: verbose(['V2'], OTHER), badging: badging(), pinned: RELEASE });
   assert.match(other.join('\n'), /not the release certificate/);
+});
+
+// One signer reported, but certificate lines that can't be read, or two different certificates: the message names
+// both counts, so a format change in apksigner's output doesn't read as a signing problem (issue #81).
+test('the one-signer failure names the signer count and the certificate count separately', () => {
+  const unreadable = verbose(['V2']).replace(/^V2 Signer: certificate SHA-256 digest: .*$/m, 'V2 Signer (minSdkVersion=33): certificate SHA-256 digest: ' + RELEASE);
+  const none = checkApk({ signed: true, apksigner: unreadable, badging: badging(), pinned: RELEASE }).join('\n');
+  assert.match(none, /apksigner reports 1 signer/);
+  assert.match(none, /read 0 signer certificates \(expected 1\)/);
+  assert.match(none, /output format may have changed/);
+  assert.doesNotMatch(none, /found 1\)/);
+  const two = verbose(['V2']) + verbose(['V3'], OTHER).split('\n').filter((l) => l.startsWith('V3 Signer')).join('\n') + '\n';
+  assert.match(checkApk({ signed: true, apksigner: two, badging: badging(), pinned: RELEASE }).join('\n'), /read 2 signer certificates \(expected 1\)/);
+  const zero = checkApk({ signed: true, apksigner: apksigner([]), badging: badging(), pinned: RELEASE }).join('\n');
+  assert.match(zero, /apksigner reports 0 signers/);
+});
+
+// CI pins build-tools (BUILD_TOOLS in .github/workflows/build.yml), so apksigner's output only changes when that
+// does (issue #82). This is build-tools 36.0.0's real `apksigner verify --verbose --print-certs` output for a debug
+// build, copied as printed: bumping the pinned version means replacing it with the new version's output.
+const PINNED_BUILD_TOOLS = '36.0.0';
+const DEBUG_CERT = '17c130e9f4040fdfbe1f560c489863e1298c219357e179a7a4209fa348b6f821';
+const APKSIGNER_36_0_0 = `Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: C=US, O=Android, CN=Android Debug
+Signer #1 certificate SHA-256 digest: ${DEBUG_CERT}
+Signer #1 certificate SHA-1 digest: 2a08e05f88cb1d7410a54bd94c44dc0e607c669e
+Signer #1 certificate MD5 digest: 7ee90b51f4d305d03e4505a8afd613c9
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 2048
+Signer #1 public key SHA-256 digest: a6a98ae45760db682463999e3e928e7acade39888aa44779920ecebd803dc757
+Signer #1 public key SHA-1 digest: de412bf371671bcc6f28a0a0cf149e2f71250741
+Signer #1 public key MD5 digest: b2abdfa6f5f17595b65c48a85f3fc2cc
+`;
+
+test('CI pins the build-tools whose real apksigner output is read here', () => {
+  const workflow = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '.github', 'workflows', 'build.yml'), 'utf8');
+  const pinned = /^\s*BUILD_TOOLS: '([\d.]+)'\s*$/m.exec(workflow)?.[1];
+  assert.equal(pinned, PINNED_BUILD_TOOLS, 'build.yml pins the build-tools version this fixture came from');
+  assert.doesNotMatch(workflow, /build-tools\/\*/, 'the APK check no longer picks whatever build-tools the runner has');
+  assert.match(workflow, /tools="\$ANDROID_HOME\/build-tools\/\$BUILD_TOOLS"/);
+  assert.deepEqual(parseApksigner(APKSIGNER_36_0_0), { verified: true, signers: 1, digests: [DEBUG_CERT] });
+  assert.deepEqual(checkApk({ signed: true, apksigner: APKSIGNER_36_0_0, badging: badging(), pinned: DEBUG_CERT }), []);
 });
