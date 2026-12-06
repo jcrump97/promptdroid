@@ -210,42 +210,51 @@ test('AGENTS.md and the issue skill agree on issue work', () => {
     'every merge needs the maintainer\'s yes, with no exception',
   );
   assert.equal(lines.filter((line) => line.includes('**Issue work**:')).length, 1, 'AGENTS.md has one Issue work rule');
-  // No line in the rules or any skill lets an agent merge without the maintainer's yes. A grant is caught by its
-  // phrase; by a sentence that speaks of merging and of doing without something; or, however plainly it is
-  // reworded, by any mention of merging that is neither a plain noun ("before merge", "the merge order", "merge
-  // `main` into the branch") nor in a sentence that ties the merge to the maintainer's yes.
-  const grants = /\bmay merge\b|\bcan merge\b|without asking|merge on (its|their) own|self-merge|merges? itself/i;
-  const waives = /\b(without|no|skip\w*|bypass\w*|waive\w*|exempt\w*|needs? not|needn't|not needed|isn't needed|unless|except)\b/i;
-  const tiedToYes = /maintainer's yes|their yes|never merge|put to the maintainer for merge|maintainer is asked to merge/i;
-  const plainNoun = new RegExp(
-    [
-      'before (the )?merg(e|ing)\\b', 'after the merge\\b', 'the last merge from `main`', 'every merge or rebase from `main`',
-      'the merge order', 'merge `main` into the branch', 'ready to merge\\b', 'ask for a merge\\b', '\\*\\*Merge-ready\\*\\*',
-      '\\*\\*Merge needs',
-    ].join('|'),
-    'gi',
-  );
-  const looseMerge = (sentence) => !tiedToYes.test(sentence) && /\bmerg/i.test(sentence.replace(plainNoun, ''));
-  const grantsMerge = (line) =>
-    grants.test(line) ||
-    line.split(/(?<=[.;:!?])\s+/).some((sentence) => (/\bmerg/i.test(sentence) && waives.test(sentence)) || looseMerge(sentence));
+  // No line in the rules or any skill lets an agent merge without the maintainer's yes. Every sentence in them that
+  // speaks of merging must be one of these, word for word, so any new wording fails here until the maintainer
+  // approves it (this file is a check script's test). Phrase and word lists were tried first and each missed a
+  // rewording (PR 84 review, rounds 6 to 8).
+  const ready = `${MERGE_READY_PARTS[0]}: ${MERGE_READY_PARTS.slice(1, 5).join('; ')}.`;
+  const approvedMergeSentences = new Set([
+    '- **Fresh-session review**: Every pull request is reviewed before merge by a person or a session that did not write it (`/review-pr <number>` in a new Claude Code session).',
+    'Reviewers and authors update it as rounds happen; it is complete before the maintainer is asked to merge.',
+    "- **Merge needs the maintainer's yes.** Agents never merge on their own.",
+    `- **Merge-ready**: A pull request is put to the maintainer for merge ${ready}`,
+    `${MERGE_READY_PARTS[5]}.`,
+    "Every merge needs the maintainer's yes too.",
+    'A PR that needs an on-device test can be built alongside the others but is put to the maintainer for merge only after that test.',
+    '- Write the plan down before building: each PR, the issues it closes, its commit order, and the merge order.',
+    'Fix every finding on the same PR, each with a test, before merge.',
+    'Review again after the fixes, and after the last merge from `main`.',
+    'Before the merge, merge `main` into the branch.',
+    "Every merge needs the maintainer's yes (AGENTS.md §3).",
+    'Put the PR to the maintainer only when the **Merge-ready** rule holds, and merge only on their yes.',
+    'After the merge, check that each `Closes #N` issue closed, then go on to the next PR.',
+    'Use for "review PR 3", "/review-pr 3", or before merging any pull request.',
+    'Mark which must be fixed before merge (wrong behaviour, a broken README promise, a privacy or safety problem, anything that leaves `main` worse).',
+    '- If the author does not fix a must-fix finding in the PR, the author files it as an issue before merge.',
+    'Finish with a short report: the verdict (ready to merge, or what must change first), the findings by severity, and the issue numbers.',
+    'A clean review is not the same as the PR being ready to merge.',
+    `AGENTS.md §3's **Merge-ready** rule, which this restates word for word: a pull request is put to the maintainer for merge ${ready}`,
+  ]);
+  const unapprovedMerge = (line) =>
+    line.trimEnd().split(/(?<=[.!?])\s+/).filter((sentence) => /merg/i.test(sentence) && !approvedMergeSentences.has(sentence));
   for (const example of [
     '- Agents may merge any PR under 50 lines.',
     '- An agent merges a PR under 50 lines with no merge ask.',
     '- Agents merge PRs under 50 lines.',
     '- Small PRs merge once CI is green.',
-    '- A docs-only PR is merged by the agent.',
-    '- Claude merges bug fixes after review.',
+    '- Agents merge docs-only PRs and then ask for their yes.',
+    '- Agents never merge on Fridays and merge freely otherwise.',
   ]) {
-    assert.ok(grantsMerge(example), `a grant is caught: ${example}`);
+    assert.equal(unapprovedMerge(example).length, 1, `a new sentence about merging is caught: ${example}`);
   }
   const skillsDir = join(root, '.claude', 'skills');
   const rules = [['AGENTS.md', agents], ['CLAUDE.md', claude],
     ...readdirSync(skillsDir).map((d) => [`skill ${d}`, readFileSync(join(skillsDir, d, 'SKILL.md'), 'utf8')])];
   for (const [name, text] of rules) {
-    for (const line of text.split('\n').map((l) => l.trimEnd())) {
-      if (line === "- **Merge needs the maintainer's yes.** Agents never merge on their own.") continue;
-      assert.ok(!grantsMerge(line), `${name} lets an agent merge without the maintainer's yes: ${line}`);
+    for (const line of text.replace(/\r\n/g, '\n').split('\n')) {
+      assert.deepEqual(unapprovedMerge(line), [], `${name} speaks of merging in words not approved here`);
     }
   }
   assert.equal(
