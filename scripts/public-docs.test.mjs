@@ -126,3 +126,12 @@ test('AGENTS.md ships a release when its milestone has no blockers left, and say
   assert.match(rule, /`Next` or `Later`/);
   assert.match(rule, /pre-flight and the maintainer's yes/);
 });
+
+test('AGENTS.md gives every issue a milestone, ages old bugs into blockers, and names the weekly digest', () => {
+  const rule = read('AGENTS.md').split(/\r?\n/).find((l) => l.startsWith('- **Backlog**'));
+  assert.ok(rule, 'AGENTS.md has a Backlog rule');
+  assert.match(rule, /Every issue gets a milestone when it is triaged \(a release's, `Next` or `Later`\), never none/);
+  assert.match(rule, /`bug` or `documentation` issue still open through two published releases becomes a blocker for the next release/);
+  assert.match(rule, /weekly backlog digest/);
+  assert.match(rule, /without a milestone and any nearing that limit/);
+});
