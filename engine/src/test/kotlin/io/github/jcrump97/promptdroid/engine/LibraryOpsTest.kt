@@ -20,10 +20,15 @@ class LibraryOpsTest {
                 Snippet(id = "b", keyword = "addr,NS", templates = listOf("x")),
                 Snippet(id = "c", keyword = ",nsx", templates = listOf("x")),
                 Snippet(id = "d", keyword = ",sig", templates = listOf("x")),
+                Snippet(id = "e", keyword = ",N", templates = listOf("x")),
+                Snippet(id = "f", keyword = ",", templates = listOf("x")),
+                Snippet(id = "g", keyword = "ns", templates = listOf("x")),
             ),
         )
-        // Only ,ns itself: addr,NS has no space before its comma, so typing it never runs the action.
-        assertEquals(setOf("a"), LibraryOps.shadowedByActions(lib))
+        // ,ns itself never expands. ,n and , expand while ,ns is typed, before it is complete, so the
+        // action can't run. addr,NS has no space before its comma, so typing it never runs the action,
+        // and ns waits for ,ns (KeywordIndex), so neither clashes.
+        assertEquals(setOf("a", "e", "f"), LibraryOps.shadowedByActions(lib))
         assertEquals(emptySet<String>(), LibraryOps.shadowedByActions(base))
     }
 

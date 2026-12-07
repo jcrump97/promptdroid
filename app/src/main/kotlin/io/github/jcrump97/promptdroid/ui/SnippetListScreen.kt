@@ -164,7 +164,7 @@ fun SnippetListScreen(
                             "${s.templates.size} versions".takeIf { s.templates.size > 1 },
                             "off".takeIf { !s.enabled },
                             "duplicate keyword".takeIf { s.keyword in duplicates },
-                            "never expands: ,ns is built in".takeIf { s.id in shadowed },
+                            "clashes with built-in ,ns".takeIf { s.id in shadowed },
                         )
                         if (parts.isNotEmpty()) Text(parts.joinToString(" · "))
                     },

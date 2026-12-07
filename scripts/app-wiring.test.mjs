@@ -90,9 +90,11 @@ test('a ,ns draft is held once in saved state, by the editor', () => {
 test('a snippet an action shadows is marked in the list and warned about in the editor', () => {
   const list = read(`${app}/ui/SnippetListScreen.kt`);
   assert.match(list, /val shadowed = remember\(lib\) \{ LibraryOps\.shadowedByActions\(lib\) \}/);
-  assert.match(list, /"never expands: ,ns is built in"\.takeIf \{ s\.id in shadowed \}/);
+  assert.match(list, /"clashes with built-in ,ns"\.takeIf \{ s\.id in shadowed \}/);
   const editor = read(`${app}/ui/SnippetEditorScreen.kt`);
   assert.match(editor, /so it never expands\. Pick another keyword\."\s*\.takeIf \{ Actions\.isReservedKeyword\(keyword\.trim\(\)\) \}/);
+  // A keyword like the start of ,ns (,n or ,) expands first, so the action can't run.
+  assert.match(editor, /"This expands while ,ns is typed, so the built-in ,ns action can't run\."\s*\.takeIf \{ Actions\.clashesWithAction\(keyword\.trim\(\)\) \}/);
 });
 
 test('the service and ARCHITECTURE.md say how ,ns keeps snippets out of its way, not that none can shadow it', () => {
