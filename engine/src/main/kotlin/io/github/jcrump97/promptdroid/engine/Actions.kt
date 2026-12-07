@@ -36,7 +36,7 @@ object Actions {
         Action(
             ActionKind.NEW_SNIPPET,
             ",ns",
-            "Typed after some text, opens the editor to save that text as a new snippet",
+            "Typed after some text with a space before and after it, opens the editor to save that text as a new snippet",
         ),
     )
 
@@ -51,21 +51,25 @@ object Actions {
     fun isReservedKeyword(keyword: String): Boolean = keywords.any { keyword.lowercase().endsWith(it) }
 
     /**
-     * Returns the longest action keyword that ends exactly at [cursor], or null. Action keywords
-     * don't start with a letter or digit, so no word boundary is asked for (see
-     * [KeywordIndex.isBoundary]).
+     * Returns the longest action keyword with whitespace on both sides whose following whitespace
+     * ends exactly at [cursor], or null: an action runs when the space after its keyword is typed.
+     * The start of the field counts as whitespace before it, so `,ns ` alone matches, but text such
+     * as `Sydney,NSW` or `milk,ns ` never does. Case is ignored. The match's [ActionMatch.end] is
+     * [cursor], so the space typed after the keyword leaves the field with it.
      */
     fun match(text: CharSequence, cursor: Int = text.length): ActionMatch? {
-        if (cursor <= 0 || cursor > text.length) return null
+        if (cursor < 2 || cursor > text.length || !text[cursor - 1].isWhitespace()) return null
+        val kwEnd = cursor - 1
         var best: Action? = null
         for (action in all) {
             val kw = action.keyword
-            if (kw.length > cursor) continue
-            val start = cursor - kw.length
+            if (kw.length > kwEnd) continue
+            val start = kwEnd - kw.length
             if (!text.regionMatches(start, kw, 0, kw.length, ignoreCase = true)) continue
+            if (start > 0 && !text[start - 1].isWhitespace()) continue
             if (best == null || kw.length > best.keyword.length) best = action
         }
-        return best?.let { ActionMatch(it, cursor - it.keyword.length, cursor) }
+        return best?.let { ActionMatch(it, kwEnd - it.keyword.length, cursor) }
     }
 
     /**

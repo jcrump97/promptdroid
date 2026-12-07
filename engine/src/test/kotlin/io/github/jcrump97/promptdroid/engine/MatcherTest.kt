@@ -9,6 +9,14 @@ class MatcherTest {
     private fun s(kw: String, vararg t: String, cs: Boolean = false, wb: Boolean = true, uses: Int = 0, enabled: Boolean = true) =
         Snippet(id = kw, keyword = kw, templates = t.toList().ifEmpty { listOf("x") }, caseSensitive = cs, wordBoundary = wb, useCount = uses, enabled = enabled)
 
+    @Test fun aSnippetKeyedLikeAnActionNeverExpands() {
+        // ,ns waits for the space after it, so a snippet keyed ,ns would expand on the s first and the
+        // action could never run. An old or restored one stays in the library but isn't indexed.
+        val index = KeywordIndex(listOf(Snippet(id = "a", keyword = ",NS", templates = listOf("x")), Snippet(id = "b", keyword = ",sig", templates = listOf("y"))))
+        assertNull(index.match(" ,ns"))
+        assertEquals("b", index.match(" ,sig")?.snippet?.id)
+    }
+
     @Test fun matchesKeywordAtCursor() {
         val idx = KeywordIndex(listOf(s(",thx", "Thanks!")))
         val m = idx.match("ok ,thx")!!

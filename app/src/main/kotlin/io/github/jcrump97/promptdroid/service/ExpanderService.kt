@@ -192,7 +192,7 @@ class ExpanderService : AccessibilityService() {
                 val plan = when (val result = Actions.planNewSnippet(text, action, PendingDrafts.editorOpen)) {
                     is NewSnippetPlan -> result
                     NewSnippetRefusal.NO_TEXT -> {
-                        toast("Type some text, then ,ns, to save it as a snippet")
+                        toast("Type some text, then ,ns with a space before and after it, to save it as a snippet")
                         return
                     }
                     NewSnippetRefusal.TOO_LONG -> {

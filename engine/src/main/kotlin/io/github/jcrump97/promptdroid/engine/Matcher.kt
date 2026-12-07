@@ -37,7 +37,11 @@ data class Suggestion(
  * Finds keywords and suggestions in typed text. Build one per library version; it is immutable.
  */
 class KeywordIndex(snippets: List<Snippet>) {
-    private val active: List<Snippet> = snippets.filter { it.enabled && it.keyword.isNotEmpty() }
+    // A snippet keyed like an action (`,ns`) is left out: the action waits for the space after its
+    // keyword, so the snippet would expand first and the action could never run.
+    private val active: List<Snippet> = snippets.filter {
+        it.enabled && it.keyword.isNotEmpty() && it.keyword.lowercase() !in Actions.keywords
+    }
 
     /** Snippets grouped by the lower-cased last character of their keyword. */
     private val byLastChar: Map<Char, List<Snippet>> =

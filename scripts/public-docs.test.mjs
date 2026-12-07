@@ -117,16 +117,16 @@ test('the rules and SECURITY.md say exactly what may be asked for and sent (#72,
   }
 });
 
-test('the README says what ,ns does: no space needed, and a message when there is no text', () => {
+test('the README says what ,ns does: a space on each side, and a message when there is no text', () => {
   const bullet = /^- \*\*Actions\*\*.*$/m.exec(read('README.md'))[0];
-  // An action keyword starts with a comma, so it needs no space before it (ActionsTest: "milk,ns").
-  assert.doesNotMatch(bullet, /Type a space/);
-  assert.ok(bullet.includes('`milk,ns` works'));
+  // Actions.match asks for whitespace (or the field's start) before ,ns and a typed space after it.
+  assert.ok(bullet.includes('with a space before it (or a new line, or nothing at the start of the field) and a space after it'));
+  assert.ok(bullet.includes('removes `,ns` and that space'));
   // With no other text the service shows a message (NewSnippetRefusal.NO_TEXT); it doesn't do nothing.
   assert.doesNotMatch(bullet, /does nothing/);
   assert.match(bullet, /shows a message asking for some text first/);
   const service = read('app/src/main/kotlin/io/github/jcrump97/promptdroid/service/ExpanderService.kt');
-  assert.match(service, /NO_TEXT -> \{\s*toast\("Type some text, then ,ns, to save it as a snippet"\)/);
+  assert.match(service, /NO_TEXT -> \{\s*toast\("Type some text, then ,ns with a space before and after it, to save it as a snippet"\)/);
 });
 
 test('the README says action keywords ignore Match case exactly', () => {
@@ -155,9 +155,9 @@ test('ARCHITECTURE.md repeats no word twice in a row', () => {
   assert.deepEqual(doubled, []);
 });
 
-test('the README warns that ,ns fires inside other text', () => {
+test('the README says ,ns never fires inside other text', () => {
   const bullet = /^- \*\*Actions\*\*.*$/m.exec(read('README.md'))[0];
-  // Actions.match needs no boundary and ignores case (ActionsTest: "Sydney,NS").
-  assert.ok(bullet.includes('`,ns` also fires inside other text: typing `Sydney,NSW` runs it at `,NS`, before the `W`.'));
-  assert.ok(bullet.includes('(`Sydney, NSW`)'));
+  // Actions.match asks for a space on each side (ActionsTest: "Sydney,NSW " and "milk,ns " don't match).
+  assert.ok(bullet.includes('Without a space on each side it never runs, so text such as `Sydney,NSW` or `milk,ns` is typed as it is.'));
+  assert.doesNotMatch(bullet, /also fires inside other text/);
 });
