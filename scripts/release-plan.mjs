@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 /**
- * Decides what a Build workflow run makes and publishes, before anything is built:
- * the version name, the APK's file name, and whether the APK becomes a GitHub Release (a v* tag) or
- * replaces the main pre-release (a push to main).
+ * Decides what a Build workflow job makes and publishes, before anything is built: the version name, the
+ * APK's file name, and whether the APK becomes a GitHub Release.
  *
- *   GITHUB_REF=refs/tags/v1.2.0 GITHUB_EVENT_NAME=push GITHUB_RUN_NUMBER=57 SIGNED=true node scripts/release-plan.mjs
+ *   PLAN_JOB=test GITHUB_REF=refs/heads/main GITHUB_EVENT_NAME=push GITHUB_RUN_NUMBER=57 node scripts/release-plan.mjs
+ *   PLAN_JOB=release GITHUB_REF=refs/tags/v1.2.0 GITHUB_RUN_NUMBER=57 SIGNED=true node scripts/release-plan.mjs
  *
- * Writes version, apk and publish to $GITHUB_OUTPUT (or prints them). A v* tag must be a version
- * like v1.2.0 and must be built with the signing key, or the run fails here with the reason.
+ * PLAN_JOB=test is the build job, which runs the tests and builds a debug APK for every push and pull request,
+ * and publishes nothing. PLAN_JOB=release is the signed job, the only one given the release key: it runs only for
+ * a v* tag, which must be a version like v1.2.0 and must be built with the signing key, or the run fails here
+ * with the reason. A push to main publishes nothing: the release key never reaches a main build (issue #86).
+ *
+ * Writes version, apk and publish to $GITHUB_OUTPUT (or prints them).
  *
  *   git tag -l 'v*' | node scripts/release-plan.mjs --latest v1.2.0
  *
@@ -19,32 +23,19 @@ import { pathToFileURL } from 'node:url';
 
 const TAG = /^refs\/tags\/v(\d+\.\d+\.\d+)$/;
 
-// The main pre-release's notes. versionCode is the CI run number, so a build installs over older
-// builds only: going back to an older release needs the app uninstalled first.
-// Both start by saying it isn't a tested release, since the Releases page is public.
-const NOT_A_RELEASE =
-  'Not a tested release: the newest build of main, for trying changes early. ' +
-  'Most people should install the release marked Latest instead. ';
-const SIGNED_NOTES =
-  NOT_A_RELEASE +
-  'Signed build of main. It installs over older signed builds. To go back to an older release, ' +
-  'back up your snippets in Settings and uninstall this first.';
-const DEBUG_NOTES =
-  NOT_A_RELEASE +
-  'Debug build of main. Each debug build is signed with a different throwaway key, so uninstall the ' +
-  'previous one before installing this (back up your snippets in Settings first).';
-
 /**
- * Returns { version, apk, publish } (plus notes for the pre-release) or { error }.
- * publish is 'release', 'prerelease' or 'none'.
+ * Returns { version, apk, publish } or { error }. publish is 'release' or 'none'.
+ * job is 'test' (the build job: debug APK, publishes nothing) or 'release' (the signed job: v* tags only).
  */
-export function plan({ ref = '', event = '', runNumber = '0', signed = false } = {}) {
+export function plan({ ref = '', event = '', runNumber = '0', signed = false, job = 'test' } = {}) {
   const run = /^\d+$/.test(runNumber) ? runNumber : '0';
-  if (ref.startsWith('refs/tags/v')) {
-    const m = TAG.exec(ref);
-    if (!m) {
-      return { error: `Tag ${ref.slice('refs/tags/'.length)} isn't a version. Release tags look like v1.2.0.` };
-    }
+  const tag = ref.startsWith('refs/tags/v');
+  const m = tag ? TAG.exec(ref) : null;
+  if (tag && !m) {
+    return { error: `Tag ${ref.slice('refs/tags/'.length)} isn't a version. Release tags look like v1.2.0.` };
+  }
+  if (job === 'release') {
+    if (!m) return { error: `Only a v* tag is signed and released; ${ref || 'this run'} is not one.` };
     if (!signed) {
       return {
         error: 'This tag would make a release, but the signing key secrets are missing. ' +
@@ -53,11 +44,10 @@ export function plan({ ref = '', event = '', runNumber = '0', signed = false } =
     }
     return { version: m[1], apk: `promptdroid-${m[1]}.apk`, publish: 'release' };
   }
+  if (job !== 'test') return { error: `Unknown PLAN_JOB ${job}: use test or release.` };
   const main = ref === 'refs/heads/main' && event === 'push';
-  const version = `${main ? 'main' : 'dev'}.${run}`;
-  const apk = `promptdroid-${version}${signed ? '' : '-debug'}.apk`;
-  if (!main) return { version, apk, publish: 'none' };
-  return { version, apk, publish: 'prerelease', notes: signed ? SIGNED_NOTES : DEBUG_NOTES };
+  const version = m ? m[1] : `${main ? 'main' : 'dev'}.${run}`;
+  return { version, apk: `promptdroid-${version}-debug.apk`, publish: 'none' };
 }
 
 const VERSION_TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
@@ -98,6 +88,7 @@ function main() {
     event: process.env.GITHUB_EVENT_NAME,
     runNumber: process.env.GITHUB_RUN_NUMBER,
     signed: process.env.SIGNED === 'true',
+    job: process.env.PLAN_JOB ?? 'test',
   });
   if (result.error) {
     console.log(`::error::${result.error}`);

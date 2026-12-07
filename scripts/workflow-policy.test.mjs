@@ -95,29 +95,65 @@ function runDecode(env) {
   return { output: readFileSync(out, 'utf8'), env: readFileSync(genv, 'utf8'), keystore: existsSync(join(tmp, 'release.jks')) };
 }
 
-test('the release key is decoded only for main and v* tags', () => {
+// Each job in [text]: its name and the lines indented deeper than its "  name:" key under jobs.
+function jobs(text) {
+  const lines = text.split('\n');
+  const start = lines.indexOf('jobs:');
+  const found = {};
+  let current = null;
+  for (const line of lines.slice(start + 1)) {
+    const m = /^  ([\w-]+):\s*$/.exec(line);
+    if (m) { current = m[1]; found[current] = []; continue; }
+    if (/^\S/.test(line)) break;
+    if (current) found[current].push(line);
+  }
+  return Object.fromEntries(Object.entries(found).map(([k, v]) => [k, v.join('\n')]));
+}
+
+// Issue #86: the release key never reaches a main build. Only the signed job, which runs only for v* tags and
+// runs no tests, holds a signing secret; main and pull requests build debug APKs in the build job.
+test('the release key reaches only the signed job, which runs only for v* tags', () => {
+  const all = jobs(build);
+  assert.deepEqual(Object.keys(all).sort(), ['build', 'release', 'signed']);
+  for (const [name, text] of Object.entries(all)) {
+    if (name !== 'signed') assert.doesNotMatch(text, /secrets\.TH_/, `${name} holds a signing secret`);
+  }
+  assert.match(all.signed, /^    if: startsWith\(github\.ref, 'refs\/tags\/v'\)\s*$/m);
+  assert.match(all.signed, /^    needs: build\s*$/m, 'the tag is signed only after the tests passed');
   const step = namedStep(build, 'Decode signing key');
-  const gate = "github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')";
-  // The secret itself is only put in the step's environment on those refs.
-  assert.ok(step.includes(`SIGN_REF: \${{ ${gate} }}`), step);
-  assert.ok(step.includes(`TH_KEYSTORE_BASE64: \${{ (${gate}) && secrets.TH_KEYSTORE_BASE64 || '' }}`), step);
-  // No other step reads the keystore secret.
-  assert.equal(build.split('secrets.TH_KEYSTORE_BASE64').length, 2);
+  assert.ok(step.includes("TH_KEYSTORE_BASE64: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.TH_KEYSTORE_BASE64 || '' }}"), step);
+  assert.equal(build.split('secrets.TH_KEYSTORE_BASE64').length, 2, 'no other step reads the keystore secret');
+  assert.doesNotMatch(build, /refs\/heads\/main/, 'no step treats main as a signed ref');
 });
 
-test('a pull request build stays unsigned even when the secret is present', () => {
-  const r = runDecode({ SIGN_REF: 'false', TH_KEYSTORE_BASE64: Buffer.from('key').toString('base64') });
+test('the signed job runs no tests and reads no Gradle cache', () => {
+  const signed = jobs(build).signed;
+  for (const test of [/node --test/, /:engine:test/, /gradlew[^\n]*\btest\b/, /check-secrets/]) {
+    assert.doesNotMatch(signed, test, `the signed job runs ${test}`);
+  }
+  assert.match(stepBlocks(signed, 'gradle/actions/setup-gradle')[0] ?? '', /^\s+cache-disabled:\s*true\s*$/m);
+  assert.equal(stepBlocks(signed, 'actions/checkout').length, 1, 'its own fresh checkout');
+  assert.doesNotMatch(signed, /download-artifact/, 'nothing the build job made');
+});
+
+test('a push to main publishes nothing, and nothing publishes a main pre-release', () => {
+  assert.doesNotMatch(build, /prerelease|main-latest/i);
+  assert.match(jobs(build).release, /^    needs: signed\s*$/m);
+  assert.match(jobs(build).release, /^    if: needs\.signed\.outputs\.publish == 'release'\s*$/m);
+});
+
+test('a tag build without the secret stays unsigned', () => {
+  const r = runDecode({ TH_KEYSTORE_BASE64: '' });
   assert.equal(r.output, 'signed=false\n');
   assert.equal(r.keystore, false);
   assert.equal(r.env, '');
 });
 
-test('main and tag builds decode the key when the secret exists', () => {
-  const r = runDecode({ SIGN_REF: 'true', TH_KEYSTORE_BASE64: Buffer.from('key').toString('base64') });
+test('a tag build decodes the key when the secret exists', () => {
+  const r = runDecode({ TH_KEYSTORE_BASE64: Buffer.from('key').toString('base64') });
   assert.equal(r.output, 'signed=true\n');
   assert.equal(r.keystore, true);
   assert.match(r.env, /^TH_KEYSTORE_PATH=.*release\.jks$/m);
-  assert.equal(runDecode({ SIGN_REF: 'true', TH_KEYSTORE_BASE64: '' }).output, 'signed=false\n');
 });
 
 test('a release tag is checked to be on main before the key is decoded', () => {
@@ -128,11 +164,13 @@ test('a release tag is checked to be on main before the key is decoded', () => {
 });
 
 test('every APK is checked by verify-apk before it is kept or published', () => {
-  const step = namedStep(build, 'Verify signature and name the APK');
-  const verify = step.indexOf('node scripts/verify-apk.mjs "$apk"');
-  assert.ok(verify >= 0, step);
-  assert.ok(verify < step.indexOf('cp "$apk"'), 'the APK is checked before it is copied to dist');
-  assert.match(step, /SIGNED: \$\{\{ steps\.key\.outputs\.signed \}\}/);
+  for (const [name, signed] of [['Verify and name the debug APK', 'false'], ['Verify signature and name the release APK', 'true']]) {
+    const step = namedStep(build, name);
+    const verify = step.indexOf('node scripts/verify-apk.mjs "$apk"');
+    assert.ok(verify >= 0, step);
+    assert.ok(verify < step.indexOf('cp "$apk"'), 'the APK is checked before it is copied to dist');
+    assert.match(step, new RegExp(`SIGNED: '${signed}'`));
+  }
 });
 
 // Runs one step's script in a fresh folder holding dist/ and the pinned certificate file, with a gh stand-in
@@ -210,13 +248,14 @@ test('an APK changed after its checksum was made is not released', () => {
   assert.equal(r.gh, '');
 });
 
-test('every published APK is uploaded with its checksum', () => {
-  assert.match(namedStep(build, 'Verify signature and name the APK'), /sha256sum "\$APK_NAME" > "\$APK_NAME\.sha256"/);
-  const upload = stepBlocks(build, 'actions/upload-artifact')[0];
-  assert.match(upload, /dist\/\*\.apk\.sha256/);
-  const pre = namedStep(build, 'Update the main pre-release');
-  assert.match(pre, /sha256sum -c/);
-  assert.match(pre, /publish-main-prerelease\.sh dist\/\*\.apk dist\/\*\.apk\.sha256/);
+test('every APK is uploaded with its checksum', () => {
+  for (const name of ['Verify and name the debug APK', 'Verify signature and name the release APK']) {
+    assert.match(namedStep(build, name), /sha256sum "\$APK_NAME" > "\$APK_NAME\.sha256"/);
+  }
+  const uploads = stepBlocks(build, 'actions/upload-artifact');
+  assert.equal(uploads.length, 2);
+  for (const upload of uploads) assert.match(upload, /dist\/\*\.apk\.sha256/);
+  assert.match(namedStep(build, 'Publish the APK to a GitHub Release'), /sha256sum -c/);
 });
 
 test('the secrets scan runs on every build and on every commit of a pull request', () => {

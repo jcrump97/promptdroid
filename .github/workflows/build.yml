@@ -16,13 +16,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Every push and pull request: the tests, then a debug APK. This job never gets the release key, so the code it
+  # runs (tests, Gradle files, scripts) never runs beside the key, whatever reaches main (issue #86).
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      publish: ${{ steps.plan.outputs.publish }}
-      version: ${{ steps.plan.outputs.version }}
-      notes: ${{ steps.plan.outputs.notes }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -44,30 +42,84 @@ jobs:
       - name: Engine tests
         run: ./gradlew --no-daemon :engine:test
 
+      - name: Plan the debug build
+        id: plan
+        env:
+          PLAN_JOB: test
+        run: node scripts/release-plan.mjs
+
+      - name: Build debug APK
+        env:
+          TH_VERSION_NAME: ${{ steps.plan.outputs.version }}
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Verify and name the debug APK
+        env:
+          SIGNED: 'false'
+          APK_NAME: ${{ steps.plan.outputs.apk }}
+          # Pinned, so apksigner's output only changes when this does. scripts/verify-apk.test.mjs holds this
+          # version's real `apksigner verify --verbose --print-certs` output: bump both together (issue #82).
+          BUILD_TOOLS: '36.0.0'
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          test -f "$apk" || { echo "::error::No APK was produced"; ls -R app/build/outputs/apk; exit 1; }
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;$BUILD_TOOLS" < /dev/null > /dev/null
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          test -x "$tools/apksigner" || { echo "::error::build-tools $BUILD_TOOLS did not install"; exit 1; }
+          # No permission but INTERNET (the assistant's) and the app's own receiver permission.
+          APKSIGNER="$tools/apksigner" AAPT2="$tools/aapt2" node scripts/verify-apk.mjs "$apk"
+          mkdir -p dist && cp "$apk" "dist/$APK_NAME"
+          (cd dist && sha256sum "$APK_NAME" > "$APK_NAME.sha256")
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: promptdroid-apk-debug
+          path: |
+            dist/*.apk
+            dist/*.apk.sha256
+          if-no-files-found: error
+          retention-days: 90
+
+  # v* tags only, and only after the build job's tests passed. The one job given the release key: a fresh
+  # checkout, no tests and no Gradle cache, so nothing the build job ran or wrote runs beside the key (issue #86).
+  # This gate covers only this file: a branch runs its own copy of the workflows, and repository secrets
+  # reach any workflow pushed by someone with write access. Moving the secrets into a `release`
+  # environment limited to v* tags, with rulesets that let only their bypass list update main and push
+  # v* tags, closes that (documentation/GOING_PUBLIC.md, settings 4 to 6); an account on that list still can.
+  signed:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          cache-disabled: true
+
       - name: Check a release tag is on main
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/check-tag-on-main.sh
 
-      # Only main and v* tags get the release key. A pull request or another branch is unreviewed code, so
-      # its APK is a debug build that can't install over the signed app, and this workflow doesn't give it the key.
-      # This gate covers only this file: a branch runs its own copy of the workflows, and repository secrets
-      # reach any workflow pushed by someone with write access. Moving the secrets into a `release`
-      # environment limited to main and v*, with rulesets that let only their bypass list update main and push
-      # v* tags, closes that (documentation/GOING_PUBLIC.md, settings 4 to 6); an account on that list still can.
       - name: Decode signing key
         id: key
         env:
-          SIGN_REF: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
-          TH_KEYSTORE_BASE64: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && secrets.TH_KEYSTORE_BASE64 || '' }}
+          TH_KEYSTORE_BASE64: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.TH_KEYSTORE_BASE64 || '' }}
         run: |
-          if [ "$SIGN_REF" != "true" ]; then
-            echo "Not main or a version tag, so this run builds a debug APK; unreviewed code is never signed with the release key."
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           if [ -z "$TH_KEYSTORE_BASE64" ]; then
-            echo "::warning::No signing key secrets yet, so this run builds a debug APK only. Run scripts/create-signing-key.sh once to add them (README, Signing)."
+            echo "::warning::No signing key secrets yet. Run scripts/create-signing-key.sh once to add them (README, Signing)."
             echo "signed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -75,14 +127,14 @@ jobs:
           echo "TH_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Plan the version and release
+      - name: Plan the release
         id: plan
         env:
+          PLAN_JOB: release
           SIGNED: ${{ steps.key.outputs.signed }}
         run: node scripts/release-plan.mjs
 
       - name: Build signed release APK
-        if: steps.key.outputs.signed == 'true'
         env:
           TH_KEYSTORE_PASSWORD: ${{ secrets.TH_KEYSTORE_PASSWORD }}
           TH_KEY_ALIAS: ${{ secrets.TH_KEY_ALIAS }}
@@ -90,30 +142,19 @@ jobs:
           TH_VERSION_NAME: ${{ steps.plan.outputs.version }}
         run: ./gradlew --no-daemon :app:assembleRelease
 
-      - name: Build debug APK (no signing key yet)
-        if: steps.key.outputs.signed != 'true'
+      - name: Verify signature and name the release APK
         env:
-          TH_VERSION_NAME: ${{ steps.plan.outputs.version }}
-        run: ./gradlew --no-daemon :app:assembleDebug
-
-      - name: Verify signature and name the APK
-        env:
-          SIGNED: ${{ steps.key.outputs.signed }}
+          SIGNED: 'true'
           APK_NAME: ${{ steps.plan.outputs.apk }}
-          # Pinned, so apksigner's output only changes when this does. scripts/verify-apk.test.mjs holds this
-          # version's real `apksigner verify --verbose --print-certs` output: bump both together (issue #82).
           BUILD_TOOLS: '36.0.0'
         run: |
-          if [ "$SIGNED" = "true" ]; then
-            apk=app/build/outputs/apk/release/app-release.apk
-          else
-            apk=app/build/outputs/apk/debug/app-debug.apk
-          fi
+          apk=app/build/outputs/apk/release/app-release.apk
           test -f "$apk" || { echo "::error::No APK was produced"; ls -R app/build/outputs/apk; exit 1; }
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;$BUILD_TOOLS" < /dev/null > /dev/null
           tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
           test -x "$tools/apksigner" || { echo "::error::build-tools $BUILD_TOOLS did not install"; exit 1; }
-          # Signed: the release certificate in .github/release-cert-sha256.txt, not debuggable. Every build: no permission but INTERNET (the assistant's) and the app's own receiver permission.
+          # The release certificate in .github/release-cert-sha256.txt, not debuggable, and no permission but
+          # INTERNET (the assistant's) and the app's own receiver permission.
           APKSIGNER="$tools/apksigner" AAPT2="$tools/aapt2" node scripts/verify-apk.mjs "$apk"
           mkdir -p dist && cp "$apk" "dist/$APK_NAME"
           # Published beside the APK, so a download can be checked (README, Verify your download).
@@ -133,8 +174,8 @@ jobs:
           retention-days: 90
 
   release:
-    if: needs.build.outputs.publish == 'release'
-    needs: build
+    if: needs.signed.outputs.publish == 'release'
+    needs: signed
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -154,8 +195,8 @@ jobs:
             echo "::error::Releases are only made from signed builds. Add the signing key secrets first."
             exit 1
           fi
-          # The checksum was made in the build job and travels in the same artifact, so this catches a damaged
-          # download between jobs, not tampering; the certificate pin in the build job is the tamper check.
+          # The checksum was made in the signed job and travels in the same artifact, so this catches a damaged
+          # download between jobs, not tampering; the certificate pin in the signed job is the tamper check.
           (cd dist && sha256sum -c ./*.apk.sha256)
           apk="$(ls dist/*.apk)"
           cert="$(grep -v '^#' .github/release-cert-sha256.txt | head -1)"
@@ -174,31 +215,3 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/*.apk dist/*.apk.sha256 \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "PromptDroid $GITHUB_REF_NAME" \
             --notes "$notes" --latest="$latest"
-
-  # Each push to main updates one pre-release, main-latest, so the newest main build can be
-  # installed from a phone. It's never marked Latest; that stays with the newest signed tag.
-  prerelease:
-    if: needs.build.outputs.publish == 'prerelease'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    concurrency:
-      group: main-prerelease
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: promptdroid-apk
-          path: dist
-      - name: Update the main pre-release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.build.outputs.version }}
-          NOTES: ${{ needs.build.outputs.notes }}
-        run: |
-          (cd dist && sha256sum -c ./*.apk.sha256)
-          bash scripts/publish-main-prerelease.sh dist/*.apk dist/*.apk.sha256

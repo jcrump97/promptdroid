@@ -70,7 +70,7 @@ test('the docs claim no more than the signing gate and checksums do, and rank th
   assert.equal(row('Protect release tags'), 5);
   assert.equal(row('Protect `main`'), 6);
   assert.ok(row('Approval for fork pull request workflows') > 6);
-  // The environment only limits the key to main and v*, so it closes the gap only with both rulesets, and
+  // The environment only limits the key to v* tags, so it closes the gap only with both rulesets, and
   // all three are in the group the checklist asks for before the next release.
   assert.match(g, /Settings 4 to 6 close that together/);
   assert.match(g, /without the `main` ruleset/);
