@@ -18,16 +18,22 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
 import io.github.jcrump97.promptdroid.data.LibraryRepository
+import io.github.jcrump97.promptdroid.engine.Actions
+import io.github.jcrump97.promptdroid.engine.ActionKind
+import io.github.jcrump97.promptdroid.engine.ActionMatch
 import io.github.jcrump97.promptdroid.engine.CaseStyle
 import io.github.jcrump97.promptdroid.engine.ExpansionPlan
 import io.github.jcrump97.promptdroid.engine.InsertRange
+import io.github.jcrump97.promptdroid.engine.KeywordIndex
 import io.github.jcrump97.promptdroid.engine.LibraryOps
+import io.github.jcrump97.promptdroid.engine.NewSnippetPlan
 import io.github.jcrump97.promptdroid.engine.RenderEnv
 import io.github.jcrump97.promptdroid.engine.RenderResult
 import io.github.jcrump97.promptdroid.engine.Renderer
 import io.github.jcrump97.promptdroid.engine.ServiceRules
 import io.github.jcrump97.promptdroid.engine.Snippet
 import io.github.jcrump97.promptdroid.ui.ExpandActivity
+import io.github.jcrump97.promptdroid.ui.MainActivity
 import io.github.jcrump97.promptdroid.ui.QuickAccessActivity
 import io.github.jcrump97.promptdroid.ui.SnippetCopy
 
@@ -112,6 +118,17 @@ class ExpanderService : AccessibilityService() {
         }
         suppressText = null
 
+        // A typed action keyword runs the action instead of expanding. Actions come before
+        // snippets: action keywords are reserved, so a snippet can never shadow one.
+        if (event.addedCount in 1..KeywordIndex.MAX_ADDED && event.fromIndex >= 0) {
+            val action = Actions.match(text, event.fromIndex + event.addedCount)
+            if (action != null) {
+                overlay.hide()
+                runAction(action, node, text)
+                return
+            }
+        }
+
         val index = LibraryRepository.index()
         if (index.isEmpty) return
         val pkg = event.packageName?.toString()
@@ -166,6 +183,47 @@ class ExpanderService : AccessibilityService() {
         } catch (_: RuntimeException) {
             false
         }
+
+    /** Runs the action whose keyword was just typed into [node]. */
+    private fun runAction(action: ActionMatch, node: AccessibilityNodeInfo, text: CharSequence) {
+        when (action.action.kind) {
+            ActionKind.NEW_SNIPPET -> {
+                val plan = Actions.planNewSnippet(text, action)
+                if (plan == null) {
+                    toast("Type some text, then a space and ,ns, to save it as a snippet")
+                    return
+                }
+                // Remove the keyword first; only then open the editor with the field's text.
+                if (!stripKeyword(node, plan)) {
+                    toast("That field won't let PromptDroid remove ,ns")
+                    return
+                }
+                startActivity(
+                    Intent(this, MainActivity::class.java)
+                        .putExtra(MainActivity.EXTRA_DRAFT_TEMPLATE, plan.template)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+        }
+    }
+
+    /**
+     * Writes the field's text back without the keyword. No paste fallback: pasting only ever
+     * replaces the selection, so it can't delete a keyword the user isn't selecting. Returns false
+     * when the field refuses the write.
+     */
+    private fun stripKeyword(node: AccessibilityNodeInfo, plan: NewSnippetPlan): Boolean {
+        suppressText = plan.fieldText
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, plan.fieldText)
+        }
+        if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+            suppressText = null
+            return false
+        }
+        select(node, plan.caret, plan.caret)
+        return true
+    }
 
     /** Begins an expansion of [snippet] into [target]. */
     fun start(target: Target, snippet: Snippet, caseStyle: CaseStyle) {

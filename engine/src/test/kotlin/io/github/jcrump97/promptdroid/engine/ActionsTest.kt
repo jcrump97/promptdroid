@@ -1,0 +1,53 @@
+package io.github.jcrump97.promptdroid.engine
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ActionsTest {
+    @Test fun `an action keyword ending at the cursor matches, whatever came before it`() {
+        val match = Actions.match("pick up milk ,ns")
+        assertNotNull(match)
+        assertEquals(ActionKind.NEW_SNIPPET, match!!.action.kind)
+        assertEquals(13, match.start)
+        assertEquals(16, match.end)
+        // No space needed: an action keyword starts with a comma, so it isn't a word character.
+        assertNotNull(Actions.match("milk,ns"))
+    }
+
+    @Test fun `an action keyword only matches where it ends at the cursor`() {
+        assertNull(Actions.match("pick up milk ,ns", cursor = 10))
+        assertNull(Actions.match("a,nst"))
+        assertNull(Actions.match(",n"))
+        assertNull(Actions.match(""))
+    }
+
+    @Test fun `action matching is case insensitive`() {
+        assertEquals(ActionKind.NEW_SNIPPET, Actions.match(",NS")?.action?.kind)
+        assertEquals(ActionKind.NEW_SNIPPET, Actions.match(",Ns")?.action?.kind)
+    }
+
+    @Test fun `a new snippet plan takes the field's text without the keyword as the template`() {
+        val plan = Actions.planNewSnippet("pick up milk ,ns", Actions.match("pick up milk ,ns")!!)
+        assertNotNull(plan)
+        // The template is trimmed, so the space typed before the keyword stays out of the snippet.
+        assertEquals("pick up milk", plan!!.template)
+        // The field itself keeps everything but the keyword, and the cursor goes where it began.
+        assertEquals("pick up milk ", plan.fieldText)
+        assertEquals(13, plan.caret)
+    }
+
+    @Test fun `a field holding only the keyword has no text for a snippet, so no plan`() {
+        assertNull(Actions.planNewSnippet(",ns", Actions.match(",ns")!!))
+        assertNull(Actions.planNewSnippet("  ,ns", Actions.match("  ,ns")!!))
+    }
+
+    @Test fun `an action keyword is reserved for the action, ignoring case`() {
+        assertTrue(Actions.isReservedKeyword(",ns"))
+        assertTrue(Actions.isReservedKeyword(",NS"))
+        assertFalse(Actions.isReservedKeyword(",n"))
+    }
+}

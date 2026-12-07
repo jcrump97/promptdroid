@@ -62,6 +62,9 @@ private val SECTIONS: List<Pair<String, List<Entry>>> = listOf(
         Entry(",addr  ADDR  Addr", "Typing a keyword in caps or Title case expands in the same case"),
         Entry("Several versions", "Use the first, ask each time, pick at random, or take turns"),
     ),
+    "Actions" to listOf(
+        Entry(",ns", "Typed after some text, opens the editor to save that text as a new snippet"),
+    ),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)

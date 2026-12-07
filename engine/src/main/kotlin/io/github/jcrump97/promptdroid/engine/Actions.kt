@@ -1,0 +1,85 @@
+package io.github.jcrump97.promptdroid.engine
+
+/** What a built-in action does when its keyword is typed in a text field. */
+enum class ActionKind {
+    /** Open the snippet editor with the field's text as the new snippet's template (`,ns`). */
+    NEW_SNIPPET,
+}
+
+/**
+ * A built-in task the expander runs instead of expanding a snippet. Actions have fixed keywords in
+ * this version; a snippet can never take an action's keyword (the editor refuses it), so an action
+ * match is always checked before the snippet index.
+ */
+data class Action(
+    val kind: ActionKind,
+    val keyword: String,
+    /** A human label, shown in the variable guide. */
+    val name: String,
+    /** True when the action only makes sense with other text in the field. */
+    val requiresText: Boolean,
+)
+
+/**
+ * An action keyword found just before the cursor.
+ *
+ * @property start index in the text where the typed keyword begins.
+ * @property end index just after it (the cursor position that was matched).
+ */
+data class ActionMatch(
+    val action: Action,
+    val start: Int,
+    val end: Int,
+)
+
+/** The built-in actions, and the matcher that finds their keywords in typed text. */
+object Actions {
+    val all: List<Action> = listOf(
+        Action(ActionKind.NEW_SNIPPET, ",ns", "New snippet from the field's text", requiresText = true),
+    )
+
+    /** Every action keyword, lower-cased (action matching ignores case). */
+    val keywords: Set<String> get() = all.mapTo(mutableSetOf()) { it.keyword.lowercase() }
+
+    /** True when [keyword] is an action's, whatever its case: no snippet may take it. */
+    fun isReservedKeyword(keyword: String): Boolean = keywords.contains(keyword.lowercase())
+
+    /**
+     * Returns the longest action keyword that ends exactly at [cursor], or null. Action keywords
+     * don't start with a letter or digit, so no word boundary is asked for (see
+     * [KeywordIndex.isBoundary]).
+     */
+    fun match(text: CharSequence, cursor: Int = text.length): ActionMatch? {
+        if (cursor <= 0 || cursor > text.length) return null
+        var best: Action? = null
+        for (action in all) {
+            val kw = action.keyword
+            if (kw.length > cursor) continue
+            val start = cursor - kw.length
+            if (!text.regionMatches(start, kw, 0, kw.length, ignoreCase = true)) continue
+            if (best == null || kw.length > best.keyword.length) best = action
+        }
+        return best?.let { ActionMatch(it, cursor - it.keyword.length, cursor) }
+    }
+
+    /**
+     * What the `,ns` action does with a field: [template] is the field's text without the keyword,
+     * trimmed (so the space typed before the keyword stays out of the snippet); [fieldText] is what
+     * is written back to the field (everything but the keyword, untouched); [caret] is where the
+     * cursor goes then, where the keyword began. Null when nothing but the keyword is there, since
+     * a new snippet needs text.
+     */
+    fun planNewSnippet(text: CharSequence, match: ActionMatch): NewSnippetPlan? {
+        val fieldText = (text.subSequence(0, match.start).toString() + text.subSequence(match.end, text.length))
+        val template = fieldText.trim()
+        if (template.isEmpty()) return null
+        return NewSnippetPlan(template, fieldText, match.start.coerceAtMost(fieldText.length))
+    }
+}
+
+/** The result of the `,ns` action: what the editor opens with, and what happens to the field. */
+data class NewSnippetPlan(
+    val template: String,
+    val fieldText: String,
+    val caret: Int,
+)

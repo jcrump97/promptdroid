@@ -1,11 +1,13 @@
 package io.github.jcrump97.promptdroid.ui
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -14,15 +16,43 @@ import io.github.jcrump97.promptdroid.assistant.AssistantSettingsScreen
 import io.github.jcrump97.promptdroid.assistant.AssistantStore
 import io.github.jcrump97.promptdroid.ui.theme.PromptDroidTheme
 
-/** The app: snippet list, editor, settings, the snippet assistant's settings and the variable guide. */
+/**
+ * The app: snippet list, editor, settings, the snippet assistant's settings and the variable guide.
+ * Launched as singleTask (see the manifest) so a `,ns` typed in another app reaches the one running
+ * instance through [onNewIntent] instead of stacking copies.
+ */
 class MainActivity : ComponentActivity() {
+
+    private val draft = mutableStateOf<Draft?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         AssistantStore.init(applicationContext)
-        setContent { PromptDroidTheme { App() } }
+        receiveDraft(intent)
+        setContent { PromptDroidTheme { App(draft.value) { draft.value = null } } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receiveDraft(intent)
+    }
+
+    private fun receiveDraft(intent: Intent?) {
+        intent?.getStringExtra(EXTRA_DRAFT_TEMPLATE)?.let { draft.value = Draft(it) }
+    }
+
+    companion object {
+        /** Set by the expander service's `,ns` action: open a new snippet holding this template. */
+        const val EXTRA_DRAFT_TEMPLATE = "io.github.jcrump97.promptdroid.DRAFT_TEMPLATE"
     }
 }
+
+/**
+ * A snippet template handed over by the `,ns` action. Every arrival is a new instance, so typing it
+ * twice with the same text still opens the editor the second time.
+ */
+private data class Draft(val template: String)
 
 /** Which screen is showing. A string so it survives rotation via rememberSaveable. */
 private const val LIST = "list"
@@ -32,10 +62,21 @@ private const val ASSISTANT = "assistant"
 private const val EDIT = "edit:"
 
 @Composable
-private fun App() {
+private fun App(draft: Draft?, onDraftConsumed: () -> Unit) {
     var screen by rememberSaveable { mutableStateOf(LIST) }
     BackHandler(enabled = screen != LIST) { screen = if (screen == ASSISTANT) SETTINGS else LIST }
     val toList = { screen = LIST }
+
+    var prefill by rememberSaveable { mutableStateOf<String?>(null) }
+    // A `,ns` action opens a new snippet around the incoming template, unless the editor already has
+    // the screen (a draft arriving then is dropped: PromptDroid is in front, so the user is in it).
+    LaunchedEffect(draft) {
+        if (draft != null && !screen.startsWith(EDIT)) {
+            prefill = draft.template
+            onDraftConsumed()
+            screen = EDIT
+        }
+    }
 
     when {
         screen == LIST -> SnippetListScreen(
@@ -46,7 +87,11 @@ private fun App() {
         )
         screen.startsWith(EDIT) -> SnippetEditorScreen(
             snippetId = screen.removePrefix(EDIT).ifEmpty { null },
-            onClose = toList,
+            prefillTemplate = prefill,
+            onClose = {
+                prefill = null
+                toList()
+            },
         )
         screen == SETTINGS -> SettingsScreen(onBack = toList, onAssistant = { screen = ASSISTANT })
         screen == ASSISTANT -> AssistantSettingsScreen(onBack = { screen = SETTINGS })
