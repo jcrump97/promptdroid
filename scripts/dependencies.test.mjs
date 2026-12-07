@@ -50,9 +50,12 @@ test('CI installs the packages from the lock file, with install scripts off, bef
   assert.equal(build.split('npm ').length, 2, 'no other npm command');
 });
 
-// A package manager (whole word, any case) or a read of installed packages. Gradle and sdkmanager are not on it:
-// the signed job needs them to build and check the APK.
-const PACKAGE_USE = /\b(?:npm|npx|yarn|pnpm|corepack|pip3?|pipx|gem|bunx?|deno)\b|node_modules/i;
+// The names the signed job's check refuses: these package managers (whole words, any case) and node_modules. Only
+// these: a package manager not on the list is not caught. Gradle and sdkmanager are left off on purpose, since the
+// signed job needs them to build and check the APK.
+const PACKAGE_NAMES = ['npm', 'npx', 'yarn', 'pnpm', 'corepack', 'pip', 'pip3', 'pipx', 'gem', 'bun', 'bunx', 'deno'];
+const PACKAGE_USE = new RegExp(`\\b(?:${PACKAGE_NAMES.join('|')})\\b|node_modules`, 'i');
+const REFUSED_NAMES = `${PACKAGE_NAMES.join(', ')} or node_modules`;
 const SCRIPT = /\bscripts\/[\w./-]+\.(?:sh|mjs|cjs|js)\b/g;
 const IMPORT = /\bimport\s*(?:[^'"()]*?\bfrom\s*)?['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]|\brequire\s*\(\s*['"]([^'"]+)['"]/g;
 
@@ -90,9 +93,10 @@ function packageUseInSigned(buildYml, readScript) {
 // whole file, which missed npx, yarn, pnpm, corepack and a step reading node_modules. Every string of the parsed
 // job is read.
 // PR 98 review, round 6 (minor): a package manager in a script the job runs, pipx and bunx all passed, and so did a
-// workflow with no signed job. The scripts it runs are read too, and their imports. The job holds the release key,
-// so it runs no package manager beyond Gradle and sdkmanager, which the build needs.
-test('the signed job, which holds the release key, runs no package manager beyond Gradle and sdkmanager, which the build needs', () => {
+// workflow with no signed job. The scripts it runs are read too, and their imports.
+// PR 98 review, round 7 (minor): the name claimed "no package manager beyond Gradle and sdkmanager", but only the
+// listed names are refused. The name, built from the list, says exactly what is refused.
+test(`the signed job, which holds the release key, exists, and neither it nor the scripts it runs name ${REFUSED_NAMES}, and their modules import only node: or relative modules`, () => {
   assert.deepEqual(packageUseInSigned(read('.github/workflows/build.yml'), read), []);
   const signedRun = (run) => `jobs:\n  signed:\n    steps:\n      - run: ${JSON.stringify(run)}\n`;
   const noScripts = () => { throw new Error('no script'); };
@@ -203,4 +207,12 @@ test('the workflow policy test\'s header says it parses the workflows with yaml'
 test('the README and AGENTS.md say which licences the test-only package has', () => {
   assert.match(read('README.md'), /The script tests also use `yaml` \(ISC licence\)/);
   assert.match(read('AGENTS.md'), /Apache-2\.0, MIT, ISC, BSD-2-Clause/);
+});
+
+// PR 98 review, round 7 (minor): a guard's ledger row lists exactly what it refuses rather than claiming an absolute.
+test('the ledger row for the signed job\'s check lists exactly the names it refuses', () => {
+  const row = read('documentation/AUDIT_LEDGER.md').split(/\r?\n/).find((l) => l.startsWith("| `(test) The signed job's check also reads"));
+  assert.ok(row, 'the row is there');
+  assert.ok(row.includes(REFUSED_NAMES), `the row lists: ${REFUSED_NAMES}`);
+  assert.doesNotMatch(row, /no package manager beyond|no package code/);
 });
