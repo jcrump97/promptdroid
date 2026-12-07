@@ -69,8 +69,9 @@ const IMPORT = /\b(?:import|export)\s*(?:[^'"()]*?\bfrom\s*)?['"]([^'"]+)['"]|\b
 
 // What in build.yml's signed job [buildYml] would run package code, each as a problem: a string of the parsed job
 // (keys included) naming a package manager, or a script the job runs, read with [readScript], that does. Every
-// file read is followed to the scripts it names (a shell script anywhere in its text, a module in its string
-// literals, which is where child_process takes a path; a module's comments start nothing), and a shell script also
+// file read is followed to the scripts it names (a shell script anywhere in its text, a module in text between quote
+// marks, which is where child_process takes a path; that text is read wherever it is, comments included, which can
+// only add scripts), and a shell script also
 // to the files it sources. In the import forms IMPORT reads, a module may name only `node:` modules and relative
 // files, which are read in turn. A workflow with no signed job is a problem too.
 function packageUseInSigned(buildYml, readScript) {
@@ -134,6 +135,7 @@ test(`the signed job, which holds the release key, exists, and neither it nor th
     'scripts/clean.sh': 'set -e\ngit fetch origin main\n',
     'scripts/spawn.mjs': "import { execFileSync } from 'node:child_process';\nexecFileSync('bash', ['scripts/cow.sh']);\n",
     'scripts/reexport.mjs': "export { parse } from 'yaml';\n",
+    'scripts/quoted-comment.mjs': "// Don't run scripts/cow.sh, it's noisy.\nexport const z = 1;\n",
     'scripts/reexport-all.mjs': 'export * as y from "yaml";\n',
     'scripts/reexport-rel.mjs': "export * from './lib/clean.mjs';\n",
     'scripts/comment.mjs':'// Like scripts/cow.sh, but quieter.\nexport const z = 1;\n',
@@ -148,7 +150,7 @@ test(`the signed job, which holds the release key, exists, and neither it nor th
   const readScript = (f) => { if (!(f in scripts)) throw new Error(`no ${f}`); return scripts[f]; };
   for (const run of ['bash scripts/cow.sh', 'bash scripts/calls.sh', 'node scripts/pkg.mjs', 'node scripts/dyn.mjs', 'node scripts/req.mjs', 'node scripts/rel.mjs',
     'node scripts/spawn.mjs', 'bash scripts/src.sh', 'bash scripts/dot.sh',
-    'bash scripts/bs-trim.sh', 'bash scripts/bs0-trim.sh', 'bash scripts/bs0-dirname.sh', 'bash scripts/bs-dirname.sh', 'node scripts/reexport.mjs', 'node scripts/reexport-all.mjs']) {
+    'bash scripts/bs-trim.sh', 'bash scripts/bs0-trim.sh', 'bash scripts/bs0-dirname.sh', 'bash scripts/bs-dirname.sh', 'node scripts/reexport.mjs', 'node scripts/reexport-all.mjs', 'node scripts/quoted-comment.mjs']) {
     assert.notDeepEqual(packageUseInSigned(signedRun(run), readScript), [], run);
   }
   for (const run of ['node scripts/clean.mjs', 'node scripts/comment.mjs', 'node scripts/reexport-rel.mjs', 'bash scripts/clean.sh', './gradlew --no-daemon :app:assembleRelease', '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0"']) {
@@ -251,4 +253,14 @@ test('the ledger row for the signed job\'s check lists exactly the names it refu
   assert.ok(row, 'the row is there');
   assert.ok(row.includes(REFUSED_NAMES), `the row lists: ${REFUSED_NAMES}`);
   assert.doesNotMatch(row, /no package manager beyond|no package code/);
+});
+
+// PR 98 review, round 8 (minor): the check's comment and its ledger row said a module's comments go unread, but text
+// between quote marks is read wherever it is, comments included (an apostrophe pair in a comment is enough). Neither
+// may say so now.
+test('neither the signed job\'s check nor its ledger rows say a module\'s comments are left unread', () => {
+  const unread = /comments (?:start nothing|are not (?:read|followed))|so they are not (?:read)/;
+  assert.doesNotMatch(read('scripts/dependencies.test.mjs'), unread);
+  const rows = read('documentation/AUDIT_LEDGER.md').split(/\r?\n/).filter((l) => l.startsWith('| `(test) The signed job'));
+  for (const row of rows) assert.doesNotMatch(row, unread, row.slice(0, 80));
 });
