@@ -116,3 +116,15 @@ test('the rules and SECURITY.md say exactly what may be asked for and sent (#72,
     assert.ok(security.includes(part), part);
   }
 });
+
+test('the README says what ,ns does: no space needed, and a message when there is no text', () => {
+  const bullet = /^- \*\*Actions\*\*.*$/m.exec(read('README.md'))[0];
+  // An action keyword starts with a comma, so it needs no space before it (ActionsTest: "milk,ns").
+  assert.doesNotMatch(bullet, /Type a space/);
+  assert.ok(bullet.includes('`milk,ns` works'));
+  // With no other text the service shows a message (NewSnippetRefusal.NO_TEXT); it doesn't do nothing.
+  assert.doesNotMatch(bullet, /does nothing/);
+  assert.match(bullet, /shows a message asking for some text first/);
+  const service = read('app/src/main/kotlin/io/github/jcrump97/promptdroid/service/ExpanderService.kt');
+  assert.match(service, /NO_TEXT -> \{\s*toast\("Type some text, then ,ns, to save it as a snippet"\)/);
+});
