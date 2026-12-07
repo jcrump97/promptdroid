@@ -231,6 +231,15 @@ test('a release candidate is published as a pre-release and never Latest', () =>
   assert.match(r.gh, /^--latest=false$/m);
   assert.doesNotMatch(r.gh, /^--latest=true$/m);
   assert.match(r.gh, /^Release candidate/m, 'the notes say it is a release candidate');
+  // PR 98 review, round 1: the build number is the run number, so going back from a candidate to the last release
+  // (or turning prereleases off before the final ships) needs a backup and an uninstall, or Android refuses it.
+  const notes = r.gh.split('\n--\n').find((call) => call.startsWith('release\n')) ?? '';
+  assert.match(notes, /back(ing)? up/i, 'the candidate notes say to back up before going back');
+  assert.match(notes, /uninstall/i, 'the candidate notes say to uninstall before going back');
+  const readme = readFileSync(join(dir, '..', '..', 'README.md'), 'utf8');
+  const rc = /^To offer a release candidate first.*$/m.exec(readme)?.[0] ?? '';
+  assert.match(rc, /back(ing)? up/i, 'README: going back from a candidate needs a backup');
+  assert.match(rc, /uninstall/i, 'README: going back from a candidate needs an uninstall');
 });
 
 test('a final release is not a pre-release, and an unknown publish kind publishes nothing', () => {

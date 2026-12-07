@@ -215,7 +215,7 @@ jobs:
           if [ "$PUBLISH" = prerelease ]; then
             # A release candidate: a GitHub pre-release, which Obtainium offers only with "include prereleases" on,
             # and never Latest, so no one who asked only for releases is moved onto it (issue #86).
-            notes="Release candidate: not yet a tested release. Install it only to help test the next version; it installs over a release, and the final release installs over it.
+            notes="Release candidate: not yet a tested release. Install it only to help test the next version; it installs over a release, and the final release installs over it. Going back to the last release instead (or turning prereleases off before the final ships) means backing up your snippets in Settings and uninstalling first, because Android refuses an older build.
 
           $notes"
             gh release create "$GITHUB_REF_NAME" dist/*.apk dist/*.apk.sha256 \
