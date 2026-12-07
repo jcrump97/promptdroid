@@ -322,5 +322,12 @@ test('GOING_PUBLIC and the README describe the releases the workflow makes', () 
   const signedOnly = /^Only `v\*` tag builds are signed.*$/m.exec(read('README.md'))?.[0] ?? '';
   assert.doesNotMatch(signedOnly, /other branches build nothing|runs started by hand build a debug APK/);
   assert.match(signedOnly, /build only a debug APK, as does a run started by hand on a branch/);
-  assert.match(signedOnly, /A run started by hand on a `v\*` tag is a tag build, so it's signed and published/);
+  // Round 4 (minor): it publishes only if the tag has no release yet, since the step only creates one.
+  assert.match(signedOnly, /A run started by hand on a `v\*` tag is a tag build, so it's signed the same way, and published only if that tag has no release yet/);
+  assert.match(workflow, /gh release create/);
+  assert.doesNotMatch(workflow, /gh release (?:upload|edit|delete)|--clobber/, 'the release step only creates a release, never replaces one');
+  // AGENTS.md's map lists runs started by hand among the build job's triggers.
+  const map = read('AGENTS.md').split(/\r?\n/).find((l) => l.startsWith('- `.github/workflows/build.yml`')) ?? '';
+  assert.match(map, /each pull request to `main` and each run started by hand/);
+  assert.match(map, /only for a `v\*` tag \(pushed, or a run started by hand on one\)/);
 });
