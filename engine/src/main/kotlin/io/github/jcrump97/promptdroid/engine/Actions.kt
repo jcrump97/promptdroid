@@ -51,13 +51,6 @@ object Actions {
      */
     fun isReservedKeyword(keyword: String): Boolean = keyword.lowercase() in keywords
 
-    /**
-     * True when a snippet keyed [keyword] keeps an action from running: it is the action's keyword
-     * (the snippet never expands) or the start of one, such as `,n` or `,` (the snippet expands
-     * while `,ns` is typed, before it is complete). Case is ignored.
-     */
-    fun clashesWithAction(keyword: String): Boolean =
-        keyword.isNotEmpty() && keywords.any { it.startsWith(keyword.lowercase()) }
 
     /**
      * Returns the longest action keyword with whitespace on both sides whose following whitespace

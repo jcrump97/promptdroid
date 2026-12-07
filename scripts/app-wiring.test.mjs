@@ -94,7 +94,10 @@ test('a snippet an action shadows is marked in the list and warned about in the 
   const editor = read(`${app}/ui/SnippetEditorScreen.kt`);
   assert.match(editor, /so it never expands\. Pick another keyword\."\s*\.takeIf \{ Actions\.isReservedKeyword\(keyword\.trim\(\)\) \}/);
   // A keyword like the start of ,ns (,n or ,) expands first, so the action can't run.
-  assert.match(editor, /"This expands while ,ns is typed, so the built-in ,ns action can't run\."\s*\.takeIf \{ Actions\.clashesWithAction\(keyword\.trim\(\)\) \}/);
+  assert.match(editor, /"This expands while ,ns is typed, so the built-in ,ns action can't run\."\s*\.takeIf \{ clashesWithAction \}/);
+  // The hint uses the list marker's check, with the settings as edited, not a keyword-only test.
+  assert.match(editor, /LibraryOps\.clashesWithAction\(\s*base\.copy\(keyword = keyword\.trim\(\), caseSensitive = caseSensitive, wordBoundary = wordBoundary, enabled = enabled\)/);
+  assert.doesNotMatch(editor, /Actions\.clashesWithAction/);
 });
 
 test('the service and ARCHITECTURE.md say how ,ns keeps snippets out of its way, not that none can shadow it', () => {

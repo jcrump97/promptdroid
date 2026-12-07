@@ -153,6 +153,12 @@ fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit, prefillTemplate
         val edited = base.copy(keyword = keyword.trim(), caseSensitive = caseSensitive, wordBoundary = wordBoundary, enabled = enabled)
         LibraryOps.keywordClashes(lib, edited, excludeId = base.id.ifEmpty { null })
     }
+    // The same check the list's "clashes with built-in ,ns" marker uses, with the settings as edited.
+    val clashesWithAction = remember(keyword, caseSensitive, wordBoundary, enabled) {
+        LibraryOps.clashesWithAction(
+            base.copy(keyword = keyword.trim(), caseSensitive = caseSensitive, wordBoundary = wordBoundary, enabled = enabled),
+        )
+    }
     fun draft(): Snippet = base.copy(
         id = base.id.ifEmpty { LibraryOps.newId() },
         keyword = keyword.trim(),
@@ -225,7 +231,7 @@ fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit, prefillTemplate
                             ?: "Typing this runs the built-in ,ns action, so it never expands. Pick another keyword."
                                 .takeIf { Actions.isReservedKeyword(keyword.trim()) }
                             ?: "This expands while ,ns is typed, so the built-in ,ns action can't run."
-                                .takeIf { Actions.clashesWithAction(keyword.trim()) }
+                                .takeIf { clashesWithAction }
                             ?: conflicts.takeIf { it.isNotEmpty() }?.let { prefixWarning(keyword.trim(), it) }
                             ?: "What you type to expand, like ,addr",
                     )

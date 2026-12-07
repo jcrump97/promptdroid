@@ -23,12 +23,15 @@ class LibraryOpsTest {
                 Snippet(id = "e", keyword = ",N", templates = listOf("x")),
                 Snippet(id = "f", keyword = ",", templates = listOf("x")),
                 Snippet(id = "g", keyword = "ns", templates = listOf("x")),
+                Snippet(id = "h", keyword = "n", templates = listOf("x")),
+                Snippet(id = "i", keyword = "n", templates = listOf("x"), enabled = false),
             ),
         )
-        // ,ns itself never expands. ,n and , expand while ,ns is typed, before it is complete, so the
-        // action can't run. addr,NS has no space before its comma, so typing it never runs the action,
-        // and ns waits for ,ns (KeywordIndex), so neither clashes.
-        assertEquals(setOf("a", "e", "f"), LibraryOps.shadowedByActions(lib))
+        // ,ns itself never expands. ,n and , expand while ,ns is typed, before it is complete, and so
+        // does n, since the comma before it counts as a word boundary: the action can't run. addr,NS
+        // has no space before its comma, so typing it never runs the action, ns waits for ,ns
+        // (KeywordIndex), and a turned-off n never expands, so none of those clashes.
+        assertEquals(setOf("a", "e", "f", "h"), LibraryOps.shadowedByActions(lib))
         assertEquals(emptySet<String>(), LibraryOps.shadowedByActions(base))
     }
 

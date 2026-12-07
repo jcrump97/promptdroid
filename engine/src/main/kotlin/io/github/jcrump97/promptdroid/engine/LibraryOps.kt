@@ -66,14 +66,29 @@ object LibraryOps {
     }
 
     /**
-     * The ids of snippets that clash with a built-in action ([Actions.clashesWithAction]): one keyed
-     * like the action (`,ns`), which [KeywordIndex] leaves out so it never expands and can't be made
-     * new, though a library saved before the action existed or restored from a backup can hold one;
-     * and one keyed like its start (`,n`, `,`), which expands while the action's keyword is typed, so
-     * the action can't run.
+     * The ids of snippets that clash with a built-in action ([clashesWithAction]).
      */
     fun shadowedByActions(library: Library): Set<String> =
-        library.snippets.filter { Actions.clashesWithAction(it.keyword) }.mapTo(mutableSetOf()) { it.id }
+        library.snippets.filter { clashesWithAction(it) }.mapTo(mutableSetOf()) { it.id }
+
+    /**
+     * True when [snippet] keeps a built-in action from running: it is keyed like the action (`,ns`),
+     * which [KeywordIndex] leaves out so it never expands and can't be made new, though a library
+     * saved before the action existed or restored from a backup can hold one; or it expands while the
+     * action's keyword is typed, before it is complete. That is checked with the matcher itself, as
+     * [keywordClashes] does, by typing each action keyword after a space: so `,n` and `,` clash, and
+     * so does `n`, since the comma before it counts as a word boundary, while `ns` and `s` wait for
+     * the action (see [KeywordIndex.match]).
+     */
+    fun clashesWithAction(snippet: Snippet): Boolean {
+        if (Actions.isReservedKeyword(snippet.keyword)) return true
+        if (snippet.keyword.isEmpty()) return false
+        val index = KeywordIndex(listOf(snippet))
+        return Actions.all.any { action ->
+            val typed = " " + action.keyword
+            (2 until typed.length).any { cursor -> index.match(typed, cursor) != null }
+        }
+    }
 
     /** True when [short] expands somewhere while [long]'s keyword is typed, before it is complete. */
     private fun cutsOff(short: Snippet, long: Snippet): Boolean {
