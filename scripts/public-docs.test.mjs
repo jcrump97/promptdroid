@@ -122,7 +122,10 @@ test('AGENTS.md ships a release when its milestone has no blockers left, and say
   assert.ok(rule, 'AGENTS.md has a Release gate rule');
   assert.match(rule, /milestone has no open issues or pull requests/);
   assert.match(rule, /final fresh review of the whole app is clean/);
-  assert.match(rule, /security, data-loss or crash bug, or the release's own feature/);
+  // One complete list: each kind of blocker the milestone may hold.
+  for (const kind of [/a security, data-loss or crash bug/, /the release's own feature/, /issue aged into a blocker under \*\*Backlog\*\*/, /any issue the maintainer names as a blocker/]) {
+    assert.match(rule, kind);
+  }
   assert.match(rule, /`Next` or `Later`/);
   assert.match(rule, /pre-flight and the maintainer's yes/);
 });
@@ -132,6 +135,8 @@ test('AGENTS.md gives every issue a milestone, ages old bugs into blockers, and 
   assert.ok(rule, 'AGENTS.md has a Backlog rule');
   assert.match(rule, /Every issue gets a milestone when it is triaged \(a release's, `Next` or `Later`\), never none/);
   assert.match(rule, /`bug` or `documentation` issue still open through two published releases becomes a blocker for the next release/);
+  // An aged issue moves into the next release's milestone, so the release gate sees it.
+  assert.match(rule, /becomes a blocker for the next release and moves into its milestone/);
   assert.match(rule, /weekly backlog digest/);
   assert.match(rule, /without a milestone and any nearing that limit/);
 });
