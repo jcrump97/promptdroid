@@ -34,3 +34,25 @@ test('a ,ns draft is used up whether it opens the editor or is dropped', () => {
   assert.ok(effect.indexOf('onDraftConsumed()') >= 0);
   assert.ok(effect.indexOf('onDraftConsumed()') < effect.indexOf('if (!screen.startsWith(EDIT))'));
 });
+
+test('MainActivity is singleTask, and the overlay activities keep their own tasks', () => {
+  const manifest = read('app/src/main/AndroidManifest.xml');
+  const activity = (name) => {
+    const m = new RegExp(String.raw`<activity\s+android:name="\.ui\.${name}"([\s\S]*?)>`).exec(manifest);
+    assert.ok(m, `${name} is in the manifest`);
+    return Object.fromEntries([...m[1].matchAll(/android:(\w+)="([^"]*)"/g)].map((a) => [a[1], a[2]]));
+  };
+  // One running instance, so a ,ns draft reaches it in onNewIntent instead of stacking copies.
+  const main = activity('MainActivity');
+  assert.equal(main.launchMode, 'singleTask');
+  assert.equal(main.taskAffinity, undefined, "MainActivity stays in the app's own task");
+  // The overlays stay in tasks of their own, so singleTask on MainActivity never pulls them in.
+  const expand = activity('ExpandActivity');
+  const quick = activity('QuickAccessActivity');
+  assert.equal(expand.taskAffinity, 'io.github.jcrump97.promptdroid.expand');
+  assert.equal(quick.taskAffinity, 'io.github.jcrump97.promptdroid.quickaccess');
+  for (const overlay of [expand, quick]) {
+    assert.equal(overlay.launchMode, 'singleTask');
+    assert.equal(overlay.excludeFromRecents, 'true');
+  }
+});
