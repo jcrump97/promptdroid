@@ -57,9 +57,10 @@ const PACKAGE_NAMES = ['npm', 'npx', 'yarn', 'pnpm', 'corepack', 'pip', 'pip3', 
 const PACKAGE_USE = new RegExp(`\\b(?:${PACKAGE_NAMES.join('|')})\\b|node_modules`, 'i');
 const REFUSED_NAMES = `${PACKAGE_NAMES.join(', ')} or node_modules`;
 const SCRIPT = /\bscripts\/[\w./-]+\.(?:sh|mjs|cjs|js)\b/g;
-// A shell file sourced with `source` or `.`, by a path relative to the sourcing script's folder (bare, `./`, or after
-// `$(dirname "$0")/` or `${BASH_SOURCE…}/`).
-const SOURCE = /(?:^|[\s;&|(])(?:source|\.)\s+["']?(?:\$\(dirname\s+["']?\$0["']?\)\/|\$\{?BASH_SOURCE[^/\s]*\/)?([\w.][\w./-]*\.sh)\b/gm;
+// A shell file sourced with `source` or `.`, by a path relative to the sourcing script's folder: bare, `./`, or after
+// `$(dirname "$0")/`, `$(dirname "${BASH_SOURCE…}")/`, `$(dirname "$BASH_SOURCE")/` or `${BASH_SOURCE…}/` (such as
+// `${BASH_SOURCE%/*}/`), each with or without the quotes. Other ways to build the path are not followed.
+const SOURCE = /(?:^|[\s;&|(])(?:source|\.)\s+["']?(?:\$\(dirname\s+["']?(?:\$0|\$\{BASH_SOURCE[^}]*\}|\$BASH_SOURCE)["']?\)\/|\$\{BASH_SOURCE[^}]*\}\/)?([\w.][\w./-]*\.sh)\b/gm;
 const STRING_LITERAL = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g;
 // The import forms read, each with a quoted name: `import … from '…'`, `import '…'`, `export … from '…'`,
 // `import('…')` and `require('…')`. Not read: `import()` of a template literal or a variable, and `createRequire`.
@@ -138,11 +139,16 @@ test(`the signed job, which holds the release key, exists, and neither it nor th
     'scripts/comment.mjs':'// Like scripts/cow.sh, but quieter.\nexport const z = 1;\n',
     'scripts/src.sh': 'source ./lib/cow.sh\n',
     'scripts/dot.sh': '. "$(dirname "$0")/lib/cow.sh"\n',
+    'scripts/bs-trim.sh': 'source "${BASH_SOURCE%/*}/lib/cow.sh"\n',
+    'scripts/bs0-trim.sh': '. "${BASH_SOURCE[0]%/*}/lib/cow.sh"\n',
+    'scripts/bs0-dirname.sh': 'source "$(dirname "${BASH_SOURCE[0]}")/lib/cow.sh"\n',
+    'scripts/bs-dirname.sh': '. "$(dirname "$BASH_SOURCE")/lib/cow.sh"\n',
     'scripts/lib/cow.sh': 'npx -y cowsay hi\n',
   };
   const readScript = (f) => { if (!(f in scripts)) throw new Error(`no ${f}`); return scripts[f]; };
   for (const run of ['bash scripts/cow.sh', 'bash scripts/calls.sh', 'node scripts/pkg.mjs', 'node scripts/dyn.mjs', 'node scripts/req.mjs', 'node scripts/rel.mjs',
-    'node scripts/spawn.mjs', 'bash scripts/src.sh', 'bash scripts/dot.sh', 'node scripts/reexport.mjs', 'node scripts/reexport-all.mjs']) {
+    'node scripts/spawn.mjs', 'bash scripts/src.sh', 'bash scripts/dot.sh',
+    'bash scripts/bs-trim.sh', 'bash scripts/bs0-trim.sh', 'bash scripts/bs0-dirname.sh', 'bash scripts/bs-dirname.sh', 'node scripts/reexport.mjs', 'node scripts/reexport-all.mjs']) {
     assert.notDeepEqual(packageUseInSigned(signedRun(run), readScript), [], run);
   }
   for (const run of ['node scripts/clean.mjs', 'node scripts/comment.mjs', 'node scripts/reexport-rel.mjs', 'bash scripts/clean.sh', './gradlew --no-daemon :app:assembleRelease', '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0"']) {
