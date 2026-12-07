@@ -265,20 +265,37 @@ function signingSecretLeaks(files) {
   return leaks;
 }
 
+// The line (trimmed) of each word `write` in [text] that isn't prose, that is followed by a space and a letter
+// ("write access") or part of a longer word ("overwrite").
+function strayedWrites(text) {
+  const lines = [];
+  for (const m of text.matchAll(/write/gi)) {
+    const before = text[m.index - 1] ?? '';
+    const after = text.slice(m.index + m[0].length);
+    if (/[A-Za-z]/.test(before) || /^[A-Za-z]/.test(after) || /^ [A-Za-z]/.test(after)) continue;
+    lines.push(text.slice(text.lastIndexOf('\n', m.index) + 1).split('\n')[0].trim());
+  }
+  return lines;
+}
+
 // Every place in a set of workflow files that could write to the repository, publish a release, or build or keep
 // an APK, other than build.yml's release job (contents: write and a GitHub Release, nothing more) and build.yml
 // (APKs). Fails closed the same way: the release job is cut out and the rest is searched as plain text, any case.
 function publishLeaks(files) {
   const leaks = [];
-  const write = /^\s*(?:-\s*)?([\w-]+)\s*:\s*write\b/gim;
   for (const { name, text: raw } of files) {
     const text = raw.replace(/\r\n/g, '\n');
     const { rest, body } = name === 'build.yml' ? withoutJob(text, 'release') : { rest: text, body: '' };
-    if (/write-all/i.test(text)) leaks.push(`${name}: write-all`);
-    for (const [, scope] of rest.matchAll(write)) leaks.push(`${name}: ${scope}: write outside build.yml's release job`);
-    for (const [, scope] of body.matchAll(write)) {
-      if (scope.toLowerCase() !== 'contents') leaks.push(`${name}: the release job also gets ${scope}: write`);
-    }
+    leaks.push(...yamlShapeProblems(name, text));
+    // An allowlist (PR 98 review, round 3): a workflow states its token's permissions at the top, so a repository
+    // default can't widen them, and every `write` (any case, any form: a flow mapping, a quoted key or value,
+    // write-all) outside the release job must be prose. In the release job, only a `contents: write` line.
+    if (!/^permissions\s*:/m.test(outsideJobs(text))) leaks.push(`${name}: no top-level permissions:`);
+    leaks.push(...strayedWrites(rest).map((l) => `${name}: ${l} (outside build.yml's release job)`));
+    const grants = strayedWrites(body);
+    const allowed = grants.filter((l) => /^contents:\s*write$/.test(l));
+    if (allowed.length > 1) leaks.push(`${name}: the release job grants contents: write twice`);
+    for (const l of grants.filter((g) => !allowed.includes(g))) leaks.push(`${name}: the release job also has ${l}`);
     if (/\bgh\s+release\b|action-gh-release/i.test(rest)) leaks.push(`${name}: publishes a release outside build.yml's release job`);
     if (name !== 'build.yml' && /assemble|bundle(?:release|debug)|upload-artifact/i.test(text)) leaks.push(`${name}: builds or keeps an APK`);
   }
@@ -286,7 +303,7 @@ function publishLeaks(files) {
 }
 
 // A minimal workflow whose jobs section is [jobsBody].
-const wf = (jobsBody, top = 'on: push\n') => `${top}jobs:\n${jobsBody}\n`;
+const wf = (jobsBody, top = 'on: push\npermissions:\n  contents: read\n') => `${top}jobs:\n${jobsBody}\n`;
 
 // PR 98 review, rounds 1 and 2: the signing-secret rule was checked only inside build.yml, then only in jobs the
 // line parser recognised and only in one letter case. It now fails closed: everything but build.yml's signed job
@@ -357,9 +374,22 @@ test('only build.yml\'s release job can publish, and only build.yml builds an AP
     ['a quoted job key', { name: 'other.yml', text: wf('  "a":\n    steps:\n      - run: gh release create v1') }],
     ['jobs indented by four spaces', { name: 'other.yml', text: wf('    a:\n      steps:\n        - run: gh   release create v1') }],
     ['an APK task in other letter case', { name: 'other.yml', text: wf('  a:\n    steps:\n      - run: ./gradlew :app:AssembleRelease') }],
+    // Round 3: the forms the review found, and forms it didn't name, to show the allowlist covers the class.
+    ['a flow mapping', { name: 'other.yml', text: wf('  a:\n    permissions: {contents: write}') }],
+    ['a quoted key', { name: 'other.yml', text: wf('  a:\n    permissions:\n      "contents": write') }],
+    ['a quoted value', { name: 'other.yml', text: wf("  a:\n    permissions:\n      contents: 'write'") }],
+    ['the release job writes more than contents, in a flow mapping', { name: 'build.yml', text: wf('  release:\n    permissions: {contents: write, actions: write}') }],
+    ['no top-level permissions', { name: 'other.yml', text: wf('  a:\n    runs-on: x', 'on: push\n') }],
+    ['the value on the line below its key', { name: 'other.yml', text: wf('  a:\n    permissions:\n      contents:\n        write') }],
+    ['a flow mapping with the keys reordered', { name: 'build.yml', text: wf('  build:\n    permissions: {actions: read, pull-requests: write}') }],
+    ['a write granted at workflow level after jobs:', { name: 'other.yml', text: `${wf('  a:\n    runs-on: x', 'on: push\n')}permissions:\n  contents: write\n` }],
+    ['an anchor that copies the release job\'s grant', { name: 'build.yml', text: wf('  release:\n    permissions: &w\n      contents: write\n  build:\n    permissions: *w') }],
+    ['contents: write twice in the release job', { name: 'build.yml', text: wf('  release:\n    permissions:\n      contents: write\n    env:\n      x:\n        contents: write') }],
   ]) {
     assert.notDeepEqual(publishLeaks([file]), [], why);
   }
+  // Prose about writing is not a grant.
+  assert.deepEqual(publishLeaks([{ name: 'other.yml', text: wf('  a:\n    # needs no write access; nothing is overwritten\n    runs-on: x') }]), []);
   assert.deepEqual(publishLeaks([{ name: 'build.yml', text: wf('  release:\n    permissions:\n      contents: write\n    steps:\n      - run: gh release create v1') }]), []);
 });
 
