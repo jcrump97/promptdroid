@@ -116,3 +116,29 @@ test('the rules and SECURITY.md say exactly what may be asked for and sent (#72,
     assert.ok(security.includes(part), part);
   }
 });
+
+// PR 98 review, round 1: three doc gaps left by issue #86.
+test('the #86 ledger rows name the docs they changed', () => {
+  const rows = read('documentation/AUDIT_LEDGER.md').split(/\r?\n/);
+  for (const [title, docs] of [
+    ['(security) The release key reaches only v* tag builds', ['README', 'SECURITY.md', 'AGENTS.md', 'GOING_PUBLIC.md']],
+    ['(feat) A v*-rc.N tag publishes a signed pre-release', ['README', 'AGENTS.md']],
+  ]) {
+    const row = rows.find((r) => r.startsWith(`| \`${title}`));
+    assert.ok(row, title);
+    const cells = row.split(' | ');
+    const last = cells[cells.length - 1].replace(/\s*\|\s*$/, '');
+    for (const doc of docs) assert.ok(last.includes(doc), `${title}: Docs names ${doc} (is "${last}")`);
+  }
+});
+
+test('GOING_PUBLIC says the release job checks checksums, and leaves deleting main-latest to the maintainer', () => {
+  const g = read('documentation/GOING_PUBLIC.md');
+  assert.match(g, /The release job checks the file before uploading/);
+  assert.doesNotMatch(g, /The publish jobs check/);
+  const row = g.split(/\r?\n/).find((l) => /^\| \d+ \| Delete the `main-latest` release and tag \|/.test(l));
+  assert.ok(row, 'the maintainer table has a row for deleting main-latest');
+  assert.match(row, /one-way/);
+  assert.match(row, /pre-flight/);
+  assert.match(row, /Include prereleases/);
+});

@@ -28,7 +28,7 @@ No secret needs rotating.
 - [x] **Certificate pin:** `scripts/verify-apk.mjs` fails a signed build with more than one signer or a certificate other than `.github/release-cert-sha256.txt` (`CN=PromptDroid`, the v1.0.0 certificate).
 - [x] **No debug flags:** a signed build that is debuggable fails.
 - [x] **Privacy promise:** any build that asks for a permission other than `INTERNET` fails. `INTERNET` is for the opt-in snippet assistant alone (merged after this checklist was first written; `scripts/check-assistant-boundary.mjs` keeps network code inside it). The only other permission allowed is the one androidx.core declares for the app's own receivers.
-- [x] **Checksums:** every APK is published with `<apk>.sha256`, and release notes give the APK and certificate SHA-256. The publish jobs check the file before uploading, which catches a damaged download between jobs; it isn't tamper protection, since the checksum comes in the same artifact. The certificate pin is the tamper check.
+- [x] **Checksums:** every APK is published with `<apk>.sha256`, and release notes give the APK and certificate SHA-256. The release job checks the file before uploading, which catches a damaged download between jobs; it isn't tamper protection, since the checksum comes in the same artifact. The certificate pin is the tamper check.
 - [x] **Verify your download:** the README gives the fingerprint and the AppVerifier, `apksigner`, PowerShell and `sha256sum` steps; a test keeps that fingerprint equal to the pinned one.
 - [x] **No main pre-release:** since issue #86, a push to `main` publishes nothing, so no untested build is offered on the Releases page.
 - [x] **Secrets scan:** every build and every pull request commit (section 1).
@@ -54,6 +54,7 @@ None of these were changed; each is a choice for the maintainer. In order of wha
 | 12 | Code scanning | Not set up | Optional: Settings › Code security › Code scanning › CodeQL, default setup (supports Kotlin) |
 | 13 | Who can push and release | Couldn't read | Settings › Collaborators: only you should have write access, since write access can push tags and run workflows with the secrets |
 | 14 | v1.0.0 checksum | The release predates checksums | Optional: the README gives v1.0.0's SHA-256 inline. Adding `promptdroid-1.0.0.apk.sha256` to that release as well would let `sha256sum -c` work for it; its certificate already matches the pin |
+| 15 | Delete the `main-latest` release and tag | Frozen since issue #86: nothing updates them | Optional, and one-way: deleting them can't be undone, so it waits for its pre-flight and your yes. Until then, anyone in Obtainium with **Include prereleases** on still sees `main-latest` as a pre-release, until the next tag gives them a newer one. Releases › the release on tag `main-latest` › Delete, then delete the `main-latest` tag (Tags › `main-latest` › Delete) |
 
 Already fine: the wiki is off, Discussions are off, and forking is allowed (forks get no secrets).
 
