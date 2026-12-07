@@ -22,4 +22,4 @@
 
 ## Found and not fixed here
 
-<!-- Issue numbers for anything found and left for later, or "None". -->
+<!-- Issue numbers, each with its milestone, or "None". -->
