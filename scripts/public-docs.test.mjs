@@ -116,3 +116,13 @@ test('the rules and SECURITY.md say exactly what may be asked for and sent (#72,
     assert.ok(security.includes(part), part);
   }
 });
+
+test('AGENTS.md ships a release when its milestone has no blockers left, and says what a blocker is', () => {
+  const rule = read('AGENTS.md').split(/\r?\n/).find((l) => l.startsWith('- **Release gate**'));
+  assert.ok(rule, 'AGENTS.md has a Release gate rule');
+  assert.match(rule, /milestone has no open issues or pull requests/);
+  assert.match(rule, /final fresh review of the whole app is clean/);
+  assert.match(rule, /security, data-loss or crash bug, or the release's own feature/);
+  assert.match(rule, /`Next` or `Later`/);
+  assert.match(rule, /pre-flight and the maintainer's yes/);
+});
