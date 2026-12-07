@@ -381,3 +381,14 @@ test('a keystore in a hex dump that spaces the bytes out is found (#63)', (t) =>
   assert.deepEqual(checkLine('00000000: 3082 105a 0201 0430 8210'), []);
   assert.deepEqual(checkLine('a8 0a 6a 9c 45 30 ec 22 1f dd bf 7b a3 53 2f c4'), []);
 });
+
+// Issue #102: the preview key's passwords are this project's names too.
+test("the preview key's password names are found with an unquoted value, like the release key's", () => {
+  for (const line of [`PV_KEYSTORE_PASSWORD=${rand(32)}`, `export PV_KEY_PASSWORD=${rand(32)}`, `PV_KEY_PASSWORD: ${rand(20)}`]) {
+    assert.deepEqual(checkLine(line), ['signing password'], line);
+  }
+  for (const line of ['storePassword = System.getenv("PV_KEYSTORE_PASSWORD")', 'PV_KEYSTORE_PASSWORD=$pass',
+    'PV_KEY_PASSWORD: ${{ secrets.PV_KEY_PASSWORD }}', 'printf \'%s\' "$pass" | gh secret set "${prefix}_KEY_PASSWORD" --repo "$repo"']) {
+    assert.deepEqual(checkLine(line), [], line);
+  }
+});

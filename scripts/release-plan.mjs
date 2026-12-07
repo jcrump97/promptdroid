@@ -11,7 +11,13 @@
  * a v* tag, which must be a version like v1.2.0 and must be built with the signing key, or the run fails here
  * with the reason. A push to main publishes nothing: the release key never reaches a main build (issue #86).
  *
- * Writes version, apk and publish to $GITHUB_OUTPUT (or prints them).
+ * PLAN_JOB=preview is the preview job (issue #102): a pull request labelled `preview` (PREVIEW_LABEL=true), from a
+ * branch of this repository (HEAD_REPO equal to GITHUB_REPOSITORY), built with the preview key, never the release
+ * key; it also writes the pre-release's tag and title.
+ *
+ *   PLAN_JOB=preview GITHUB_EVENT_NAME=pull_request PR_NUMBER=12 HEAD_REPO=o/r GITHUB_REPOSITORY=o/r PREVIEW_LABEL=true SIGNED=true node scripts/release-plan.mjs
+ *
+ * Writes version, apk and publish (and for a preview, tag and title) to $GITHUB_OUTPUT (or prints them).
  *
  *   git tag -l 'v*' | node scripts/release-plan.mjs --latest v1.2.0
  *
@@ -28,8 +34,9 @@ const TAG = /^refs\/tags\/v(\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?)$/;
  * Returns { version, apk, publish } or { error }. publish is 'release', 'prerelease' (an rc tag) or 'none'.
  * job is 'test' (the build job: debug APK, publishes nothing) or 'release' (the signed job: v* tags only).
  */
-export function plan({ ref = '', event = '', runNumber = '0', signed = false, job = 'test' } = {}) {
+export function plan({ ref = '', event = '', runNumber = '0', signed = false, job = 'test', pr = '', headRepo = '', repo = '', labelled = false } = {}) {
   const run = /^\d+$/.test(runNumber) ? runNumber : '0';
+  if (job === 'preview') return previewPlan({ event, run, signed, pr, headRepo, repo, labelled });
   const tag = ref.startsWith('refs/tags/v');
   const m = tag ? TAG.exec(ref) : null;
   if (tag && !m) {
@@ -45,10 +52,28 @@ export function plan({ ref = '', event = '', runNumber = '0', signed = false, jo
     }
     return { version: m[1], apk: `promptdroid-${m[1]}.apk`, publish: m[1].includes('-rc.') ? 'prerelease' : 'release' };
   }
-  if (job !== 'test') return { error: `Unknown PLAN_JOB ${job}: use test or release.` };
+  if (job !== 'test') return { error: `Unknown PLAN_JOB ${job}: use test, release or preview.` };
   const main = ref === 'refs/heads/main' && event === 'push';
   const version = m ? m[1] : `${main ? 'main' : 'dev'}.${run}`;
   return { version, apk: `promptdroid-${version}-debug.apk`, publish: 'none' };
+}
+
+/**
+ * A pull request's preview (issue #102): only for a pull request labelled `preview` whose branch is in this
+ * repository (a fork's never is), built with the preview key. Each run gets its own tag, so Obtainium, which reads a
+ * release's version from its tag, sees every push as an update; all of one pull request's share the title it filters
+ * on. Returns { version, apk, tag, title, publish: 'preview' } or { error }.
+ */
+function previewPlan({ event, run, signed, pr, headRepo, repo, labelled }) {
+  if (event !== 'pull_request') return { error: `Previews are built only for pull requests, not ${event || 'this run'}.` };
+  if (!/^[1-9]\d*$/.test(pr)) return { error: `The pull request number "${pr}" isn't a number.` };
+  if (!repo || headRepo !== repo) return { error: `Pull request ${pr} comes from ${headRepo || 'an unknown repository'}, not ${repo || 'this repository'}: forks get no preview.` };
+  if (!labelled) return { error: `Pull request ${pr} isn't labelled preview.` };
+  if (!signed) {
+    return { error: 'This pull request is labelled preview, but the preview key secrets are missing. Make the preview key first (README, Preview builds), then re-run this run.' };
+  }
+  const version = `pr${pr}.${run}`;
+  return { version, apk: `promptdroid-pr${pr}-r${run}-preview.apk`, tag: `preview-pr${pr}-r${run}`, title: `Preview PR ${pr}`, publish: 'preview' };
 }
 
 const VERSION_TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
@@ -90,6 +115,10 @@ function main() {
     runNumber: process.env.GITHUB_RUN_NUMBER,
     signed: process.env.SIGNED === 'true',
     job: process.env.PLAN_JOB ?? 'test',
+    pr: process.env.PR_NUMBER ?? '',
+    headRepo: process.env.HEAD_REPO ?? '',
+    repo: process.env.GITHUB_REPOSITORY ?? '',
+    labelled: process.env.PREVIEW_LABEL === 'true',
   });
   if (result.error) {
     console.log(`::error::${result.error}`);

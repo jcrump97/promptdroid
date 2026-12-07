@@ -124,3 +124,55 @@ test('a release is marked Latest only when its tag is the highest version tag', 
   assert.match(workflow, /node scripts\/release-plan\.mjs --latest "\$GITHUB_REF_NAME"/, 'the release job asks which release is newest');
   assert.match(workflow, /gh release create [^\n]*\\\r?\n[^\n]*\\\r?\n\s*--notes "\$notes" --latest="\$latest"/, 'and passes the answer to gh release create');
 });
+
+// Issue #102: a pull request's preview.
+const PREVIEW = { job: 'preview', event: 'pull_request', runNumber: '58', signed: true, pr: '12', headRepo: 'o/r', repo: 'o/r', labelled: true };
+
+test('a labelled pull request from this repository becomes a preview pre-release, tagged per run, titled per pull request', () => {
+  assert.deepEqual(plan(PREVIEW), {
+    version: 'pr12.58',
+    apk: 'promptdroid-pr12-r58-preview.apk',
+    tag: 'preview-pr12-r58',
+    title: 'Preview PR 12',
+    publish: 'preview',
+  });
+  // Each push is a new run, so a new tag, which Obtainium reads as a new version; the title stays the same.
+  const next = plan({ ...PREVIEW, runNumber: '59' });
+  assert.equal(next.tag, 'preview-pr12-r59');
+  assert.equal(next.title, 'Preview PR 12');
+  // A preview tag is never a version tag, so it never counts toward a release's Latest.
+  assert.equal(isNewest('v1.2.0', ['v1.2.0', 'preview-pr12-r58']), true);
+});
+
+test('a preview is refused for a fork, an unlabelled pull request, a non-PR run, a bad number, or no preview key', () => {
+  for (const [why, change, reason] of [
+    ['a fork', { headRepo: 'someone/r' }, /forks get no preview/],
+    ['no head repository', { headRepo: '' }, /forks get no preview/],
+    ['no repository', { repo: '', headRepo: '' }, /forks get no preview/],
+    ['no label', { labelled: false }, /isn't labelled preview/],
+    ['a push', { event: 'push' }, /only for pull requests/],
+    ['pull_request_target', { event: 'pull_request_target' }, /only for pull requests/],
+    ['no number', { pr: '' }, /isn't a number/],
+    ['a number with text after it', { pr: '12; rm -rf /' }, /isn't a number/],
+    ['no preview key', { signed: false }, /preview key secrets are missing/],
+  ]) {
+    const r = plan({ ...PREVIEW, ...change });
+    assert.match(r.error ?? '', reason, why);
+  }
+});
+
+test('the preview step writes its tag and title to GITHUB_OUTPUT', () => {
+  const out = join(mkdtempSync(join(tmpdir(), 'plan-')), 'out');
+  const r = spawnSync(process.execPath, [script], {
+    env: { PATH: process.env.PATH, PLAN_JOB: 'preview', GITHUB_EVENT_NAME: 'pull_request', GITHUB_RUN_NUMBER: '58', SIGNED: 'true', PR_NUMBER: '12', HEAD_REPO: 'o/r', GITHUB_REPOSITORY: 'o/r', PREVIEW_LABEL: 'true', GITHUB_OUTPUT: out },
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(readFileSync(out, 'utf8'), 'version=pr12.58\napk=promptdroid-pr12-r58-preview.apk\ntag=preview-pr12-r58\ntitle=Preview PR 12\npublish=preview\n');
+  const fork = spawnSync(process.execPath, [script], {
+    env: { PATH: process.env.PATH, PLAN_JOB: 'preview', GITHUB_EVENT_NAME: 'pull_request', PR_NUMBER: '12', HEAD_REPO: 'x/r', GITHUB_REPOSITORY: 'o/r', PREVIEW_LABEL: 'true', SIGNED: 'true' },
+    encoding: 'utf8',
+  });
+  assert.equal(fork.status, 1);
+  assert.match(fork.stdout, /^::error::.*forks get no preview/m);
+});

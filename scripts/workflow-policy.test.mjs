@@ -91,10 +91,12 @@ function strayedSecrets(text, allowed) {
   return found;
 }
 
-// Every place that could hand a signing secret to something other than build.yml's signed job. Each string of the
-// parsed workflow, key or value, is read: a `secrets` key (`secrets: inherit` or a mapping of secrets, in any
-// spelling) is refused everywhere; outside `jobs` a `secrets` may only be prose; in the signed job it may read any
-// secret by name; anywhere else, only a secret whose name isn't a TH_ one, and no string may name a TH_KEY secret.
+// Every place that could hand a signing secret to a job other than the one that key belongs to: the release key
+// (TH_) to build.yml's signed job, the preview key (PV_, issue #102) to its preview job. Each string of the parsed
+// workflow, key or value, is read: a `secrets` key (`secrets: inherit` or a mapping of secrets, in any spelling) is
+// refused everywhere; outside `jobs` a `secrets` may only be prose; the signed job may read any secret by name but a
+// PV_ one, the preview job any but a TH_ one, and any other job neither; no string outside the signed job may name a
+// TH_KEY secret, and none outside the preview job a PV_KEY one.
 function signingSecretLeaks(files) {
   const leaks = [];
   for (const { name, text } of files) {
@@ -102,11 +104,17 @@ function signingSecretLeaks(files) {
     leaks.push(...problems);
     if (!doc) continue;
     for (const { text: s, path, key } of strings(doc)) {
-      const signed = name === 'build.yml' && path[0] === 'jobs' && path[1] === 'signed' && path.length > 2;
-      const allowed = path[0] !== 'jobs' ? () => false : signed ? () => true : (secret) => !/^th_/i.test(secret);
+      const inJob = (job) => name === 'build.yml' && path[0] === 'jobs' && path[1] === job && path.length > 2;
+      const signed = inJob('signed');
+      const preview = inJob('preview');
+      const allowed = path[0] !== 'jobs' ? () => false
+        : signed ? (secret) => !/^pv_/i.test(secret)
+          : preview ? (secret) => !/^th_/i.test(secret)
+            : (secret) => !/^(?:th|pv)_/i.test(secret);
       if (key && /^secrets$/i.test(s)) leaks.push(`secrets: a secrets key, ${where(name, path)}`);
       for (const bad of strayedSecrets(s, allowed)) leaks.push(`secrets: "${bad}", ${where(name, path)}`);
       if (!signed && /(?:^|[^A-Za-z0-9])th_key/i.test(s)) leaks.push(`secrets: a TH_KEY name outside build.yml's signed job, ${where(name, path)}`);
+      if (!preview && /(?:^|[^A-Za-z0-9])pv_key/i.test(s)) leaks.push(`secrets: a PV_KEY name outside build.yml's preview job, ${where(name, path)}`);
     }
   }
   return leaks;
@@ -164,12 +172,16 @@ function checkoutProblems(files) {
 // Token permissions that only read (or grant nothing).
 const readOnly = (p) => p === 'read-all' || (isMapping(p) && Object.values(p).every((v) => v === 'read' || v === 'none'));
 
+// The two build.yml jobs that publish: release (a v* tag's GitHub Release) and preview-release (a pull request's
+// preview pre-release, issue #102).
+const PUBLISHERS = ['release', 'preview-release'];
+
 // Every place that could write to the repository, publish a release, or build or keep an APK, other than
-// build.yml's release job and build.yml itself. The real control is the token's permissions, read from the parsed
-// workflow: each workflow states them at the top, read-only; a job's permissions may only read; and build.yml's release
-// job holds exactly `contents: write`. Behind that sit tripwires on the text of every string, which catch the
-// obvious routes but can't prove a route is closed: no gh command and no GitHub API address outside the release
-// job, and no Gradle or artifact upload outside build.yml. The action list (pinProblems) covers release actions.
+// build.yml's publishing jobs and build.yml itself. The real control is the token's permissions, read from the parsed
+// workflow: each workflow states them at the top, read-only; a job's permissions may only read; and each of build.yml's
+// publishing jobs holds exactly `contents: write`. Behind that sit tripwires on the text of every string, which catch the
+// obvious routes but can't prove a route is closed: no gh command and no GitHub API address outside the publishing
+// jobs, and no Gradle or artifact upload outside build.yml. The action list (pinProblems) covers release actions.
 function publishLeaks(files) {
   const leaks = [];
   for (const { name, text } of files) {
@@ -180,17 +192,17 @@ function publishLeaks(files) {
     else if (!readOnly(doc.permissions)) leaks.push(`permissions: ${name}'s top-level permissions grant more than read: ${JSON.stringify(doc.permissions)}`);
     for (const [job, body] of Object.entries(doc.jobs)) {
       if (!isMapping(body)) { leaks.push(`permissions: ${name}: job ${job} isn't a mapping`); continue; }
-      if (name === 'build.yml' && job === 'release') {
-        if (!isDeepStrictEqual(body.permissions, { contents: 'write' })) leaks.push(`permissions: build.yml's release job has ${JSON.stringify(body.permissions)}, not exactly contents: write`);
+      if (name === 'build.yml' && PUBLISHERS.includes(job)) {
+        if (!isDeepStrictEqual(body.permissions, { contents: 'write' })) leaks.push(`permissions: build.yml's ${job} job has ${JSON.stringify(body.permissions)}, not exactly contents: write`);
       } else if ('permissions' in body && !readOnly(body.permissions)) {
         leaks.push(`permissions: ${name}: job ${job} has ${JSON.stringify(body.permissions)}`);
       }
     }
     for (const { text: s, path, key } of strings(doc)) {
       if (key && /^permissions$/i.test(s) && s !== 'permissions') leaks.push(`permissions: a key spelled ${s}, ${where(name, path)}`);
-      const release = name === 'build.yml' && path[0] === 'jobs' && path[1] === 'release';
-      if (!release && /(?:^|[\s;&|(`$"'/])gh\s/m.test(s)) leaks.push(`tripwire: gh outside build.yml's release job, ${where(name, path)}`);
-      if (!release && /(?:api|uploads)\.github\.com/i.test(s)) leaks.push(`tripwire: the GitHub API outside build.yml's release job, ${where(name, path)}`);
+      const release = name === 'build.yml' && path[0] === 'jobs' && PUBLISHERS.includes(path[1]);
+      if (!release && /(?:^|[\s;&|(`$"'/])gh\s/m.test(s)) leaks.push(`tripwire: gh outside build.yml's publishing jobs, ${where(name, path)}`);
+      if (!release && /(?:api|uploads)\.github\.com/i.test(s)) leaks.push(`tripwire: the GitHub API outside build.yml's publishing jobs, ${where(name, path)}`);
       if (name !== 'build.yml' && /gradle|upload-artifact/i.test(s)) leaks.push(`tripwire: Gradle or an artifact outside build.yml, ${where(name, path)}`);
     }
     leaks.push(...pinProblems([{ name, text }]).filter((p) => p.startsWith('action:')));
@@ -305,6 +317,15 @@ test('no workflow but build.yml\'s signed job can reach a signing secret', () =>
     ['an anchor and alias after comments ending ": |"', { name: 'build.yml', text: wf('  signed: # keys: |\n    env: &keys\n      K: ${{ secrets.TH_KEY_ALIAS }}\n  build: # reuse: |\n    env: *keys') }, 'parse'],
     ['a secret name split by an escaped line break', { name: 'other.yml', text: other('    env:\n      K: "${{ secr\\\n        ets.TH_KEY_ALIAS }}"') }],
     ['a TH_KEY secret copied into a plain env name', { name: 'build.yml', text: wf('  build:\n    env:\n      COPY: $TH_KEY_PASSWORD') }],
+    // Issue #102: the preview key (PV_) belongs to the preview job alone, and the release key never reaches it.
+    ['the signed job reads the preview key', { name: 'build.yml', text: wf('  signed:\n    env:\n      K: ${{ secrets.PV_KEYSTORE_BASE64 }}') }],
+    ['the preview job reads the release key', { name: 'build.yml', text: wf('  preview:\n    env:\n      K: ${{ secrets.TH_KEYSTORE_BASE64 }}') }],
+    ['the preview job names a TH_KEY variable', { name: 'build.yml', text: wf('  preview:\n    env:\n      COPY: $TH_KEY_PASSWORD') }],
+    ['the build job reads the preview key', { name: 'build.yml', text: wf('  build:\n    env:\n      K: ${{ secrets.PV_KEY_PASSWORD }}') }],
+    ['the preview-release job reads the preview key', { name: 'build.yml', text: wf('  preview-release:\n    env:\n      K: ${{ secrets.PV_KEY_ALIAS }}') }],
+    ['another workflow reads a PV_ secret', { name: 'other.yml', text: other('    env:\n      K: ${{ secrets.pv_keystore_password }}') }],
+    ['a job named preview outside build.yml', { name: 'other.yml', text: wf('  preview:\n    env:\n      K: ${{ secrets.PV_KEY_ALIAS }}') }],
+    ['a PV_KEY secret copied into a plain env name', { name: 'build.yml', text: wf('  build:\n    env:\n      COPY: $PV_KEYSTORE_PATH') }],
   ]) {
     assertCaught(signingSecretLeaks([file]), kind, why);
   }
@@ -313,6 +334,7 @@ test('no workflow but build.yml\'s signed job can reach a signing secret', () =>
   for (const key of ['signed:', 'signed: # the tag-only job', '"signed":']) {
     assert.deepEqual(signingSecretLeaks([{ name: 'build.yml', text: wf(`  ${key}\n    env:\n      K: \${{ secrets.TH_KEY_ALIAS }}\n  build:\n    runs-on: x`) }]), [], key);
   }
+  assert.deepEqual(signingSecretLeaks([{ name: 'build.yml', text: wf('  preview:\n    env:\n      K: ${{ secrets.PV_KEY_ALIAS }}\n      P: $PV_KEYSTORE_PATH\n  build:\n    runs-on: x') }]), [], 'the preview job and the preview key');
   assert.deepEqual(signingSecretLeaks([{ name: 'other.yml', text: other('    steps:\n      - name: Secrets scan\n        env:\n          T: ${{ secrets.OTHER_TOKEN }}\n        run: |\n          case "$x" in *) node scripts/check-secrets.mjs ;; esac') }]), []);
 });
 
@@ -355,10 +377,18 @@ test('only build.yml\'s release job can publish, and only build.yml builds an AP
     ['a quoted string spanning lines that fakes permissions:', { name: 'other.yml', text: wf('  a:\n    runs-on: x', 'name: "x\npermissions: read-all"\non: push\n') }, 'parse'],
     ['write split by an escaped line break', { name: 'other.yml', text: wf('  a:\n    permissions:\n      contents: "wr\\\n        ite"') }],
     ['the permissions key in other letter case', { name: 'other.yml', text: wf('  a:\n    Permissions: write-all') }],
+    // Issue #102: the preview-release job publishes too, with exactly the same grant, and the job that holds the
+    // preview key publishes nothing itself.
+    ['write-all on the preview-release job', { name: 'build.yml', text: wf('  preview-release:\n    permissions: write-all') }],
+    ['the preview-release job writes more than contents', { name: 'build.yml', text: wf('  preview-release:\n    permissions:\n      contents: write\n      pull-requests: write') }],
+    ['the preview job writes contents', { name: 'build.yml', text: wf('  preview:\n    permissions:\n      contents: write') }],
+    ['gh in the preview job', { name: 'build.yml', text: wf('  preview:\n    steps:\n      - run: gh release create preview-pr1-r1') }, 'tripwire'],
+    ['a job named preview-release outside build.yml', { name: 'other.yml', text: wf('  preview-release:\n    permissions:\n      contents: write') }],
   ]) {
     assertCaught(publishLeaks([file]), kind, why);
   }
   assert.deepEqual(publishLeaks([{ name: 'build.yml', text: wf('  release:\n    permissions:\n      contents: write\n    steps:\n      - run: gh release create v1') }]), []);
+  assert.deepEqual(publishLeaks([{ name: 'build.yml', text: wf('  preview-release:\n    permissions:\n      contents: write\n    steps:\n      - run: gh release create preview-pr1-r1') }]), []);
   // Prose about writing, and a write that is only an env value, are not grants.
   assert.deepEqual(publishLeaks([{ name: 'other.yml', text: wf('  a:\n    # needs no write access\n    env:\n      MODE: write\n    runs-on: x') }]), []);
 });
@@ -435,7 +465,7 @@ const allText = (value) => [...strings(value)].map((s) => s.text).join('\n');
 // Issue #86: the release key never reaches a main build. Only the signed job, which runs only for v* tags and
 // runs no tests, holds a signing secret; main and pull requests build debug APKs in the build job.
 test('the release key reaches only the signed job, which runs only for v* tags', () => {
-  assert.deepEqual(Object.keys(B.jobs).sort(), ['build', 'release', 'signed']);
+  assert.deepEqual(Object.keys(B.jobs).sort(), ['build', 'preview', 'preview-release', 'release', 'signed']);
   for (const [name, job] of Object.entries(B.jobs)) {
     if (name !== 'signed') assert.doesNotMatch(allText(job), /secrets\.TH_/i, `${name} holds a signing secret`);
   }
@@ -494,7 +524,7 @@ test('a release tag is checked to be on main before the key is decoded', () => {
 });
 
 test('every APK is checked by verify-apk before it is kept or published', () => {
-  for (const [name, signed] of [['Verify and name the debug APK', 'false'], ['Verify signature and name the release APK', 'true']]) {
+  for (const [name, signed] of [['Verify and name the debug APK', 'false'], ['Verify signature and name the release APK', 'true'], ['Verify signature and name the preview APK', 'true']]) {
     const step = namedStep(build, name);
     const verify = step.indexOf('node scripts/verify-apk.mjs "$apk"');
     assert.ok(verify >= 0, step);
@@ -507,7 +537,7 @@ test('every APK is checked by verify-apk before it is kept or published', () => 
 // that logs each call's arguments one per line, separated by a line holding only "--", and answers `gh api` with
 // the version tags given (one per line), as the tag list the release job asks for. With apiFails it prints
 // those tags and then fails, as a lookup that breaks partway through its pages would.
-function runStep(stepName, { apk = 'promptdroid-1.2.0.apk', tamper = false, tags = 'v1.0.0\nv1.2.0', apiFails = false, refName = 'v1.2.0', publish = 'release' } = {}) {
+function runStep(stepName, { apk = 'promptdroid-1.2.0.apk', tamper = false, tags = 'v1.0.0\nv1.2.0', apiFails = false, refName = 'v1.2.0', publish = 'release', previewCert = null, env: extra = {} } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'publish-step-'));
   const bin = join(tmp, 'bin');
   const log = join(tmp, 'gh.log');
@@ -517,6 +547,7 @@ function runStep(stepName, { apk = 'promptdroid-1.2.0.apk', tamper = false, tags
   mkdirSync(join(tmp, 'scripts'));
   writeFileSync(join(tmp, 'scripts', 'release-plan.mjs'), readFileSync(join(dir, '..', '..', 'scripts', 'release-plan.mjs')));
   writeFileSync(join(tmp, '.github', 'release-cert-sha256.txt'), readFileSync(join(dir, '..', 'release-cert-sha256.txt')));
+  if (previewCert !== null) writeFileSync(join(tmp, '.github', 'preview-cert-sha256.txt'), previewCert);
   writeFileSync(join(tmp, 'dist', apk), 'apk bytes');
   spawnSync('bash', ['-c', `sha256sum ${apk} > ${apk}.sha256`], { cwd: join(tmp, 'dist') });
   if (tamper) writeFileSync(join(tmp, 'dist', apk), 'changed bytes');
@@ -531,7 +562,7 @@ fi
   const r = spawnSync('bash', ['-e', '-c', runScript(namedStep(build, stepName))], {
     cwd: tmp,
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_LOG: log, GH_TAGS: tags, GH_API_FAILS: apiFails ? '1' : '', GITHUB_REF_NAME: refName, GITHUB_REPOSITORY: 'owner/repo', PUBLISH: publish },
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_LOG: log, GH_TAGS: tags, GH_API_FAILS: apiFails ? '1' : '', GITHUB_REF_NAME: refName, GITHUB_REPOSITORY: 'owner/repo', PUBLISH: publish, ...extra },
   });
   return { ...r, gh: existsSync(log) ? readFileSync(log, 'utf8') : '' };
 }
@@ -612,13 +643,14 @@ test('an APK changed after its checksum was made is not released', () => {
 });
 
 test('every APK is uploaded with its checksum', () => {
-  for (const name of ['Verify and name the debug APK', 'Verify signature and name the release APK']) {
+  for (const name of ['Verify and name the debug APK', 'Verify signature and name the release APK', 'Verify signature and name the preview APK']) {
     assert.match(namedStep(build, name), /sha256sum "\$APK_NAME" > "\$APK_NAME\.sha256"/);
   }
   const uploads = Object.values(B.jobs).flatMap((job) => job.steps ?? []).filter((s) => action(s) === 'actions/upload-artifact');
-  assert.equal(uploads.length, 2);
+  assert.equal(uploads.length, 3);
   for (const upload of uploads) assert.match(upload.with.path, /^dist\/\*\.apk\.sha256$/m);
   assert.match(namedStep(build, 'Publish the APK to a GitHub Release'), /sha256sum -c/);
+  assert.match(namedStep(build, 'Publish the preview pre-release'), /sha256sum -c/);
 });
 
 test('the secrets scan runs on every build and on every commit of a pull request', () => {
@@ -630,4 +662,64 @@ test('the secrets scan runs on every build and on every commit of a pull request
   assert.match(pr, /fetch-depth: 0/);
   // A failed message check must not skip the scan.
   assert.match(step, /if: \$\{\{ !cancelled\(\) \}\}/);
+});
+
+// Issue #102: a pull request's preview. The preview job holds the preview key and never the release key, runs only
+// for a pull request labelled preview from a branch of this repository, after the tests, from a fresh checkout of
+// the pull request's own commit with no Gradle cache; preview-release publishes it as a pre-release, never Latest.
+test('the preview key reaches only the preview job, which runs only for labelled pull requests from this repository', () => {
+  const preview = B.jobs.preview;
+  assert.equal(preview.if, "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'preview') && (github.event.action != 'labeled' || github.event.label.name == 'preview')");
+  assert.equal(preview.needs, 'build', 'a preview is built only after the tests passed');
+  assert.deepEqual(B.on.pull_request.types, ['opened', 'synchronize', 'reopened', 'labeled']);
+  assert.ok(!('pull_request_target' in B.on), 'no trigger that hands a fork\'s pull request this repository\'s secrets');
+  for (const [name, job] of Object.entries(B.jobs)) {
+    if (name !== 'preview') assert.doesNotMatch(allText(job), /secrets\.PV_|PV_KEY/i, `${name} holds the preview key`);
+  }
+  assert.doesNotMatch(allText(preview), /secrets\.TH_|TH_KEY/i, 'the preview job holds the release key');
+  assert.equal(allText(B).split(/secrets\.PV_KEYSTORE_BASE64/i).length, 2, 'one step reads the preview keystore');
+  const checkouts = preview.steps.filter((s) => action(s) === 'actions/checkout');
+  assert.equal(checkouts.length, 1);
+  assert.equal(checkouts[0].with.ref, '${{ github.event.pull_request.head.sha }}');
+  assert.equal(preview.steps.find((s) => action(s) === 'gradle/actions/setup-gradle').with['cache-disabled'], true);
+  assert.ok(!preview.steps.some((s) => action(s) === 'actions/download-artifact'), 'nothing the build job made');
+  assert.ok(!('permissions' in preview), 'the job with the key gets only the read-only token');
+  assert.match(namedStep(build, 'Build signed preview APK'), /run: \.\/gradlew --no-daemon :app:assemblePreview\s*$/);
+  assert.match(namedStep(build, 'Verify signature and name the preview APK'), /PREVIEW: 'true'/);
+  assert.ok(build.indexOf('- name: Remove preview key') > build.indexOf('- name: Verify signature and name the preview APK'));
+  assert.equal(B.jobs['preview-release'].needs, 'preview');
+  assert.equal(B.jobs['preview-release'].if, "needs.preview.outputs.publish == 'preview'");
+});
+
+const PREVIEW_STEP = 'Publish the preview pre-release';
+const PREVIEW_ENV = { TAG: 'preview-pr12-r58', TITLE: 'Preview PR 12', TARGET: 'abc123', PR_URL: 'https://github.com/owner/repo/pull/12' };
+const PREVIEW_CERT = 'b'.repeat(64);
+
+test('a preview is published as a pre-release, never Latest, at the pull request\'s commit, with its checksum and certificate', () => {
+  const r = runStep(PREVIEW_STEP, { apk: 'promptdroid-pr12-r58-preview.apk', previewCert: `# preview\n${PREVIEW_CERT}\n`, env: PREVIEW_ENV });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const args = r.gh.split('\n');
+  assert.deepEqual(args.slice(0, 3), ['release', 'create', 'preview-pr12-r58']);
+  for (const want of ['dist/promptdroid-pr12-r58-preview.apk', 'dist/promptdroid-pr12-r58-preview.apk.sha256', '--prerelease', '--latest=false', '--target', 'abc123', '--title', 'Preview PR 12']) {
+    assert.ok(args.includes(want), want);
+  }
+  assert.ok(!args.includes('--latest=true') && !args.includes('--verify-tag'));
+  assert.match(r.gh, new RegExp(`^Preview signing certificate SHA-256: ${PREVIEW_CERT}$`, 'm'));
+  assert.match(r.gh, /PromptDroid Preview, beside the real one/);
+  assert.match(r.gh, /Not a release\./);
+});
+
+test('a preview with a bad tag or title, a non-preview APK, a changed APK or no pinned certificate is not published', () => {
+  for (const [why, opts] of [
+    ['a version tag', { env: { ...PREVIEW_ENV, TAG: 'v9.9.9' } }],
+    ['no tag', { env: { ...PREVIEW_ENV, TAG: '' } }],
+    ['a release title', { env: { ...PREVIEW_ENV, TITLE: 'PromptDroid v9.9.9' } }],
+    ['a release APK', { apk: 'promptdroid-1.2.0.apk' }],
+    ['a changed APK', { tamper: true }],
+    ['no preview certificate', { previewCert: '' }],
+  ]) {
+    const r = runStep(PREVIEW_STEP, { apk: 'promptdroid-pr12-r58-preview.apk', previewCert: PREVIEW_CERT, env: PREVIEW_ENV, ...opts });
+    assert.notEqual(r.status, 0, why);
+    assert.doesNotMatch(r.gh, /^release$/m, `${why}: nothing is published`);
+  }
 });

@@ -5,6 +5,7 @@
 # Needs: keytool (any JDK 17+), openssl, and the GitHub CLI signed in (`gh auth login`).
 # Usage: BACKUP_DIR=~/promptdroid-key scripts/create-signing-key.sh [owner/repo]
 #        (default repo: jcrump97/promptdroid)
+#        KEY_KIND=preview BACKUP_DIR=~/promptdroid-preview-key scripts/create-signing-key.sh  (the preview key)
 #
 # BACKUP_DIR must be a new folder outside the repository; the script makes it. It writes the key
 # (promptdroid-release.jks) and its alias and passwords (promptdroid-signing.txt) there, readable
@@ -14,7 +15,23 @@
 set -euo pipefail
 
 repo="${1:-jcrump97/promptdroid}"
-alias_name="promptdroid"
+# KEY_KIND=preview makes the separate preview key for pull request previews instead (issue #102), stored in PV_
+# secrets, which only the Build workflow's preview job reads. It is never the release key: a preview installs as
+# its own app, and its certificate is pinned in .github/preview-cert-sha256.txt.
+case "${KEY_KIND:-release}" in
+  release)
+    kind=release prefix=TH alias_name=promptdroid dname="CN=PromptDroid, O=Personal"
+    key_name=promptdroid-release.jks notes_name=promptdroid-signing.txt
+    ;;
+  preview)
+    kind=preview prefix=PV alias_name=promptdroid-preview dname="CN=PromptDroid Preview, O=Personal"
+    key_name=promptdroid-preview.jks notes_name=promptdroid-preview-signing.txt
+    ;;
+  *)
+    echo "KEY_KIND must be release (the default) or preview, not ${KEY_KIND}." >&2
+    exit 1
+    ;;
+esac
 repo_root="$(cd "$(dirname "$0")/.." && pwd -P)"
 
 for cmd in keytool openssl gh base64; do
@@ -62,8 +79,8 @@ if in_repo "$(cd "$existing" && pwd -P)${backup#"$existing"}"; then
   exit 1
 fi
 
-key_file="$backup/promptdroid-release.jks"
-notes_file="$backup/promptdroid-signing.txt"
+key_file="$backup/$key_name"
+notes_file="$backup/$notes_name"
 if [ -e "$backup" ] || [ -L "$backup" ]; then
   echo "$backup already exists. Give BACKUP_DIR a new folder name; the script makes the folder, so deleting it afterwards removes only the backup." >&2
   exit 1
@@ -74,8 +91,8 @@ if ! existing_secrets="$(gh secret list --repo "$repo")"; then
   echo "Couldn't list the secrets of $repo, so the script can't tell whether a signing key exists. Check \`gh auth status\` and that you can admin $repo, then try again." >&2
   exit 1
 fi
-if printf '%s\n' "$existing_secrets" | grep -q '^TH_KEYSTORE_BASE64'; then
-  echo "TH_KEYSTORE_BASE64 already exists in $repo. Replacing it would stop updates installing over the current app." >&2
+if printf '%s\n' "$existing_secrets" | grep -q "^${prefix}_KEYSTORE_BASE64"; then
+  echo "${prefix}_KEYSTORE_BASE64 already exists in $repo. Replacing it would stop updates installing over the current $kind app." >&2
   echo "Delete the secret first if you really mean to start with a new key." >&2
   exit 1
 fi
@@ -90,7 +107,7 @@ pass="$(openssl rand -base64 32 | tr -d '/+=' | cut -c1-32)"
 PD_SIGNING_PASS="$pass" keytool -genkeypair -v -keystore "$work/release.jks" -storetype PKCS12 \
   -alias "$alias_name" -keyalg RSA -keysize 4096 -validity 10000 \
   -storepass:env PD_SIGNING_PASS -keypass:env PD_SIGNING_PASS \
-  -dname "CN=PromptDroid, O=Personal" >/dev/null 2>&1
+  -dname "$dname" >/dev/null 2>&1
 
 # The backup comes first: if it can't be written, no secret is set and nothing is lost.
 mkdir -p "$(dirname "$backup")"
@@ -102,20 +119,24 @@ if in_repo "$(cd "$backup" && pwd -P)"; then
 fi
 cp "$work/release.jks" "$key_file"
 cat > "$notes_file" <<NOTES
-PromptDroid release signing key for $repo, made $(date -u +%Y-%m-%d).
-Key file: promptdroid-release.jks (PKCS12)
+PromptDroid $kind signing key for $repo, made $(date -u +%Y-%m-%d).
+Key file: $key_name (PKCS12)
 Key alias: $alias_name
 Keystore password: $pass
 Key password: $pass
-To restore the GitHub secrets, set TH_KEYSTORE_BASE64 to the key file in base64 and the others from these lines.
+To restore the GitHub secrets, set ${prefix}_KEYSTORE_BASE64 to the key file in base64 and the others from these lines.
 NOTES
 chmod 600 "$key_file" "$notes_file"
 
-base64 < "$work/release.jks" | tr -d '\n' | gh secret set TH_KEYSTORE_BASE64 --repo "$repo"
-printf '%s' "$pass" | gh secret set TH_KEYSTORE_PASSWORD --repo "$repo"
-printf '%s' "$pass" | gh secret set TH_KEY_PASSWORD --repo "$repo"
-printf '%s' "$alias_name" | gh secret set TH_KEY_ALIAS --repo "$repo"
+base64 < "$work/release.jks" | tr -d '\n' | gh secret set "${prefix}_KEYSTORE_BASE64" --repo "$repo"
+printf '%s' "$pass" | gh secret set "${prefix}_KEYSTORE_PASSWORD" --repo "$repo"
+printf '%s' "$pass" | gh secret set "${prefix}_KEY_PASSWORD" --repo "$repo"
+printf '%s' "$alias_name" | gh secret set "${prefix}_KEY_ALIAS" --repo "$repo"
 
-echo "Signing key stored in $repo. Re-run the Build workflow to get a signed APK."
+if [ "$kind" = preview ]; then
+  echo "Preview signing key stored in $repo. Pin its certificate in .github/preview-cert-sha256.txt (README, Preview builds) before labelling a pull request preview."
+else
+  echo "Signing key stored in $repo. Re-run the Build workflow to get a signed APK."
+fi
 echo "Backup written to $backup (the key file and its passwords)."
 echo "Move both files into your password manager, then delete that folder."

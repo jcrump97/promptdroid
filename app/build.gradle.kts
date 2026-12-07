@@ -8,6 +8,9 @@ plugins {
 
 // Release signing comes from the environment (GitHub Actions secrets). Nothing secret lives in the repo.
 val keystorePath: String? = System.getenv("TH_KEYSTORE_PATH")
+// Preview builds (issue #102) are signed with a separate preview key, read only from PV_ variables, so a preview
+// build never needs the release key and a release build never reads the preview one.
+val previewKeystorePath: String? = System.getenv("PV_KEYSTORE_PATH")
 
 android {
     namespace = "io.github.jcrump97.promptdroid"
@@ -32,6 +35,14 @@ android {
                 keyPassword = System.getenv("TH_KEY_PASSWORD")
             }
         }
+        if (previewKeystorePath != null) {
+            create("preview") {
+                storeFile = file(previewKeystorePath)
+                storePassword = System.getenv("PV_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("PV_KEY_ALIAS")
+                keyPassword = System.getenv("PV_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -40,6 +51,13 @@ android {
             // lose classes that kotlinx.serialization looks up by reflection.
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")
+        }
+        // A pull request's preview (issue #102): built like a release, but installed as a separate app
+        // ("PromptDroid Preview", from src/preview/res), so it never touches the release app's snippets.
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".preview"
+            signingConfig = signingConfigs.findByName("preview")
         }
     }
 
