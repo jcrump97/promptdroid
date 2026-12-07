@@ -250,11 +250,18 @@ test('the README and AGENTS.md say which licences the test-only package has', ()
 });
 
 // PR 98 review, round 7 (minor): a guard's ledger row lists exactly what it refuses rather than claiming an absolute.
-test('the ledger row for the signed job\'s check lists exactly the names it refuses', () => {
-  const row = read('documentation/AUDIT_LEDGER.md').split(/\r?\n/).find((l) => l.startsWith("| `(test) The signed job's check also reads"));
-  assert.ok(row, 'the row is there');
-  assert.ok(row.includes(REFUSED_NAMES), `the row lists: ${REFUSED_NAMES}`);
-  assert.doesNotMatch(row, /no package manager beyond|no package code/);
+// PR 98 review, round 8 (minor): the round 5 row still said the job "runs no package manager and reads no installed
+// package". Every row about this check is now read. Its first cell is the commit's subject, history kept as it was,
+// and text in double quotes cites an old claim, so neither is read.
+test('every ledger row about the signed job\'s check names what it refuses, with no claim that no package manager, no installed package or no package code is used, and the round 6 row lists exactly the names refused now', () => {
+  const rows = read('documentation/AUDIT_LEDGER.md').split(/\r?\n/).filter((l) => l.startsWith('| `(test) The signed job'));
+  assert.ok(rows.length >= 7, 'the rows from round 5 on');
+  for (const row of rows) {
+    const body = row.split(' | ').slice(1).join(' | ').replace(/"[^"]*"/g, '');
+    assert.doesNotMatch(body, /no package (?:manager|code)|no installed package/, row.slice(0, 80));
+  }
+  const round6 = rows.find((l) => l.startsWith("| `(test) The signed job's check also reads"));
+  assert.ok(round6.includes(REFUSED_NAMES), `the round 6 row lists: ${REFUSED_NAMES}`);
 });
 
 // PR 98 review, round 8 (minor): the check's comment and its ledger row said a module's comments go unread, but text
