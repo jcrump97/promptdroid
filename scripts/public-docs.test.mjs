@@ -146,9 +146,10 @@ test('AGENTS.md gives every issue a milestone, ages old bugs into blockers, and 
     assert.ok(line, `${f}: ${start}`);
     assert.match(line, /milestone/, `${f}: ${start}`);
   }
-  assert.match(rule, /`bug` or `documentation` issue still open through two published releases becomes a blocker for the next release/);
+  // Only v* releases count: main-latest is republished on every push to main.
+  assert.match(rule, /`bug` or `documentation` issue still open through two `v\*` releases \(the `main-latest` pre-release doesn't count\) becomes a blocker for the next release/);
   // An aged issue moves into the next release's milestone, so the release gate sees it.
   assert.match(rule, /becomes a blocker for the next release and moves into its milestone/);
   assert.match(rule, /weekly backlog digest/);
-  assert.match(rule, /without a milestone and any nearing that limit/);
+  assert.match(rule, /without a milestone and any nearing that limit \(open through one `v\*` release\)/);
 });
