@@ -170,6 +170,17 @@ test('a step moves an aged issue into the release milestone: triage, and the rel
   assert.match(gate, /Before that final review, every `bug` or `documentation` issue open through two `v\*` releases is moved into the milestone/);
 });
 
+// PR 95 review, round 4: aged issues move into "the next release's milestone", but no step made that milestone, so
+// after a release there was none and the gate passed with nothing to check.
+test('a step creates the next release milestone, and a release without one cannot pass the gate', () => {
+  const gate = read('AGENTS.md').split(/\r?\n/).find((l) => l.startsWith('- **Release gate**'));
+  assert.match(gate, /The next release's milestone is created when a `v\*` tag is pushed, or at the first triage after it if none exists\. A release with no milestone can't pass the gate\./);
+  const triage = read('.claude/skills/resolve-issues/SKILL.md').split(/\r?\n/)
+    .find((l) => l.startsWith('If the next release has no milestone'));
+  assert.ok(triage, 'resolve-issues Triage creates the next release milestone');
+  assert.match(triage, /create it before you move or give any issue a milestone/);
+});
+
 test('the PR template asks for the milestone of each issue left for later', () => {
   assert.match(read('.github/pull_request_template.md'), /<!-- Issue numbers, each with its milestone, or "None"\. -->/);
 });
