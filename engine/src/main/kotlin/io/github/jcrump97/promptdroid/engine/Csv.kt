@@ -98,7 +98,7 @@ object CsvCodec {
             val keyword = row.getOrNull(kwCol)?.trim().orEmpty()
             val template = row.getOrNull(tplCol)
             // A reserved action keyword can't be a snippet either (the editor refuses it too).
-            if (keyword.isEmpty() || keyword.any { it.isWhitespace() } || template == null || Actions.isReservedKeyword(keyword)) {
+            if (!Keywords.isValid(keyword) || template == null || Actions.isReservedKeyword(keyword)) {
                 skipped++
                 continue
             }

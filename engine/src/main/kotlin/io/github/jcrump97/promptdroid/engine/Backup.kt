@@ -28,9 +28,10 @@ object BackupCodec {
 
     /**
      * Reads a backup. Rejects files from a newer app version and snippets with no keyword or no
-     * template, so a damaged file never replaces a working library.
+     * template, so a damaged file never replaces a working library, and (unless [strictKeywords] is
+     * false, as for the library file loaded at startup) a keyword that [Keywords] refuses.
      */
-    fun decode(text: String): Library {
+    fun decode(text: String, strictKeywords: Boolean = true): Library {
         val lib = try {
             json.decodeFromString(Library.serializer(), text)
         } catch (e: SerializationException) {
@@ -43,12 +44,19 @@ object BackupCodec {
         }
         val bad = lib.snippets.firstOrNull { it.keyword.isBlank() || it.templates.isEmpty() }
         if (bad != null) throw BackupException("Backup has a snippet with no keyword or no text")
+        // A keyword the editor and CSV import refuse (issue #93) is refused here too, except in the library file
+        // loaded at startup, so an update never takes away a snippet someone already has.
+        val spaced = lib.snippets.firstOrNull { !Keywords.isValid(it.keyword) }
+        if (strictKeywords && spaced != null) {
+            throw BackupException("Backup has a snippet whose keyword contains a space, tab or line break, which a keyword can't have")
+        }
         return withKnownFolders(lib)
     }
 
     /**
      * Reads what it can of a library that [decode] refuses: each folder and snippet on its own, leaving out
-     * the ones that can't be read or have no keyword or no text, and default settings if those can't be
+     * the ones that can't be read or have no text or a keyword [Keywords] refuses (none, or one with
+     * whitespace), and default settings if those can't be
      * read. Still throws for a file that isn't JSON at all (cut off part way, say) or is from a newer
      * version, since that one may be readable by the newer app.
      */
@@ -68,7 +76,7 @@ object BackupCodec {
         val folders = items(root["folders"]).mapNotNull { readOrNull(Folder.serializer(), it) }
         val snippetItems = items(root["snippets"])
         val snippets = snippetItems.mapNotNull { readOrNull(Snippet.serializer(), it) }
-            .filter { it.keyword.isNotBlank() && it.templates.isNotEmpty() }
+            .filter { Keywords.isValid(it.keyword) && it.templates.isNotEmpty() }
         val settings = root["settings"]?.let { readOrNull(Settings.serializer(), it) } ?: Settings()
         val library = withKnownFolders(Library(version = version, folders = folders, snippets = snippets, settings = settings))
         return Salvaged(library, droppedSnippets = snippetItems.size - snippets.size)

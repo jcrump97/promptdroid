@@ -62,6 +62,7 @@ import io.github.jcrump97.promptdroid.assistant.AssistantStore
 import io.github.jcrump97.promptdroid.data.LibraryRepository
 import io.github.jcrump97.promptdroid.engine.Actions
 import io.github.jcrump97.promptdroid.engine.ContactInfo
+import io.github.jcrump97.promptdroid.engine.Keywords
 import io.github.jcrump97.promptdroid.engine.LibraryOps
 import io.github.jcrump97.promptdroid.engine.RenderEnv
 import io.github.jcrump97.promptdroid.engine.Renderer
@@ -178,8 +179,7 @@ fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit, prefillTemplate
     fun save() {
         val s = draft()
         error = when {
-            s.keyword.isEmpty() -> "Enter a keyword."
-            s.keyword.any { it.isWhitespace() } -> "A keyword can't contain spaces."
+            Keywords.problem(s.keyword) != null -> Keywords.problem(s.keyword)
             Actions.isReservedKeyword(s.keyword) -> "${s.keyword} is a built-in action, so a snippet can't use it."
             lib.snippets.any { it.id != s.id && it.keyword.equals(s.keyword, ignoreCase = !(it.caseSensitive && s.caseSensitive)) } ->
                 "Another snippet already uses ${s.keyword}."
