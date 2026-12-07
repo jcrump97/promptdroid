@@ -154,3 +154,10 @@ test('ARCHITECTURE.md repeats no word twice in a row', () => {
     .map((m) => m[0]).filter((m) => !/^(that that|had had)$/i.test(m));
   assert.deepEqual(doubled, []);
 });
+
+test('the README warns that ,ns fires inside other text', () => {
+  const bullet = /^- \*\*Actions\*\*.*$/m.exec(read('README.md'))[0];
+  // Actions.match needs no boundary and ignores case (ActionsTest: "Sydney,NS").
+  assert.ok(bullet.includes('`,ns` also fires inside other text: typing `Sydney,NSW` runs it at `,NS`, before the `W`.'));
+  assert.ok(bullet.includes('(`Sydney, NSW`)'));
+});

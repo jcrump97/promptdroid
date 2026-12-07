@@ -25,6 +25,12 @@ class ActionsTest {
         assertNull(Actions.match(""))
     }
 
+    @Test fun `an action keyword fires inside other text, as the README warns`() {
+        // No word boundary and any case: Sydney,NS matches before the W of Sydney,NSW is typed.
+        assertEquals(6, Actions.match("Sydney,NS")?.start)
+        assertNull(Actions.match("Sydney, NS"))
+    }
+
     @Test fun `action matching is case insensitive`() {
         assertEquals(ActionKind.NEW_SNIPPET, Actions.match(",NS")?.action?.kind)
         assertEquals(ActionKind.NEW_SNIPPET, Actions.match(",Ns")?.action?.kind)
