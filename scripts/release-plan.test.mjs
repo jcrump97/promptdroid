@@ -10,7 +10,7 @@ import { isNewest, plan } from './release-plan.mjs';
 const script = join(dirname(fileURLToPath(import.meta.url)), 'release-plan.mjs');
 
 test('a signed version tag becomes a release named after the tag', () => {
-  assert.deepEqual(plan({ ref: 'refs/tags/v1.2.0', runNumber: '57', signed: true }), {
+  assert.deepEqual(plan({ ref: 'refs/tags/v1.2.0', runNumber: '57', signed: true, job: 'release' }), {
     version: '1.2.0',
     apk: 'promptdroid-1.2.0.apk',
     publish: 'release',
@@ -18,7 +18,7 @@ test('a signed version tag becomes a release named after the tag', () => {
 });
 
 test('a version tag without the signing key fails and says how to add it', () => {
-  const r = plan({ ref: 'refs/tags/v1.2.0', runNumber: '57', signed: false });
+  const r = plan({ ref: 'refs/tags/v1.2.0', runNumber: '57', signed: false, job: 'release' });
   assert.match(r.error, /signing key secrets are missing/);
   assert.match(r.error, /create-signing-key\.sh/);
   // Pushing the same tag again does nothing, so the way back is re-running the failed run.
@@ -26,75 +26,70 @@ test('a version tag without the signing key fails and says how to add it', () =>
   assert.doesNotMatch(r.error, /push the tag again/i);
 });
 
-test('a v tag that is not a version fails before anything is built', () => {
-  for (const tag of ['v1', 'v1.2', 'vnext', 'v1.2.0-beta', 'v1.2.0.1']) {
-    assert.match(plan({ ref: `refs/tags/${tag}`, signed: true }).error, /isn't a version/, tag);
+test('a v tag that is not a version fails before anything is built, in either job', () => {
+  for (const tag of ['v1', 'v1.2', 'vnext', 'v1.2.0-beta', 'v1.2.0.1', 'v1.2.0-rc', 'v1.2.0-rc.', 'v1.2.0-rc.0', 'v1.2.0-rc.01', 'v1.2.0-rc.1.2']) {
+    for (const job of ['test', 'release']) {
+      assert.match(plan({ ref: `refs/tags/${tag}`, signed: true, job }).error, /isn't a version/, `${tag} ${job}`);
+    }
   }
 });
 
-test('other builds publish nothing and say whether they are debug builds', () => {
-  assert.deepEqual(plan({ ref: 'refs/pull/40/merge', runNumber: '58', signed: false }), {
+// Issue #86: a release candidate is signed with the release key, so it installs over a release and a release over it,
+// and is published as a GitHub pre-release, which Obtainium offers only with "include prereleases" on.
+test('an rc tag is signed and published as a pre-release, and a final tag as a release', () => {
+  assert.deepEqual(plan({ ref: 'refs/tags/v1.2.1-rc.1', runNumber: '80', signed: true, job: 'release' }), {
+    version: '1.2.1-rc.1',
+    apk: 'promptdroid-1.2.1-rc.1.apk',
+    publish: 'prerelease',
+  });
+  assert.equal(plan({ ref: 'refs/tags/v1.2.1-rc.12', signed: true, job: 'release' }).publish, 'prerelease');
+  assert.equal(plan({ ref: 'refs/tags/v1.2.1', signed: true, job: 'release' }).publish, 'release');
+  assert.match(plan({ ref: 'refs/tags/v1.2.1-rc.1', signed: false, job: 'release' }).error, /signing key secrets are missing/);
+  assert.equal(plan({ ref: 'refs/tags/v1.2.1-rc.1', runNumber: '81', job: 'test' }).apk, 'promptdroid-1.2.1-rc.1-debug.apk');
+});
+
+test('a release candidate never counts toward Latest', () => {
+  assert.equal(isNewest('v1.2.1', ['v1.2.0', 'v1.2.1', 'v1.3.0-rc.1']), true);
+  assert.throws(() => isNewest('v1.3.0-rc.1', ['v1.3.0-rc.1']), /isn't a version tag/);
+});
+
+// Issue #86: the release key never reaches a main build, so only a v* tag is ever signed or published.
+test('the signed job signs only a v* tag, never main or a branch', () => {
+  for (const ref of ['refs/heads/main', 'refs/heads/some-branch', 'refs/pull/40/merge', '']) {
+    assert.match(plan({ ref, event: 'push', runNumber: '70', signed: true, job: 'release' }).error, /Only a v\* tag is signed and released/, ref);
+  }
+  assert.match(plan({ ref: 'refs/tags/v1.2.0', signed: true, job: 'nonsense' }).error, /Unknown PLAN_JOB/);
+});
+
+test('the build job publishes nothing and always names a debug APK, a push to main included', () => {
+  assert.deepEqual(plan({ ref: 'refs/heads/main', event: 'push', runNumber: '62', job: 'test' }), {
+    version: 'main.62',
+    apk: 'promptdroid-main.62-debug.apk',
+    publish: 'none',
+  });
+  assert.deepEqual(plan({ ref: 'refs/pull/40/merge', runNumber: '58', signed: true }), {
     version: 'dev.58',
     apk: 'promptdroid-dev.58-debug.apk',
     publish: 'none',
   });
-  assert.equal(plan({ ref: 'refs/heads/some-branch', runNumber: '59', signed: true }).apk, 'promptdroid-dev.59.apk');
+  assert.deepEqual(plan({ ref: 'refs/tags/v1.2.0', runNumber: '59', job: 'test' }), {
+    version: '1.2.0',
+    apk: 'promptdroid-1.2.0-debug.apk',
+    publish: 'none',
+  });
+  assert.equal(plan({ ref: 'refs/heads/main', event: 'workflow_dispatch', runNumber: '64' }).version, 'dev.64');
 });
 
 test('the workflow step writes the plan to GITHUB_OUTPUT, and exits 1 with an error line on a bad tag', () => {
   const out = join(mkdtempSync(join(tmpdir(), 'plan-')), 'out');
-  const ok = spawnSync('node', [script], {
-    env: { ...process.env, GITHUB_REF: 'refs/tags/v2.0.0', GITHUB_RUN_NUMBER: '60', SIGNED: 'true', GITHUB_OUTPUT: out },
-    encoding: 'utf8',
-  });
+  const env = { ...process.env, PLAN_JOB: 'release', GITHUB_REF: 'refs/tags/v2.0.0', GITHUB_OUTPUT: out };
+  const ok = spawnSync('node', [script], { env: { ...env, GITHUB_RUN_NUMBER: '60', SIGNED: 'true' }, encoding: 'utf8' });
   assert.equal(ok.status, 0, ok.stderr);
   assert.equal(readFileSync(out, 'utf8'), 'version=2.0.0\napk=promptdroid-2.0.0.apk\npublish=release\n');
 
-  const bad = spawnSync('node', [script], {
-    env: { ...process.env, GITHUB_REF: 'refs/tags/v2.0.0', GITHUB_RUN_NUMBER: '61', SIGNED: 'false', GITHUB_OUTPUT: out },
-    encoding: 'utf8',
-  });
+  const bad = spawnSync('node', [script], { env: { ...env, GITHUB_RUN_NUMBER: '61', SIGNED: 'false' }, encoding: 'utf8' });
   assert.equal(bad.status, 1);
   assert.match(bad.stdout, /^::error::.*signing key secrets are missing/m);
-});
-
-test('a push to main becomes the main pre-release, signed or debug', () => {
-  const { notes: _signedNotes, ...signedMain } = plan({ ref: 'refs/heads/main', event: 'push', runNumber: '62', signed: true });
-  assert.deepEqual(signedMain, {
-    version: 'main.62',
-    apk: 'promptdroid-main.62.apk',
-    publish: 'prerelease',
-  });
-  const { notes: _debugNotes, ...debugMain } = plan({ ref: 'refs/heads/main', event: 'push', runNumber: '63', signed: false });
-  assert.deepEqual(debugMain, {
-    version: 'main.63',
-    apk: 'promptdroid-main.63-debug.apk',
-    publish: 'prerelease',
-  });
-});
-
-test('a manual run or a pull request on main publishes nothing', () => {
-  assert.equal(plan({ ref: 'refs/heads/main', event: 'workflow_dispatch', runNumber: '64', signed: true }).publish, 'none');
-  assert.equal(plan({ ref: 'refs/heads/main', event: 'pull_request', runNumber: '65', signed: true }).publish, 'none');
-});
-
-test('the main pre-release notes promise only installs Android allows', () => {
-  // versionCode is the run number, so a signed main build installs over older builds only. An older
-  // tagged release can't install over a newer main build without uninstalling first.
-  const signed = plan({ ref: 'refs/heads/main', event: 'push', runNumber: '80', signed: true }).notes;
-  assert.match(signed, /installs over older signed builds/);
-  assert.match(signed, /uninstall/i);
-  assert.doesNotMatch(signed, /any signed PromptDroid release/);
-  const debug = plan({ ref: 'refs/heads/main', event: 'push', runNumber: '81', signed: false }).notes;
-  assert.match(debug, /Debug build of main\. .*uninstall the previous one/);
-});
-
-test('the main pre-release notes start by pointing people to the tested release', () => {
-  for (const signed of [true, false]) {
-    const notes = plan({ ref: 'refs/heads/main', event: 'push', runNumber: '90', signed }).notes;
-    assert.match(notes, /^Not a tested release: /, String(signed));
-    assert.match(notes, /install the release marked Latest instead/, String(signed));
-  }
 });
 
 // gh release create marks a release Latest by default, so a back-port tag pushed after a newer one took Latest

@@ -1,7 +1,7 @@
 // What the public documents promise people who install the app must match the repository.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeFingerprint, readPinnedFingerprint } from './verify-apk.mjs';
@@ -70,7 +70,7 @@ test('the docs claim no more than the signing gate and checksums do, and rank th
   assert.equal(row('Protect release tags'), 5);
   assert.equal(row('Protect `main`'), 6);
   assert.ok(row('Approval for fork pull request workflows') > 6);
-  // The environment only limits the key to main and v*, so it closes the gap only with both rulesets, and
+  // The environment only limits the key to v* tags, so it closes the gap only with both rulesets, and
   // all three are in the group the checklist asks for before the next release.
   assert.match(g, /Settings 4 to 6 close that together/);
   assert.match(g, /without the `main` ruleset/);
@@ -130,6 +130,33 @@ test('AGENTS.md ships a release when its milestone has no blockers left, and say
   assert.match(rule, /pre-flight and the maintainer's yes/);
 });
 
+// PR 98 review, round 4 (minor): the workflow rules the policy test enforces were written only in the test. They
+// are stated in AGENTS.md first and listed in GOING_PUBLIC §2, with the same five actions as the test, and §5 says
+// which proposals the test would now refuse.
+test('AGENTS.md and GOING_PUBLIC state the workflow rules the policy test enforces', () => {
+  const policy = read('scripts/workflow-policy.test.mjs');
+  const actions = JSON.parse(/^const ACTIONS = (\[.*\]);$/m.exec(policy)[1].replace(/'/g, '"'));
+  assert.equal(actions.length, 5);
+  const rule = read('AGENTS.md').split(/\r?\n/).find((l) => l.startsWith('- **Workflow rules**'));
+  assert.ok(rule, 'AGENTS.md has a Workflow rules bullet');
+  const g = read('documentation/GOING_PUBLIC.md');
+  const section2 = g.slice(g.indexOf('## 2.'), g.indexOf('## 3.'));
+  const bullet = section2.split(/\r?\n/).find((l) => l.includes('parses each workflow')) ?? '';
+  for (const [doc, text] of [['AGENTS.md', rule], ['GOING_PUBLIC §2', bullet]]) {
+    for (const a of actions) assert.ok(text.includes(`\`${a}\``), `${doc} lists ${a}`);
+    for (const part of [/read-only top-level `permissions:`/, /`contents: write`/, /`persist-credentials: false`/, /Gradle/, /`gh`/, /no anchors, aliases or tags/, /`scripts\/workflow-policy\.test\.mjs`/]) {
+      assert.match(text, part, `${doc}: ${part}`);
+    }
+  }
+  // Round 5 (minor): the test checks that a job's permissions only read, not that they narrow the top-level ones,
+  // so neither the rule nor the test's own comment may claim more than that.
+  assert.match(rule, /a job's permissions may only read/);
+  for (const [doc, text] of [['AGENTS.md', rule], ['the policy test', policy]]) assert.doesNotMatch(text, /may only narrow/, doc);
+  const proposals = g.slice(g.indexOf('## 5.'));
+  assert.match(proposals, /\*\*Build provenance\*\*.*would fail `scripts\/workflow-policy\.test\.mjs`/);
+  assert.match(proposals, /\*\*Dependency review\*\*.*would fail `scripts\/workflow-policy\.test\.mjs`/);
+});
+
 test('AGENTS.md gives every issue a milestone, ages old bugs into blockers, and names the weekly digest', () => {
   const rule = read('AGENTS.md').split(/\r?\n/).find((l) => l.startsWith('- **Backlog**'));
   assert.ok(rule, 'AGENTS.md has a Backlog rule');
@@ -148,18 +175,36 @@ test('AGENTS.md gives every issue a milestone, ages old bugs into blockers, and 
     assert.ok(line, `${f}: ${start}`);
     assert.match(line, /milestone/, `${f}: ${start}`);
   }
-  // Only v* releases count: main-latest is republished on every push to main.
-  assert.match(rule, /`bug` or `documentation` issue still open through two `v\*` releases \(the `main-latest` pre-release doesn't count\) becomes a blocker for the next release/);
+  // Only final v* releases count (PR 98 review, round 3, minor): not a release candidate, which is a pre-release,
+  // and not the frozen main-latest pre-release. Every place that states the rule says "final".
+  assert.match(rule, /`bug` or `documentation` issue still open through two final `v\*` releases \(a release candidate such as `v1\.2\.1-rc\.1` and the `main-latest` pre-release don't count\) becomes a blocker for the next release/);
+  const gate = read('AGENTS.md').split(/\r?\n/).find((l) => l.startsWith('- **Release gate**'));
+  assert.match(gate, /open through two final `v\*` releases/);
+  assert.match(gate, /created when a final `v\*` tag is pushed/);
+  assert.match(read('.claude/skills/resolve-issues/SKILL.md'), /open through two final `v\*` releases/);
+  for (const [f, text] of [['AGENTS.md', read('AGENTS.md')], ['resolve-issues', read('.claude/skills/resolve-issues/SKILL.md')]]) {
+    assert.doesNotMatch(text, /(?:two|one) `v\*` releases?/, `${f} says which v* releases count`);
+  }
+  // PR 98 review, round 4 (minor): the skill still said "after the last `v*` tag". Every `v*` in a sentence about
+  // aging or milestones, in AGENTS.md's Release gate and Backlog rules and in the resolve-issues skill, is final.
+  const rules = read('AGENTS.md').split(/\r?\n/).filter((l) => /^- \*\*(Release gate|Backlog)\*\*/.test(l));
+  const skill = read('.claude/skills/resolve-issues/SKILL.md').split(/\r?\n/);
+  for (const sentence of [...rules, ...skill].flatMap((l) => l.split(/(?<=\.) /))) {
+    if (!/milestone|open through/.test(sentence)) continue;
+    for (const m of sentence.matchAll(/`v\*`/g)) {
+      assert.ok(sentence.slice(0, m.index).endsWith('final '), `an unqualified \`v*\` in: ${sentence}`);
+    }
+  }
   // An aged issue moves into the next release's milestone, so the release gate sees it.
   assert.match(rule, /becomes a blocker for the next release and moves into its milestone/);
   assert.match(rule, /weekly backlog digest/);
-  assert.match(rule, /without a milestone and any nearing that limit \(open through one `v\*` release\)/);
+  assert.match(rule, /without a milestone and any nearing that limit \(open through one final `v\*` release\)/);
 });
 
 // PR 95 review, round 3: the Backlog rule said an aged issue moves into the release milestone, but no step moved
 // it: triage only handled issues without a milestone, and the gate only looked at the milestone.
 test('a step moves an aged issue into the release milestone: triage, and the release gate before its final review', () => {
-  const aged = /`bug` or `documentation` issue open through two `v\*` releases/;
+  const aged = /`bug` or `documentation` issue open through two final `v\*` releases/;
   const triage = read('.claude/skills/resolve-issues/SKILL.md').split(/\r?\n/)
     .find((l) => l.startsWith('Every `bug` or `documentation` issue open through two'));
   assert.ok(triage, 'resolve-issues Triage moves aged issues');
@@ -167,14 +212,14 @@ test('a step moves an aged issue into the release milestone: triage, and the rel
   assert.match(triage, /moves into the next release's milestone/);
   assert.match(triage, /whatever milestone it has/);
   const gate = read('AGENTS.md').split(/\r?\n/).find((l) => l.startsWith('- **Release gate**'));
-  assert.match(gate, /Before that final review, every `bug` or `documentation` issue open through two `v\*` releases is moved into the milestone/);
+  assert.match(gate, /Before that final review, every `bug` or `documentation` issue open through two final `v\*` releases is moved into the milestone/);
 });
 
 // PR 95 review, round 4: aged issues move into "the next release's milestone", but no step made that milestone, so
 // after a release there was none and the gate passed with nothing to check.
 test('a step creates the next release milestone, and a release without one cannot pass the gate', () => {
   const gate = read('AGENTS.md').split(/\r?\n/).find((l) => l.startsWith('- **Release gate**'));
-  assert.match(gate, /The next release's milestone is created when a `v\*` tag is pushed, or at the first triage after it if none exists\. A release with no milestone can't pass the gate\./);
+  assert.match(gate, /The next release's milestone is created when a final `v\*` tag is pushed, or at the first triage after it if none exists\. A release with no milestone can't pass the gate\./);
   const triage = read('.claude/skills/resolve-issues/SKILL.md').split(/\r?\n/)
     .find((l) => l.startsWith('If the next release has no milestone'));
   assert.ok(triage, 'resolve-issues Triage creates the next release milestone');
@@ -183,4 +228,110 @@ test('a step creates the next release milestone, and a release without one canno
 
 test('the PR template asks for the milestone of each issue left for later', () => {
   assert.match(read('.github/pull_request_template.md'), /<!-- Issue numbers, each with its milestone, or "None"\. -->/);
+});
+
+// PR 98 review, round 1: three doc gaps left by issue #86.
+test('the #86 ledger rows name the docs they changed', () => {
+  const rows = read('documentation/AUDIT_LEDGER.md').split(/\r?\n/);
+  for (const [title, docs] of [
+    ['(security) The release key reaches only v* tag builds', ['README', 'SECURITY.md', 'AGENTS.md', 'GOING_PUBLIC.md']],
+    ['(feat) A v*-rc.N tag publishes a signed pre-release', ['README', 'AGENTS.md']],
+  ]) {
+    const row = rows.find((r) => r.startsWith(`| \`${title}`));
+    assert.ok(row, title);
+    const cells = row.split(' | ');
+    const last = cells[cells.length - 1].replace(/\s*\|\s*$/, '');
+    for (const doc of docs) assert.ok(last.includes(doc), `${title}: Docs names ${doc} (is "${last}")`);
+  }
+});
+
+test('GOING_PUBLIC says the release job checks checksums, and leaves deleting main-latest to the maintainer', () => {
+  const g = read('documentation/GOING_PUBLIC.md');
+  assert.match(g, /The release job checks the file before uploading/);
+  assert.doesNotMatch(g, /The publish jobs check/);
+  const row = g.split(/\r?\n/).find((l) => /^\| \d+ \| Delete the `main-latest` release and tag \|/.test(l));
+  assert.ok(row, 'the maintainer table has a row for deleting main-latest');
+  assert.match(row, /one-way/);
+  assert.match(row, /pre-flight/);
+  assert.match(row, /Include prereleases/);
+});
+
+// PR 98 review, round 2 (minor): the Docs column is checked on every row, not just the two #86 rows. Which docs a
+// past commit changed can't be read back cheaply (squash merges keep no per-commit file list), so every row must
+// at least have the four cells and a Docs cell that says None or names documents that exist. Round 3 (minor): the
+// old pattern matched any word, so it proved nothing; each name must now be a file, or a short name for one.
+const DOC_NAMES = {
+  README: ['README.md'],
+  GOING_PUBLIC: ['documentation/GOING_PUBLIC.md'],
+  'Issue template': ['.github/ISSUE_TEMPLATE/finding.md'],
+  'finding.md': ['.github/ISSUE_TEMPLATE/finding.md'],
+  'PR template': ['.github/pull_request_template.md'],
+  'review-pr skill': ['.claude/skills/review-pr/SKILL.md'],
+  'resolve-issues skill': ['.claude/skills/resolve-issues/SKILL.md'],
+  'both skills': ['.claude/skills/review-pr/SKILL.md', '.claude/skills/resolve-issues/SKILL.md'],
+};
+
+// Why a ledger Docs cell is wrong, or null. It is None (alone, or with ": why" or " (why)"), or a list of documents
+// separated by commas, each with an optional "(sections)" note and "§N": a short name in DOC_NAMES, or a path
+// that exists from the repository root or from documentation/.
+function docsCellProblem(cell) {
+  if (/^None/.test(cell)) return /^None(?:$|: \S| \(\S)/.test(cell) ? null : `"${cell}" isn't None or None with a reason`;
+  for (const raw of cell.replace(/\s*\([^)]*\)/g, '').split(/,\s*/)) {
+    const item = raw.replace(/`/g, '').replace(/\s*§\d+$/, '').trim();
+    const files = DOC_NAMES[item] ?? [item, `documentation/${item}`].filter((f) => /\.\w+$/.test(f) && existsSync(join(root, f))).slice(0, 1);
+    if (!files.length || !files.every((f) => existsSync(join(root, f)))) return `"${item}" names no document in the repository`;
+  }
+  return null;
+}
+
+test('every ledger row has four cells and a Docs cell naming documents that exist', () => {
+  const rows = read('documentation/AUDIT_LEDGER.md').split(/\r?\n/).filter((l) => l.startsWith('| `'));
+  assert.ok(rows.length > 100);
+  for (const row of rows) {
+    const cells = row.split(' | ');
+    assert.equal(cells.length, 4, row.slice(0, 80));
+    assert.equal(docsCellProblem(cells[3].replace(/\s*\|\s*$/, '').trim()), null, row.slice(0, 80));
+  }
+  for (const bad of ['Nonsense', 'README.mdx', 'docs', 'AGENTS.md, NOTES.md', 'Nonetheless', 'None:', '`scripts/nope.mjs`']) {
+    assert.notEqual(docsCellProblem(bad), null, bad);
+  }
+});
+
+// PR 98 review, round 2 (minor) and its sweep: release sentences in the docs that the workflow doesn't bear out.
+test('GOING_PUBLIC and the README describe the releases the workflow makes', () => {
+  const g = read('documentation/GOING_PUBLIC.md');
+  // A `v*` tag ruleset doesn't match main-latest, so it can't cover it.
+  const row5 = g.split(/\r?\n/).find((l) => l.startsWith('| 5 | Protect release tags |'));
+  assert.doesNotMatch(row5, /covers the old `main-latest` tag/);
+  assert.match(row5, /doesn't cover the old `main-latest` tag/);
+  // The Releases page still offers untested builds: the frozen main-latest and release candidates.
+  const noMain = g.split(/\r?\n/).find((l) => l.startsWith('- [x] **No main pre-release:**'));
+  assert.doesNotMatch(noMain, /no untested build is offered/);
+  assert.match(noMain, /`main-latest`/);
+  assert.match(noMain, /release candidates?/);
+  // Artifacts carry the checksums too.
+  assert.match(g, /artifacts hold only the APK and its `\.sha256`/);
+  // The Build workflow runs on pushes to main, v* tags, pull requests to main and by hand; not on other branches.
+  const workflow = read('.github/workflows/build.yml');
+  assert.match(workflow, /push:\r?\n\s+branches: \[main\]\r?\n\s+tags: \['v\*'\]\r?\n\s+pull_request:\r?\n\s+branches: \[main\]/);
+  for (const [file, text] of [['README.md', read('README.md')], ['AGENTS.md', read('AGENTS.md')]]) {
+    assert.doesNotMatch(text, /every push and pull request/i, file);
+    assert.doesNotMatch(text, /pull requests and other branches build a debug APK/, file);
+  }
+  assert.match(read('README.md'), /Every push to `main` or a `v\*` tag, and every pull request to `main`, runs the tests/);
+  // PR 98 review, round 3 (minor): a run started by hand can be on any branch or tag, and on a v* tag the signed
+  // and release jobs run too (their condition is the ref, not the event), so the README says both.
+  assert.match(workflow, /^  workflow_dispatch:\s*$/m);
+  assert.match(workflow, /^    if: startsWith\(github\.ref, 'refs\/tags\/v'\)\s*$/m);
+  const signedOnly = /^Only `v\*` tag builds are signed.*$/m.exec(read('README.md'))?.[0] ?? '';
+  assert.doesNotMatch(signedOnly, /other branches build nothing|runs started by hand build a debug APK/);
+  assert.match(signedOnly, /build only a debug APK, as does a run started by hand on a branch/);
+  // Round 4 (minor): it publishes only if the tag has no release yet, since the step only creates one.
+  assert.match(signedOnly, /A run started by hand on a `v\*` tag is a tag build, so it's signed the same way, and published only if that tag has no release yet/);
+  assert.match(workflow, /gh release create/);
+  assert.doesNotMatch(workflow, /gh release (?:upload|edit|delete)|--clobber/, 'the release step only creates a release, never replaces one');
+  // AGENTS.md's map lists runs started by hand among the build job's triggers.
+  const map = read('AGENTS.md').split(/\r?\n/).find((l) => l.startsWith('- `.github/workflows/build.yml`')) ?? '';
+  assert.match(map, /each pull request to `main` and each run started by hand/);
+  assert.match(map, /only for a `v\*` tag \(pushed, or a run started by hand on one\)/);
 });

@@ -10,7 +10,7 @@ Problems worth reporting include anything that lets another app or a website rea
 
 ## Supported versions
 
-Only the newest release (the one marked **Latest**) gets fixes. The `main-latest` pre-release is the newest build of `main` and isn't a tested release.
+Only the newest release (the one marked **Latest**) gets fixes. The old `main-latest` pre-release is no longer updated and gets none.
 
 ## Checking what you install
 

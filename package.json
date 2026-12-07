@@ -1,0 +1,9 @@
+{
+  "name": "promptdroid-scripts",
+  "private": true,
+  "description": "Test-only packages for scripts/*.test.mjs. The app has no npm dependencies.",
+  "license": "GPL-3.0-or-later",
+  "devDependencies": {
+    "yaml": "2.9.1"
+  }
+}
