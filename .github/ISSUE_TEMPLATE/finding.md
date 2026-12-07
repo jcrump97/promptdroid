@@ -7,7 +7,7 @@ assignees: ''
 ---
 
 <!--
-Label it bug, enhancement, or documentation.
+Label it bug, enhancement, or documentation, and give it a milestone: a release's only if it blocks that release, otherwise Next or Later (AGENTS.md section 3, Backlog).
 Do not report a security problem someone could exploit here. Contact the maintainer privately.
 -->
 

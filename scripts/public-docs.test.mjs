@@ -133,7 +133,19 @@ test('AGENTS.md ships a release when its milestone has no blockers left, and say
 test('AGENTS.md gives every issue a milestone, ages old bugs into blockers, and names the weekly digest', () => {
   const rule = read('AGENTS.md').split(/\r?\n/).find((l) => l.startsWith('- **Backlog**'));
   assert.ok(rule, 'AGENTS.md has a Backlog rule');
-  assert.match(rule, /Every issue gets a milestone when it is triaged \(a release's, `Next` or `Later`\), never none/);
+  assert.match(rule, /Every issue gets a milestone when it is filed or triaged \(a release's, `Next` or `Later`\), never none/);
+  // Every place that tells someone to file an issue asks for its milestone too.
+  const filing = [
+    ['AGENTS.md', '- **File every finding**'],
+    ['.claude/skills/review-pr/SKILL.md', '- **Every finding not marked must-fix becomes an issue'],
+    ['.claude/skills/resolve-issues/SKILL.md', '5. Get a fresh review'],
+    ['.github/ISSUE_TEMPLATE/finding.md', 'Label it bug'],
+  ];
+  for (const [f, start] of filing) {
+    const line = read(f).split(/\r?\n/).find((l) => l.startsWith(start));
+    assert.ok(line, `${f}: ${start}`);
+    assert.match(line, /milestone/, `${f}: ${start}`);
+  }
   assert.match(rule, /`bug` or `documentation` issue still open through two published releases becomes a blocker for the next release/);
   // An aged issue moves into the next release's milestone, so the release gate sees it.
   assert.match(rule, /becomes a blocker for the next release and moves into its milestone/);

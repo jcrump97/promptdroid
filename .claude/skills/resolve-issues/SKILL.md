@@ -40,7 +40,7 @@ One PR at a time, in the planned order:
 2. One commit per issue where possible. A `(fix)` commit starts with a test that fails without the fix; run it before the fix to see it fail. Every commit adds its ledger row and updates any document it makes stale.
 3. Run the tests: `node --test scripts/*.test.mjs` for scripts, `./gradlew :engine:test` for the engine, and `:app` compile when app code changes.
 4. Open the PR from `.github/pull_request_template.md`, with a `Closes #N` line for each issue and an empty `## Reviews` section. Wait for CI to go green.
-5. Get a fresh review (`/review-pr <number>` in a session that did not write the PR). Fix every finding on the same PR, each with a test, before merge. A finding outside the PR's issues is still fixed in the PR if it is small; otherwise it is filed as an issue (AGENTS.md §3, **File every finding**). Review again after the fixes, and after the last merge from `main`.
+5. Get a fresh review (`/review-pr <number>` in a session that did not write the PR). Fix every finding on the same PR, each with a test, before merge. A finding outside the PR's issues is still fixed in the PR if it is small; otherwise it is filed as an issue with a milestone (AGENTS.md §3, **File every finding** and **Backlog**). Review again after the fixes, and after the last merge from `main`.
 6. Before the merge, merge `main` into the branch. In the ledger, keep `main`'s rows first and put the PR's rows after them. Re-run CI.
 7. Every merge needs the maintainer's yes (AGENTS.md §3). Put the PR to the maintainer only when the **Merge-ready** rule holds, and merge only on their yes.
 8. After the merge, check that each `Closes #N` issue closed, then go on to the next PR.
