@@ -170,3 +170,6 @@ test('a step moves an aged issue into the release milestone: triage, and the rel
   assert.match(gate, /Before that final review, every `bug` or `documentation` issue open through two `v\*` releases is moved into the milestone/);
 });
 
+test('the PR template asks for the milestone of each issue left for later', () => {
+  assert.match(read('.github/pull_request_template.md'), /<!-- Issue numbers, each with its milestone, or "None"\. -->/);
+});
