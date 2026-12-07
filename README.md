@@ -121,4 +121,4 @@ Copyright (C) 2026 Jonathan Crump Jr.
 
 PromptDroid is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (SPDX `GPL-3.0-or-later`). It comes with no warranty. The full terms are in [LICENSE](LICENSE). Anyone who distributes PromptDroid, changed or not, must make its source code available to the people they distribute it to, under the GPL, version 3 or later (GPLv3 section 6).
 
-The libraries the app is built on (AndroidX, Jetpack Compose, Kotlin and kotlinx) are under the Apache License 2.0, which can be combined with GPL-3.0.
+The libraries the app is built on (AndroidX, Jetpack Compose, Kotlin and kotlinx) are under the Apache License 2.0, which can be combined with GPL-3.0. The script tests also use `yaml` (ISC licence), which isn't part of the app.

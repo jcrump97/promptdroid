@@ -1,0 +1,54 @@
+// The repository's only npm package is `yaml`, a test-only dependency the maintainer approved (PR 98 review,
+// round 4) so the workflow policy test can parse the workflows instead of reading them as text. AGENTS.md §1.5:
+// no new dependency without the maintainer's approval, and its licence must combine with GPL-3.0.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const read = (f) => readFileSync(join(root, f), 'utf8');
+
+// Each approved package, its exact version and its licence (one AGENTS.md §1.5 allows).
+const APPROVED = { yaml: { version: '2.9.1', license: 'ISC' } };
+
+test('package.json holds only the approved dev dependencies, each pinned to an exact version', () => {
+  const pkg = JSON.parse(read('package.json'));
+  assert.equal(pkg.private, true, 'never published to npm');
+  assert.equal(pkg.dependencies, undefined, 'nothing the app or a script needs at run time');
+  assert.deepEqual(Object.keys(pkg.devDependencies ?? {}).sort(), Object.keys(APPROVED).sort());
+  for (const [name, { version }] of Object.entries(APPROVED)) {
+    assert.equal(pkg.devDependencies[name], version, `${name} is pinned exactly, with no ^ or ~`);
+  }
+  assert.equal(pkg.scripts, undefined, 'no npm scripts to run');
+});
+
+test('package-lock.json installs exactly the approved packages, with their licences and integrity hashes', () => {
+  const lock = JSON.parse(read('package-lock.json'));
+  const installed = Object.entries(lock.packages).filter(([path]) => path !== '');
+  assert.deepEqual(installed.map(([path]) => path).sort(), Object.keys(APPROVED).map((n) => `node_modules/${n}`).sort(), 'no package brings in another');
+  for (const [path, entry] of installed) {
+    const { version, license } = APPROVED[path.slice('node_modules/'.length)];
+    assert.equal(entry.version, version, path);
+    assert.equal(entry.license, license, path);
+    assert.equal(entry.dev, true, `${path} is a dev dependency`);
+    assert.match(entry.integrity, /^sha512-/, `${path} has an integrity hash`);
+    assert.match(entry.resolved, /^https:\/\/registry\.npmjs\.org\//, `${path} comes from the npm registry`);
+    assert.equal(entry.hasInstallScript, undefined, `${path} has no install script`);
+  }
+  assert.match(read('.gitignore'), /^node_modules\/$/m);
+});
+
+test('CI installs the packages from the lock file, with install scripts off, before the script tests', () => {
+  const build = read('.github/workflows/build.yml').replace(/\r\n/g, '\n');
+  const install = build.indexOf('run: npm ci --ignore-scripts\n');
+  assert.ok(install >= 0, 'build.yml runs npm ci --ignore-scripts');
+  assert.ok(install < build.indexOf('run: node --test scripts/*.test.mjs'), 'before the script tests');
+  assert.equal(build.split('npm ').length, 2, 'no other npm command');
+});
+
+test('the README and AGENTS.md say which licences the test-only package has', () => {
+  assert.match(read('README.md'), /The script tests also use `yaml` \(ISC licence\)/);
+  assert.match(read('AGENTS.md'), /Apache-2\.0, MIT, ISC, BSD-2-Clause/);
+});

@@ -13,3 +13,4 @@ captures/
 *.aab
 # Signing key backups (scripts/create-signing-key.sh)
 promptdroid-signing.txt
+node_modules/

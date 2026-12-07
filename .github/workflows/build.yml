@@ -36,6 +36,10 @@ jobs:
       - name: Secrets scan (tracked files)
         run: node scripts/check-secrets.mjs
 
+      # The runner's own Node and npm: the lock file pins every package and its hash, and no install script runs.
+      - name: Install the test-only packages
+        run: npm ci --ignore-scripts
+
       - name: Tooling tests
         run: node --test scripts/*.test.mjs
 
