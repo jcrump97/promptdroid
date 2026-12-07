@@ -150,9 +150,9 @@ test(`the signed job, which holds the release key, exists, and neither it nor th
   }
 });
 
-// Node, then its --test flag in the same command (any spacing, other flags between, any path or glob after), and
-// the install.
-const TEST_RUN = /\bnode(?:\.exe)?\b[^\n`;&|]*?\s--test\b/i;
+// Node, then in the same command its --test flag (any spacing, other flags between, any path or glob after) or a
+// test file run directly (any path ending in .test.mjs), and the install.
+const TEST_RUN = /\bnode(?:\.exe)?\b[^\n`;&|]*?(?:\s--test\b|\s[^\s`;&|]*\.test\.mjs\b)/i;
 const INSTALL = /\bnpm\s+ci\s+--ignore-scripts\b/i;
 
 // The runs of the Node test runner in [text], the file [name], each with whether the packages are installed first:
@@ -184,9 +184,9 @@ function testRuns(name, text) {
 // document, workflow or shell script, installs the packages first. build.yml runs it as a step of its own (checked
 // above), and the ledger records history, so neither is read here.
 // PR 98 review, round 6 (minor): only the spelling `node --test scripts` was found, in four file types, and a
-// two-line code block was refused. Any `node … --test` counts, in .ps1, .cmd, .bat and package.json scripts too, and
+// two-line code block was refused. Any `node … --test` counts (and, since round 7, `node <path>.test.mjs`), in .ps1, .cmd, .bat and package.json scripts too, and
 // the install may be on the line before it in the same code block.
-test('every instruction to run the script tests runs npm ci --ignore-scripts first', () => {
+test('a node --test or node <file>.test.mjs run in a tracked .md, .yml, .yaml, .sh, .txt, .ps1, .cmd or .bat file or a package.json script has npm ci --ignore-scripts before it, on its line or the line before in its code block', () => {
   const files = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n')
     .filter((f) => /(\.(md|ya?ml|sh|txt|ps1|cmd|bat)|(^|\/)package\.json)$/.test(f))
     .filter((f) => f !== '.github/workflows/build.yml' && f !== 'documentation/AUDIT_LEDGER.md');
@@ -208,6 +208,9 @@ test('every instruction to run the script tests runs npm ci --ignore-scripts fir
     ['a.md', '```\nnpm ci --ignore-scripts\n```\n\n```\nnode --test\n```'],
     ['a.md', 'npm ci --ignore-scripts\n\n```\nnode --test\n```'],
     ['a.md', 'Run `node --test && npm ci --ignore-scripts`.'],
+    ['a.md', 'Run `node scripts/workflow-policy.test.mjs`.'],
+    ['run.ps1', 'node .\\scripts\\dependencies.test.mjs'],
+    ['run.sh', 'node ./scripts/license.test.mjs --test-reporter=spec'],
   ]) assert.ok(refused(name, text), `${name}: ${JSON.stringify(text)}`);
 
   const allowed = (name, text) => testRuns(name, text).length > 0 && testRuns(name, text).every((r) => r.guarded);
@@ -217,7 +220,10 @@ test('every instruction to run the script tests runs npm ci --ignore-scripts fir
     ['a.md', '```powershell\nnpm ci --ignore-scripts\n\nnode --test ./scripts/\n```'],
     ['run.ps1', 'npm ci --ignore-scripts\r\nnode --test scripts'],
     ['package.json', '{"scripts":{"test":"npm ci --ignore-scripts && node --test"}}'],
+    ['a.md', '`npm ci --ignore-scripts && node scripts/workflow-policy.test.mjs`'],
   ]) assert.ok(allowed(name, text), `${name}: ${JSON.stringify(text)}`);
+  // A script that is not a test file is not a test run.
+  assert.deepEqual(testRuns('a.md', 'Run `node scripts/check-secrets.mjs`, then `node scripts/verify-apk.mjs x.apk`.'), []);
 });
 
 // PR 98 review, round 5 (minor): the policy test's header still said the workflows are read as text, with no
