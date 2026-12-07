@@ -4,7 +4,7 @@ A private text expander for Android. Type a short keyword like `,addr` in any ap
 
 ## Install
 
-1. On the phone, open the repository's **Releases** page. The newest signed version is marked **Latest**; **PromptDroid main** is a pre-release with the newest build of `main`, updated on every merge: it isn't a tested release, so install **Latest** unless you want to try a change early. Download the `.apk` from either. (Each run of the **Build** workflow also keeps its APK as the `promptdroid-apk` artifact; only those from `main` and tags are signed.)
+1. On the phone, open the repository's **Releases** page. The newest signed version is marked **Latest**: download its `.apk`. (Each run of the **Build** workflow also keeps a debug APK as the `promptdroid-apk-debug` artifact, for trying a change; it's signed with a throwaway key, so it can't install over a release.)
 2. Open the downloaded `promptdroid-<version>.apk`. Allow your browser or file manager to install apps when Android asks.
 3. Open **PromptDroid**. The banner at the top takes you to Accessibility settings: choose **PromptDroid** and turn it on.
 4. **Android 13 and later:** if that switch is greyed out or says the setting is restricted, go to Settings › Apps › PromptDroid, tap the **⋮** menu, choose **Allow restricted settings**, then go back to step 3. Android does this for every app installed from a file.
@@ -15,7 +15,7 @@ The app was first built as Typing Hero. A Typing Hero build installs as a separa
 
 ## Verify your download
 
-From the release after v1.0.0, every APK on the Releases page has a `.sha256` file beside it, and a release's notes repeat the APK's SHA-256 and the signing certificate's. v1.0.0 came out before checksums: its `promptdroid-1.0.0.apk` has SHA-256 `a80a6a9c4530ec221fddbf7ba3532fc4bd36cf144d05f6a96761431d8d26bf0a`. Every signed build, release or main, is signed with one key, whose certificate has this SHA-256 fingerprint (also in `.github/release-cert-sha256.txt`; CI refuses to publish a signed build with any other):
+From the release after v1.0.0, every APK on the Releases page has a `.sha256` file beside it, and a release's notes repeat the APK's SHA-256 and the signing certificate's. v1.0.0 came out before checksums: its `promptdroid-1.0.0.apk` has SHA-256 `a80a6a9c4530ec221fddbf7ba3532fc4bd36cf144d05f6a96761431d8d26bf0a`. Every signed build is signed with one key, whose certificate has this SHA-256 fingerprint (also in `.github/release-cert-sha256.txt`; CI refuses to publish a signed build with any other):
 
 ```
 C4:E7:E8:19:1E:74:38:00:EA:EC:B4:76:E7:1A:41:33:10:E0:F4:56:9A:6F:6E:B6:65:97:16:62:87:77:C7:01
@@ -106,9 +106,11 @@ $env:BACKUP_DIR = "$HOME\promptdroid-key"; & "$env:ProgramFiles\Git\bin\bash.exe
 
 To publish a release, push a version tag from `main`, for example `git tag v1.0.0 && git push origin v1.0.0`. The Build workflow builds the APK signed with that key, names it `promptdroid-1.0.0.apk` (Android shows `1.0.0` as the version) and attaches it to a GitHub Release for the tag. A tag that isn't a version like `v1.0.0`, a tag on a commit that isn't on `main`, or a tag pushed before the secrets exist, fails the run with the reason and publishes nothing. After adding the secrets, open that failed run in the Actions tab and choose **Re-run all jobs**; pushing the same tag again starts nothing.
 
-Only builds of `main` and of `v*` tags are signed with that key. A pull request or any other branch builds a debug APK, so code nobody has reviewed yet never carries the release signature.
+To offer a release candidate first, push a tag like `v1.2.1-rc.1` from `main` (then `-rc.2` and so on, and `v1.2.1` for the release itself). It's built and signed the same way and published as a GitHub **pre-release**, never as Latest. In Obtainium, an app with **Include prereleases** on gets release candidates as well as releases; with it off (the default), it skips them and waits for the release. A candidate is signed with the release key, so it installs over the last release, and the release installs over the candidate. Going back from a candidate to the last release (or turning **Include prereleases** off before the release ships) means backing up your snippets in Settings and uninstalling first, because each build has a higher build number and Android refuses an older one.
 
-Until the secrets exist, the Build workflow still runs the tests and produces a **debug** APK (`…-debug.apk`) for trying the app, and the main pre-release carries it. Each debug build is signed with a different throwaway key, so uninstall the old app before installing another debug build or a signed one (back up your snippets first in Settings). Once the secrets exist, main builds are signed too. Each build installs over any older signed build, tagged or main; going back to an older one (for example from the newest main build to the Latest release) means backing up and uninstalling first, because Android refuses a lower build number.
+Only `v*` tag builds are signed with that key, in a job of their own that starts after the tests pass and runs none itself, with a fresh checkout and no build cache. Pushes and pull requests to `main` build only a debug APK, as does a run started by hand on a branch; a push to any other branch starts nothing until its pull request. A run started by hand on a `v*` tag is a tag build, so it's signed the same way, and published only if that tag has no release yet: the workflow only creates a release, so on a tag that has one the publish step fails and the release stays as it was. So neither code nobody has reviewed yet nor the tests that run on every push ever run beside the release key.
+
+Every push to `main` or a `v*` tag, and every pull request to `main`, runs the tests and produces a **debug** APK (`…-debug.apk`) as the `promptdroid-apk-debug` artifact, for trying the app. Each debug build is signed with a different throwaway key, so uninstall the old app before installing another debug build or a signed one (back up your snippets first in Settings). Each signed release installs over any older signed one; going back to an older release means backing up and uninstalling first, because Android refuses a lower build number. Pushes to `main` used to update a signed `main-latest` pre-release; nothing updates it any more (issue #86), and since it was signed with the same key, the next release installs over it.
 
 ## Building
 
@@ -120,4 +122,4 @@ Copyright (C) 2026 Jonathan Crump Jr.
 
 PromptDroid is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (SPDX `GPL-3.0-or-later`). It comes with no warranty. The full terms are in [LICENSE](LICENSE). Anyone who distributes PromptDroid, changed or not, must make its source code available to the people they distribute it to, under the GPL, version 3 or later (GPLv3 section 6).
 
-The libraries the app is built on (AndroidX, Jetpack Compose, Kotlin and kotlinx) are under the Apache License 2.0, which can be combined with GPL-3.0.
+The libraries the app is built on (AndroidX, Jetpack Compose, Kotlin and kotlinx) are under the Apache License 2.0, which can be combined with GPL-3.0. The script tests also use `yaml` (ISC licence), which isn't part of the app.
