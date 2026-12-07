@@ -274,4 +274,12 @@ test('GOING_PUBLIC and the README describe the releases the workflow makes', () 
     assert.doesNotMatch(text, /pull requests and other branches build a debug APK/, file);
   }
   assert.match(read('README.md'), /Every push to `main` or a `v\*` tag, and every pull request to `main`, runs the tests/);
+  // PR 98 review, round 3 (minor): a run started by hand can be on any branch or tag, and on a v* tag the signed
+  // and release jobs run too (their condition is the ref, not the event), so the README says both.
+  assert.match(workflow, /^  workflow_dispatch:\s*$/m);
+  assert.match(workflow, /^    if: startsWith\(github\.ref, 'refs\/tags\/v'\)\s*$/m);
+  const signedOnly = /^Only `v\*` tag builds are signed.*$/m.exec(read('README.md'))?.[0] ?? '';
+  assert.doesNotMatch(signedOnly, /other branches build nothing|runs started by hand build a debug APK/);
+  assert.match(signedOnly, /build only a debug APK, as does a run started by hand on a branch/);
+  assert.match(signedOnly, /A run started by hand on a `v\*` tag is a tag build, so it's signed and published/);
 });
