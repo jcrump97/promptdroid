@@ -128,3 +128,12 @@ test('the README says what ,ns does: no space needed, and a message when there i
   const service = read('app/src/main/kotlin/io/github/jcrump97/promptdroid/service/ExpanderService.kt');
   assert.match(service, /NO_TEXT -> \{\s*toast\("Type some text, then ,ns, to save it as a snippet"\)/);
 });
+
+test('the README says action keywords ignore Match case exactly', () => {
+  const bullet = /^- \*\*Actions\*\*.*$/m.exec(read('README.md'))[0];
+  // Actions.match ignores case (ActionsTest), and Match case exactly is a per-snippet switch.
+  assert.ok(bullet.includes('Action keywords work in any case (`,NS` and `,Ns` too)'));
+  assert.match(bullet, /\*Match case exactly\* is a snippet's own setting, so it doesn't apply to them/);
+  assert.match(read('engine/src/main/kotlin/io/github/jcrump97/promptdroid/engine/Actions.kt'),
+    /regionMatches\(start, kw, 0, kw\.length, ignoreCase = true\)/);
+});
