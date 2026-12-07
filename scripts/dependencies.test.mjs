@@ -61,14 +61,17 @@ const SCRIPT = /\bscripts\/[\w./-]+\.(?:sh|mjs|cjs|js)\b/g;
 // `$(dirname "$0")/` or `${BASH_SOURCE…}/`).
 const SOURCE = /(?:^|[\s;&|(])(?:source|\.)\s+["']?(?:\$\(dirname\s+["']?\$0["']?\)\/|\$\{?BASH_SOURCE[^/\s]*\/)?([\w.][\w./-]*\.sh)\b/gm;
 const STRING_LITERAL = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g;
-const IMPORT = /\bimport\s*(?:[^'"()]*?\bfrom\s*)?['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]|\brequire\s*\(\s*['"]([^'"]+)['"]/g;
+// The import forms read, each with a quoted name: `import … from '…'`, `import '…'`, `export … from '…'`,
+// `import('…')` and `require('…')`. Not read: `import()` of a template literal or a variable, and `createRequire`.
+// Those would load a package only at run time, and the signed job installs none, so they would fail there.
+const IMPORT = /\b(?:import|export)\s*(?:[^'"()]*?\bfrom\s*)?['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]|\brequire\s*\(\s*['"]([^'"]+)['"]/g;
 
 // What in build.yml's signed job [buildYml] would run package code, each as a problem: a string of the parsed job
 // (keys included) naming a package manager, or a script the job runs, read with [readScript], that does. Every
 // file read is followed to the scripts it names (a shell script anywhere in its text, a module in its string
 // literals, which is where child_process takes a path; a module's comments start nothing), and a shell script also
-// to the files it sources. A module may import only `node:` modules and relative files, which are read in turn. A
-// workflow with no signed job is a problem too.
+// to the files it sources. In the import forms IMPORT reads, a module may name only `node:` modules and relative
+// files, which are read in turn. A workflow with no signed job is a problem too.
 function packageUseInSigned(buildYml, readScript) {
   const signed = parse(buildYml)?.jobs?.signed;
   if (!signed) return ['no signed job'];
@@ -106,8 +109,9 @@ function packageUseInSigned(buildYml, readScript) {
 // PR 98 review, round 6 (minor): a package manager in a script the job runs, pipx and bunx all passed, and so did a
 // workflow with no signed job. The scripts it runs are read too, and their imports.
 // PR 98 review, round 7 (minor): the name claimed "no package manager beyond Gradle and sdkmanager", but only the
-// listed names are refused. The name, built from the list, says exactly what is refused.
-test(`the signed job, which holds the release key, exists, and neither it nor the scripts it runs name ${REFUSED_NAMES}, and their modules import only node: or relative modules`, () => {
+// listed names are refused. The name, built from the list, says exactly what is refused. And `export … from` was not
+// read as an import; it is now, and the name lists the import forms read.
+test(`the signed job, which holds the release key, exists, and neither it nor the scripts it runs name ${REFUSED_NAMES}, and their modules' import, export-from, import() and require() of a quoted name are only node: or relative`, () => {
   assert.deepEqual(packageUseInSigned(read('.github/workflows/build.yml'), read), []);
   const signedRun = (run) => `jobs:\n  signed:\n    steps:\n      - run: ${JSON.stringify(run)}\n`;
   const noScripts = () => { throw new Error('no script'); };
@@ -128,17 +132,20 @@ test(`the signed job, which holds the release key, exists, and neither it nor th
     'scripts/lib/clean.mjs': "import { join } from 'node:path';\nexport const y = 1;\n",
     'scripts/clean.sh': 'set -e\ngit fetch origin main\n',
     'scripts/spawn.mjs': "import { execFileSync } from 'node:child_process';\nexecFileSync('bash', ['scripts/cow.sh']);\n",
-    'scripts/comment.mjs': '// Like scripts/cow.sh, but quieter.\nexport const z = 1;\n',
+    'scripts/reexport.mjs': "export { parse } from 'yaml';\n",
+    'scripts/reexport-all.mjs': 'export * as y from "yaml";\n',
+    'scripts/reexport-rel.mjs': "export * from './lib/clean.mjs';\n",
+    'scripts/comment.mjs':'// Like scripts/cow.sh, but quieter.\nexport const z = 1;\n',
     'scripts/src.sh': 'source ./lib/cow.sh\n',
     'scripts/dot.sh': '. "$(dirname "$0")/lib/cow.sh"\n',
     'scripts/lib/cow.sh': 'npx -y cowsay hi\n',
   };
   const readScript = (f) => { if (!(f in scripts)) throw new Error(`no ${f}`); return scripts[f]; };
   for (const run of ['bash scripts/cow.sh', 'bash scripts/calls.sh', 'node scripts/pkg.mjs', 'node scripts/dyn.mjs', 'node scripts/req.mjs', 'node scripts/rel.mjs',
-    'node scripts/spawn.mjs', 'bash scripts/src.sh', 'bash scripts/dot.sh']) {
+    'node scripts/spawn.mjs', 'bash scripts/src.sh', 'bash scripts/dot.sh', 'node scripts/reexport.mjs', 'node scripts/reexport-all.mjs']) {
     assert.notDeepEqual(packageUseInSigned(signedRun(run), readScript), [], run);
   }
-  for (const run of ['node scripts/clean.mjs', 'node scripts/comment.mjs', 'bash scripts/clean.sh', './gradlew --no-daemon :app:assembleRelease', '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0"']) {
+  for (const run of ['node scripts/clean.mjs', 'node scripts/comment.mjs', 'node scripts/reexport-rel.mjs', 'bash scripts/clean.sh', './gradlew --no-daemon :app:assembleRelease', '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0"']) {
     assert.deepEqual(packageUseInSigned(signedRun(run), readScript), [], run);
   }
 });
