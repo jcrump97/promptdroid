@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import io.github.jcrump97.promptdroid.assistant.AssistantSettingsScreen
 import io.github.jcrump97.promptdroid.assistant.AssistantStore
+import io.github.jcrump97.promptdroid.engine.DraftRules
 import io.github.jcrump97.promptdroid.ui.theme.PromptDroidTheme
 
 /**
@@ -29,19 +30,17 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         AssistantStore.init(applicationContext)
-        receiveDraft(intent, isNewLaunch = savedInstanceState == null)
+        receiveDraft(intent, restored = savedInstanceState != null)
         setContent { PromptDroidTheme { App(draft.value) { draft.value = null } } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        receiveDraft(intent, isNewLaunch = true)
+        receiveDraft(intent, restored = false)
     }
 
-    private fun receiveDraft(intent: Intent?, isNewLaunch: Boolean) {
-        // A recreate carries the task's root intent again; its extra was already consumed when the
-        // action arrived, so only a brand-new launch or an onNewIntent may hand one over.
-        if (!isNewLaunch) return
+    private fun receiveDraft(intent: Intent?, restored: Boolean) {
+        if (!DraftRules.mayTake(restoredFromSavedState = restored)) return
         intent?.getStringExtra(EXTRA_DRAFT_TEMPLATE)?.let { draft.value = Draft(it) }
         intent?.removeExtra(EXTRA_DRAFT_TEMPLATE)
     }
