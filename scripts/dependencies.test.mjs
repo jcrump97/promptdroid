@@ -57,12 +57,18 @@ const PACKAGE_NAMES = ['npm', 'npx', 'yarn', 'pnpm', 'corepack', 'pip', 'pip3', 
 const PACKAGE_USE = new RegExp(`\\b(?:${PACKAGE_NAMES.join('|')})\\b|node_modules`, 'i');
 const REFUSED_NAMES = `${PACKAGE_NAMES.join(', ')} or node_modules`;
 const SCRIPT = /\bscripts\/[\w./-]+\.(?:sh|mjs|cjs|js)\b/g;
+// A shell file sourced with `source` or `.`, by a path relative to the sourcing script's folder (bare, `./`, or after
+// `$(dirname "$0")/` or `${BASH_SOURCE…}/`).
+const SOURCE = /(?:^|[\s;&|(])(?:source|\.)\s+["']?(?:\$\(dirname\s+["']?\$0["']?\)\/|\$\{?BASH_SOURCE[^/\s]*\/)?([\w.][\w./-]*\.sh)\b/gm;
+const STRING_LITERAL = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g;
 const IMPORT = /\bimport\s*(?:[^'"()]*?\bfrom\s*)?['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]|\brequire\s*\(\s*['"]([^'"]+)['"]/g;
 
 // What in build.yml's signed job [buildYml] would run package code, each as a problem: a string of the parsed job
-// (keys included) naming a package manager, or a script the job runs, read with [readScript], that does. A shell
-// script is read for the scripts it names; a module may import only `node:` modules and relative files, which are
-// read in turn. A workflow with no signed job is a problem too.
+// (keys included) naming a package manager, or a script the job runs, read with [readScript], that does. Every
+// file read is followed to the scripts it names (a shell script anywhere in its text, a module in its string
+// literals, which is where child_process takes a path; a module's comments start nothing), and a shell script also
+// to the files it sources. A module may import only `node:` modules and relative files, which are read in turn. A
+// workflow with no signed job is a problem too.
 function packageUseInSigned(buildYml, readScript) {
   const signed = parse(buildYml)?.jobs?.signed;
   if (!signed) return ['no signed job'];
@@ -78,7 +84,12 @@ function packageUseInSigned(buildYml, readScript) {
   for (const f of scripts) { // the set grows as scripts name others, and each is read once
     const text = readScript(f);
     if (PACKAGE_USE.test(text)) found.push(`${f} runs a package manager`);
-    if (f.endsWith('.sh')) { named(text); continue; }
+    if (f.endsWith('.sh')) {
+      named(text);
+      for (const [, g] of text.matchAll(SOURCE)) scripts.add(g.startsWith('scripts/') ? posix.normalize(g) : posix.join(posix.dirname(f), g));
+      continue;
+    }
+    for (const [literal] of text.matchAll(STRING_LITERAL)) named(literal);
     for (const m of text.matchAll(IMPORT)) {
       const spec = m[1] ?? m[2] ?? m[3];
       if (spec.startsWith('node:')) continue;
@@ -116,12 +127,18 @@ test(`the signed job, which holds the release key, exists, and neither it nor th
     'scripts/clean.mjs': "import { readFileSync } from 'node:fs';\nimport { y } from './lib/clean.mjs';\n",
     'scripts/lib/clean.mjs': "import { join } from 'node:path';\nexport const y = 1;\n",
     'scripts/clean.sh': 'set -e\ngit fetch origin main\n',
+    'scripts/spawn.mjs': "import { execFileSync } from 'node:child_process';\nexecFileSync('bash', ['scripts/cow.sh']);\n",
+    'scripts/comment.mjs': '// Like scripts/cow.sh, but quieter.\nexport const z = 1;\n',
+    'scripts/src.sh': 'source ./lib/cow.sh\n',
+    'scripts/dot.sh': '. "$(dirname "$0")/lib/cow.sh"\n',
+    'scripts/lib/cow.sh': 'npx -y cowsay hi\n',
   };
   const readScript = (f) => { if (!(f in scripts)) throw new Error(`no ${f}`); return scripts[f]; };
-  for (const run of ['bash scripts/cow.sh', 'bash scripts/calls.sh', 'node scripts/pkg.mjs', 'node scripts/dyn.mjs', 'node scripts/req.mjs', 'node scripts/rel.mjs']) {
+  for (const run of ['bash scripts/cow.sh', 'bash scripts/calls.sh', 'node scripts/pkg.mjs', 'node scripts/dyn.mjs', 'node scripts/req.mjs', 'node scripts/rel.mjs',
+    'node scripts/spawn.mjs', 'bash scripts/src.sh', 'bash scripts/dot.sh']) {
     assert.notDeepEqual(packageUseInSigned(signedRun(run), readScript), [], run);
   }
-  for (const run of ['node scripts/clean.mjs', 'bash scripts/clean.sh', './gradlew --no-daemon :app:assembleRelease', '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0"']) {
+  for (const run of ['node scripts/clean.mjs', 'node scripts/comment.mjs', 'bash scripts/clean.sh', './gradlew --no-daemon :app:assembleRelease', '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0"']) {
     assert.deepEqual(packageUseInSigned(signedRun(run), readScript), [], run);
   }
 });
