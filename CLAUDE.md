@@ -14,6 +14,7 @@ What follows is specific to Claude Code.
 - **Secrets scan**: `node scripts/check-secrets.mjs` (tracked files) or `node scripts/check-secrets.mjs origin/main..HEAD` (each commit)
 - **Message check**: `node scripts/check-commit-messages.mjs origin/main..HEAD`; its tests: `node --test scripts/*.test.mjs`
 - **Review a pull request (in a session that did not write it)**: `/review-pr <number>`
+- **Work through open issues**: `/resolve-issues` (or `/resolve-issues 81 82`) checks each issue against `main`, closes the ones already fixed, and builds the rest in grouped pull requests (AGENTS.md §3, **Issue work**)
 
 ## Pre-Commit Checklist
 1. **Skeptical audit**: Is the logic in `:engine` with a test? Could an existing engine function do it?
