@@ -1,7 +1,7 @@
 // What the public documents promise people who install the app must match the repository.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeFingerprint, readPinnedFingerprint } from './verify-apk.mjs';
@@ -213,15 +213,42 @@ test('GOING_PUBLIC says the release job checks checksums, and leaves deleting ma
 
 // PR 98 review, round 2 (minor): the Docs column is checked on every row, not just the two #86 rows. Which docs a
 // past commit changed can't be read back cheaply (squash merges keep no per-commit file list), so every row must
-// at least have the four cells and a Docs cell that says None or names a document.
-test('every ledger row has four cells and a Docs cell', () => {
+// at least have the four cells and a Docs cell that says None or names documents that exist. Round 3 (minor): the
+// old pattern matched any word, so it proved nothing; each name must now be a file, or a short name for one.
+const DOC_NAMES = {
+  README: ['README.md'],
+  GOING_PUBLIC: ['documentation/GOING_PUBLIC.md'],
+  'Issue template': ['.github/ISSUE_TEMPLATE/finding.md'],
+  'finding.md': ['.github/ISSUE_TEMPLATE/finding.md'],
+  'PR template': ['.github/pull_request_template.md'],
+  'review-pr skill': ['.claude/skills/review-pr/SKILL.md'],
+  'resolve-issues skill': ['.claude/skills/resolve-issues/SKILL.md'],
+  'both skills': ['.claude/skills/review-pr/SKILL.md', '.claude/skills/resolve-issues/SKILL.md'],
+};
+
+// Why a ledger Docs cell is wrong, or null. It is None (alone, or with ": why" or " (why)"), or a list of documents
+// separated by commas, each with an optional "(sections)" note and "§N": a short name in DOC_NAMES, or a path
+// that exists from the repository root or from documentation/.
+function docsCellProblem(cell) {
+  if (/^None/.test(cell)) return /^None(?:$|: \S| \(\S)/.test(cell) ? null : `"${cell}" isn't None or None with a reason`;
+  for (const raw of cell.replace(/\s*\([^)]*\)/g, '').split(/,\s*/)) {
+    const item = raw.replace(/`/g, '').replace(/\s*§\d+$/, '').trim();
+    const files = DOC_NAMES[item] ?? [item, `documentation/${item}`].filter((f) => /\.\w+$/.test(f) && existsSync(join(root, f))).slice(0, 1);
+    if (!files.length || !files.every((f) => existsSync(join(root, f)))) return `"${item}" names no document in the repository`;
+  }
+  return null;
+}
+
+test('every ledger row has four cells and a Docs cell naming documents that exist', () => {
   const rows = read('documentation/AUDIT_LEDGER.md').split(/\r?\n/).filter((l) => l.startsWith('| `'));
   assert.ok(rows.length > 100);
   for (const row of rows) {
     const cells = row.split(' | ');
     assert.equal(cells.length, 4, row.slice(0, 80));
-    const docs = cells[3].replace(/\s*\|\s*$/, '').trim();
-    assert.match(docs, /^None$|[A-Za-z_]+(\.md)?|README/, row.slice(0, 80));
+    assert.equal(docsCellProblem(cells[3].replace(/\s*\|\s*$/, '').trim()), null, row.slice(0, 80));
+  }
+  for (const bad of ['Nonsense', 'README.mdx', 'docs', 'AGENTS.md, NOTES.md', 'Nonetheless', 'None:', '`scripts/nope.mjs`']) {
+    assert.notEqual(docsCellProblem(bad), null, bad);
   }
 });
 
