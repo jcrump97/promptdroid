@@ -70,6 +70,14 @@ test('every instruction to run the script tests runs npm ci --ignore-scripts fir
   assert.ok(found.length >= 2, 'the instructions were found');
 });
 
+// PR 98 review, round 5 (minor): the policy test's header still said the workflows are read as text, with no
+// YAML parser in the repository. Its opening comment says how it reads them now.
+test('the workflow policy test\'s header says it parses the workflows with yaml', () => {
+  const header = read('scripts/workflow-policy.test.mjs').split(/\r?\n/).filter((l) => l.startsWith('//')).slice(0, 4).join(' ');
+  assert.doesNotMatch(header, /read as text|no YAML parser/);
+  assert.match(header, /parse[sd]? .*with `yaml`/);
+});
+
 test('the README and AGENTS.md say which licences the test-only package has', () => {
   assert.match(read('README.md'), /The script tests also use `yaml` \(ISC licence\)/);
   assert.match(read('AGENTS.md'), /Apache-2\.0, MIT, ISC, BSD-2-Clause/);

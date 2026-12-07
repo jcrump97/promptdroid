@@ -1,5 +1,6 @@
 // Rules every workflow in .github/workflows must keep now that the repository is public
-// (documentation/GOING_PUBLIC.md). The workflows are read as text, since the repository has no YAML parser.
+// (documentation/GOING_PUBLIC.md, AGENTS.md §2 Workflow rules). Each workflow is parsed with `yaml`, a pinned
+// test-only package (run `npm ci --ignore-scripts` first), and its structure is checked, not its text.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
