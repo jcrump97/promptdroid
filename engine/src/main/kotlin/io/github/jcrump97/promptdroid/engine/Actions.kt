@@ -51,6 +51,15 @@ object Actions {
      */
     fun isReservedKeyword(keyword: String): Boolean = keyword.lowercase() in keywords
 
+    /**
+     * Every way [action]'s keyword can be typed and still run it, one for each upper- and lower-case
+     * choice of its letters (`,ns`, `,nS`, `,Ns`, `,NS`), since action matching ignores case.
+     */
+    fun caseForms(action: Action): List<String> =
+        action.keyword.fold(listOf("")) { forms, c ->
+            val cases = listOf(c.lowercaseChar(), c.uppercaseChar()).distinct()
+            forms.flatMap { form -> cases.map { form + it } }
+        }
 
     /**
      * Returns the longest action keyword with whitespace on both sides whose following whitespace

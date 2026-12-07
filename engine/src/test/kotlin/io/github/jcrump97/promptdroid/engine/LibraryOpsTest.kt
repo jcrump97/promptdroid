@@ -35,6 +35,42 @@ class LibraryOpsTest {
         assertEquals(emptySet<String>(), LibraryOps.shadowedByActions(base))
     }
 
+    @Test fun clashesWithActionAgreesWithTypingEveryKeyThatCouldBlockAnAction() {
+        // Every key of 1 to 3 characters drawn from the action keywords' characters in both cases,
+        // with each case, whole-word and enabled setting, against a key-by-key typing of every case
+        // form of every action keyword after a space, a new line, a tab and at the field's start,
+        // checked as ExpanderService does: the action first, then the snippet index.
+        val chars = Actions.all.flatMap { a -> a.keyword.flatMap { listOf(it.lowercaseChar(), it.uppercaseChar()) } }.distinct()
+        var keys = chars.map { it.toString() }
+        val allKeys = keys.toMutableList()
+        repeat(2) { keys = keys.flatMap { k -> chars.map { k + it } }; allKeys += keys }
+        val forms = Actions.all.flatMap { a ->
+            a.keyword.fold(listOf("")) { acc, c -> acc.flatMap { p -> listOf(c.lowercaseChar(), c.uppercaseChar()).distinct().map { p + it } } }
+        }
+        val prefixes = listOf("", "x ", "x\n", "x\t")
+        val wrong = mutableListOf<String>()
+        for (key in allKeys) for (caseSensitive in listOf(false, true)) for (wordBoundary in listOf(false, true)) for (enabled in listOf(false, true)) {
+            val snippet = Snippet(id = "s", keyword = key, templates = listOf("x"), caseSensitive = caseSensitive, wordBoundary = wordBoundary, enabled = enabled)
+            val index = KeywordIndex(listOf(snippet))
+            val blocks = forms.any { form ->
+                prefixes.any { prefix ->
+                    val expandsFirst = (1..form.length).any { typed ->
+                        val text = prefix + form.take(typed)
+                        Actions.match(text) == null && index.matchTyped(text, text.length - 1, 1) != null
+                    }
+                    assertTrue("$prefix$form runs the action", Actions.match("$prefix$form ") != null)
+                    expandsFirst
+                }
+            }
+            // A snippet keyed like an action never expands (KeywordIndex leaves it out), but is flagged.
+            val expected = blocks || Actions.isReservedKeyword(key)
+            if (LibraryOps.clashesWithAction(snippet) != expected) {
+                wrong += "'$key' case=$caseSensitive word=$wordBoundary on=$enabled: expected $expected"
+            }
+        }
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
     @Test fun mergeUpdatesExistingAndAddsNew() {
         val imported = listOf(
             ImportedSnippet(",sig", "Sig", "work", listOf("new"), SelectionMode.FIRST, false),
