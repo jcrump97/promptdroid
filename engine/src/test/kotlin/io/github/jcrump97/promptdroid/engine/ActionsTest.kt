@@ -83,9 +83,11 @@ class ActionsTest {
         assertEquals("Typed after some text with a space before and after it, opens the editor to save that text as a new snippet", ns.name)
     }
 
-    @Test fun `a keyword ending in an action keyword is reserved too, since the action would always win`() {
-        assertTrue(Actions.isReservedKeyword("x,ns"))
-        assertTrue(Actions.isReservedKeyword("addr,NS"))
+    @Test fun `a keyword merely ending in an action keyword is free, since typing it never runs the action`() {
+        // ,ns needs a space before it, so typing x,ns isn't ,ns: a snippet keyed x,ns expands as usual.
+        assertNull(Actions.match("x,ns "))
+        assertFalse(Actions.isReservedKeyword("x,ns"))
+        assertFalse(Actions.isReservedKeyword("addr,NS"))
         assertFalse(Actions.isReservedKeyword(",nsx"))
         assertFalse(Actions.isReservedKeyword("ns"))
     }

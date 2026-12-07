@@ -22,7 +22,8 @@ class LibraryOpsTest {
                 Snippet(id = "d", keyword = ",sig", templates = listOf("x")),
             ),
         )
-        assertEquals(setOf("a", "b"), LibraryOps.shadowedByActions(lib))
+        // Only ,ns itself: addr,NS has no space before its comma, so typing it never runs the action.
+        assertEquals(setOf("a"), LibraryOps.shadowedByActions(lib))
         assertEquals(emptySet<String>(), LibraryOps.shadowedByActions(base))
     }
 

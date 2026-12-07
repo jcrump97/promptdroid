@@ -66,8 +66,8 @@ object LibraryOps {
     }
 
     /**
-     * The ids of snippets whose keyword is, or ends with, a built-in action's ([Actions.isReservedKeyword]):
-     * typing it runs the action, so they never expand. New ones can't be made, but a library saved
+     * The ids of snippets whose keyword is a built-in action's ([Actions.isReservedKeyword]): [KeywordIndex]
+     * leaves them out so the action can run, so they never expand. New ones can't be made, but a library saved
      * before an action existed, or restored from such a backup, can still hold them.
      */
     fun shadowedByActions(library: Library): Set<String> =

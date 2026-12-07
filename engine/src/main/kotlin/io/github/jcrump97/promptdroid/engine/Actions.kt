@@ -44,11 +44,11 @@ object Actions {
     val keywords: Set<String> get() = all.mapTo(mutableSetOf()) { it.keyword.lowercase() }
 
     /**
-     * True when [keyword] is an action's or ends with one, whatever its case: no snippet may take it.
-     * An action matches whatever comes before its keyword, so typing `x,ns` runs `,ns` and a snippet
-     * keyed `x,ns` could never expand.
+     * True when [keyword] is an action's, whatever its case: no snippet may take it. A keyword that
+     * only ends with one, such as `x,ns`, is free: an action needs a space before its keyword, so
+     * typing `x,ns` never runs it.
      */
-    fun isReservedKeyword(keyword: String): Boolean = keywords.any { keyword.lowercase().endsWith(it) }
+    fun isReservedKeyword(keyword: String): Boolean = keyword.lowercase() in keywords
 
     /**
      * Returns the longest action keyword with whitespace on both sides whose following whitespace
