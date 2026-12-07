@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(join(root, f), 'utf8');
@@ -47,6 +48,31 @@ test('CI installs the packages from the lock file, with install scripts off, bef
   assert.ok(install >= 0, 'build.yml runs npm ci --ignore-scripts');
   assert.ok(install < build.indexOf('run: node --test scripts/*.test.mjs'), 'before the script tests');
   assert.equal(build.split('npm ').length, 2, 'no other npm command');
+});
+
+// Each string in the parsed signed job of [buildYml] that runs a package manager or reads installed packages.
+function packageUseInSigned(buildYml) {
+  const found = [];
+  const walk = (v) => {
+    if (typeof v === 'string') { if (/\b(?:npm|npx|yarn|pnpm|corepack)\b|node_modules/i.test(v)) found.push(v); }
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { walk(k); walk(x); }
+  };
+  walk(parse(buildYml).jobs.signed);
+  return found;
+}
+
+// PR 98 review, round 5 (minor): "the signed job installs nothing" was only checked by counting `npm ` in the
+// whole file, which missed npx, yarn, pnpm, corepack and a step reading node_modules. The signed job holds the
+// release key, so no package code may run there: every string of the parsed job is read.
+test('the signed job, which holds the release key, runs no package manager and reads no installed package', () => {
+  const build = read('.github/workflows/build.yml');
+  assert.deepEqual(packageUseInSigned(build), []);
+  const signedRun = (run) => `jobs:\n  signed:\n    steps:\n      - run: ${run}\n`;
+  for (const run of ['npx some-tool', 'yarn install', 'pnpm i', 'corepack enable', 'node node_modules/yaml/bin.mjs', "'NPM\tci'"]) {
+    assert.notDeepEqual(packageUseInSigned(signedRun(run)), [], run);
+  }
+  assert.deepEqual(packageUseInSigned(signedRun('node scripts/release-plan.mjs')), []);
 });
 
 // PR 98 review, round 5 (should-fix): CLAUDE.md and the resolve-issues skill said to run the script tests with
