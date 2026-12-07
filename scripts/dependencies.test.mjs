@@ -194,7 +194,9 @@ function testRuns(name, text) {
 // PR 98 review, round 6 (minor): only the spelling `node --test scripts` was found, in four file types, and a
 // two-line code block was refused. Any `node … --test` counts (and, since round 7, `node <path>.test.mjs`), in .ps1, .cmd, .bat and package.json scripts too, and
 // the install may be on the line before it in the same code block.
-test('a node --test or node <file>.test.mjs run in a tracked .md, .yml, .yaml, .sh, .txt, .ps1, .cmd or .bat file or a package.json script has npm ci --ignore-scripts before it, on its line or the line before in its code block', () => {
+// The name says exactly which runs, files and lines are read (PR 98 review, round 8), and the ledger rows quote it.
+const INSTRUCTION_TEST = 'a node --test or node <file>.test.mjs run in a tracked .md, .yml, .yaml, .sh, .txt, .ps1, .cmd or .bat file (build.yml and the audit ledger aside) or a package.json script has npm ci --ignore-scripts before it, on its line or the nearest non-blank line before in its code block';
+test(INSTRUCTION_TEST, () => {
   const files = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n')
     .filter((f) => /(\.(md|ya?ml|sh|txt|ps1|cmd|bat)|(^|\/)package\.json)$/.test(f))
     .filter((f) => f !== '.github/workflows/build.yml' && f !== 'documentation/AUDIT_LEDGER.md');
@@ -263,4 +265,13 @@ test('neither the signed job\'s check nor its ledger rows say a module\'s commen
   assert.doesNotMatch(read('scripts/dependencies.test.mjs'), unread);
   const rows = read('documentation/AUDIT_LEDGER.md').split(/\r?\n/).filter((l) => l.startsWith('| `(test) The signed job'));
   for (const row of rows) assert.doesNotMatch(row, unread, row.slice(0, 80));
+});
+
+// PR 98 review, round 8 (minor): the instruction check's name and its ledger rows left out that build.yml and the
+// ledger are not read, and said "the line before" where blank lines are skipped. The rows quote the name exactly.
+test('the ledger rows for the instruction check quote its exact name', () => {
+  const rows = read('documentation/AUDIT_LEDGER.md').split(/\r?\n/)
+    .filter((l) => l.startsWith('| `(test) Any instruction to run the script tests') || l.startsWith('| `(test) A test file run directly with node'));
+  assert.equal(rows.length, 2, 'the round 6 and round 7 rows');
+  for (const row of rows) assert.ok(row.includes(INSTRUCTION_TEST), row.slice(0, 80));
 });
