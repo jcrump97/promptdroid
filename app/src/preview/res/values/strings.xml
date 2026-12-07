@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The preview build (issue #102) installs beside the release app, so it shows its own name. -->
+<resources>
+    <string name="app_name">PromptDroid Preview</string>
+</resources>

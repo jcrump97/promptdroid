@@ -113,7 +113,7 @@ Every push to `main` or a `v*` tag, and every pull request to `main`, runs the t
 
 ## Building
 
-`./gradlew :engine:test` runs the engine tests; `./gradlew :app:assembleDebug` builds a debug APK with the Android SDK installed. Release builds are signed in CI from repository secrets. See `CLAUDE.md` and `AGENTS.md` for the project rules.
+`./gradlew :engine:test` runs the engine tests; `./gradlew :app:assembleDebug` builds a debug APK with the Android SDK installed. `./gradlew :app:assemblePreview` builds the preview app, which installs beside the real one as `io.github.jcrump97.promptdroid.preview` ("PromptDroid Preview"); it is signed only when `PV_KEYSTORE_PATH`, `PV_KEYSTORE_PASSWORD`, `PV_KEY_ALIAS` and `PV_KEY_PASSWORD` point at the preview key, never with the release key. Release builds are signed in CI from repository secrets. See `CLAUDE.md` and `AGENTS.md` for the project rules.
 
 ## License
 
