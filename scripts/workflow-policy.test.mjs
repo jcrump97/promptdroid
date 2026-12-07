@@ -265,6 +265,17 @@ function signingSecretLeaks(files) {
   return leaks;
 }
 
+// The actions any workflow may use. Adding one is a change to this list, made on purpose and reviewed.
+const ACTIONS = ['actions/checkout', 'actions/setup-java', 'gradle/actions/setup-gradle', 'actions/upload-artifact', 'actions/download-artifact'];
+
+// The action (owner/repo[/path], lower case) of each `uses:` in [text]; '?' for a `uses` key USES can't read, so
+// an unreadable one is never on the list.
+function actionsUsed(text) {
+  return text.split('\n')
+    .filter((line) => !/^\s*#/.test(line) && /(^|[\s{,-])["']?uses["']?\s*:/i.test(line))
+    .map((line) => USES.exec(line)?.[5].split('@')[0].toLowerCase() ?? '?');
+}
+
 // The line (trimmed) of each word `write` in [text] that isn't prose, that is followed by a space and a letter
 // ("write access") or part of a longer word ("overwrite").
 function strayedWrites(text) {
@@ -296,8 +307,15 @@ function publishLeaks(files) {
     const allowed = grants.filter((l) => /^contents:\s*write$/.test(l));
     if (allowed.length > 1) leaks.push(`${name}: the release job grants contents: write twice`);
     for (const l of grants.filter((g) => !allowed.includes(g))) leaks.push(`${name}: the release job also has ${l}`);
-    if (/\bgh\s+release\b|action-gh-release/i.test(rest)) leaks.push(`${name}: publishes a release outside build.yml's release job`);
-    if (name !== 'build.yml' && /assemble|bundle(?:release|debug)|upload-artifact/i.test(text)) leaks.push(`${name}: builds or keeps an APK`);
+    // Belt and braces behind the permissions (PR 98 review, round 3, minor), as allowlists too: no gh command and
+    // no GitHub API address outside the release job, only the actions in ACTIONS anywhere (a release action
+    // isn't one), and outside build.yml no Gradle (assemble, bundle and build all make an APK) and no artifact.
+    if (/(?:^|[\s;&|(`$"'/])gh\s/m.test(rest)) leaks.push(`${name}: runs gh outside build.yml's release job`);
+    if (/(?:api|uploads)\.github\.com/i.test(rest)) leaks.push(`${name}: calls the GitHub API outside build.yml's release job`);
+    for (const action of actionsUsed(text)) {
+      if (!ACTIONS.includes(action)) leaks.push(`${name}: uses ${action}, which isn't in the list of allowed actions`);
+    }
+    if (name !== 'build.yml' && /gradle|upload-artifact/i.test(text)) leaks.push(`${name}: builds or keeps an APK`);
   }
   return leaks;
 }
@@ -385,6 +403,15 @@ test('only build.yml\'s release job can publish, and only build.yml builds an AP
     ['a write granted at workflow level after jobs:', { name: 'other.yml', text: `${wf('  a:\n    runs-on: x', 'on: push\n')}permissions:\n  contents: write\n` }],
     ['an anchor that copies the release job\'s grant', { name: 'build.yml', text: wf('  release:\n    permissions: &w\n      contents: write\n  build:\n    permissions: *w') }],
     ['contents: write twice in the release job', { name: 'build.yml', text: wf('  release:\n    permissions:\n      contents: write\n    env:\n      x:\n        contents: write') }],
+    // Round 3 (minor): other routes to an APK or a release, behind the permissions check.
+    ['./gradlew build outside build.yml', { name: 'other.yml', text: wf('  a:\n    steps:\n      - run: ./gradlew build') }],
+    ['gradle on the PATH outside build.yml', { name: 'other.yml', text: wf('  a:\n    steps:\n      - run: gradle :app:packageRelease') }],
+    ['gh api outside the release job', { name: 'build.yml', text: wf('  build:\n    steps:\n      - run: gh api -X POST repos/o/r/releases -f tag_name=v1') }],
+    ['gh by full path', { name: 'other.yml', text: wf('  a:\n    steps:\n      - run: /usr/bin/gh pr merge 1') }],
+    ['curl to the GitHub API', { name: 'other.yml', text: wf('  a:\n    steps:\n      - run: curl -X POST https://API.github.com/repos/o/r/releases') }],
+    ['a release action', { name: 'other.yml', text: wf(`  a:\n    steps:\n      - uses: ncipollo/release-action@${SHA} # v1`) }],
+    ['a release action, quoted, in a flow mapping', { name: 'other.yml', text: wf(`  a:\n    steps:\n      - { "uses": "ncipollo/release-action@${SHA}" }`) }],
+    ['a reusable workflow', { name: 'other.yml', text: wf('  a:\n    uses: ./.github/workflows/publish.yml') }],
   ]) {
     assert.notDeepEqual(publishLeaks([file]), [], why);
   }
