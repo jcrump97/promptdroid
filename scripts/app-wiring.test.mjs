@@ -64,13 +64,16 @@ test("Help lists the actions from the engine, with each action's own label", () 
   assert.doesNotMatch(help, /Entry\(",ns"/);
 });
 
-test('the editor marks itself open, and the service refuses ,ns then, before stripping it', () => {
-  const editor = read(`${app}/ui/SnippetEditorScreen.kt`).replace(/\r\n/g, '\n');
+test('the editor counts as open from the saved screen, and the service refuses ,ns then, before stripping it', () => {
+  const main = read(`${app}/ui/MainActivity.kt`);
   const service = read(`${app}/service/ExpanderService.kt`);
-  // Set on entering the composition and cleared on leaving it, ahead of any early return (Help).
-  const body = editor.slice(editor.indexOf('fun SnippetEditorScreen('));
-  const effect = body.indexOf('DisposableEffect(Unit) {\n        PendingDrafts.editorOpen = true\n        onDispose { PendingDrafts.editorOpen = false }');
-  assert.ok(effect > 0 && effect < body.indexOf('return'), 'the editor sets the flag before any early return');
+  // Set from App's saved screen, so an editor restored after a background destroy counts again...
+  assert.match(main, /SideEffect \{ PendingDrafts\.editorOpen = screen\.startsWith\(EDIT\) \}/);
+  // ...and a destroy only clears it when the activity is finishing (DraftsTest has the rule).
+  assert.match(main, /PendingDrafts\.editorOpen = DraftRules\.editorOpenAfterDestroy\(PendingDrafts\.editorOpen, isFinishing\)/);
+  // Nothing clears it just because the editor's composition went away with a destroyed activity.
+  assert.doesNotMatch(read(`${app}/ui/SnippetEditorScreen.kt`), /PendingDrafts|onDispose/);
+  assert.doesNotMatch(main, /PromptDroid is in front/);
   assert.match(service, /Actions\.planNewSnippet\(text, action, PendingDrafts\.editorOpen\)/);
   const refuse = service.indexOf('NewSnippetRefusal.EDITOR_OPEN');
   assert.ok(refuse > 0 && refuse < service.indexOf('stripKeyword(node, plan)'));

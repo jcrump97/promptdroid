@@ -8,6 +8,13 @@ object DraftRules {
      * already used when it first arrived, so only a new launch or `onNewIntent` may take one.
      */
     fun mayTake(restoredFromSavedState: Boolean): Boolean = !restoredFromSavedState
+
+    /**
+     * Whether the editor still counts as open once `MainActivity` is destroyed. Android can destroy it
+     * in the background while the expander service keeps the process alive; the editor then comes
+     * back from saved state, so `,ns` must still be refused. Only a finishing activity closes it.
+     */
+    fun editorOpenAfterDestroy(wasOpen: Boolean, finishing: Boolean): Boolean = wasOpen && !finishing
 }
 
 /**
@@ -18,7 +25,7 @@ object DraftRules {
 open class DraftStore {
     private var entry: Pair<String, String>? = null
 
-    /** True while the snippet editor is on screen or kept in the background; `,ns` is refused then. */
+    /** True while the app's screen is the snippet editor, even destroyed in the background; `,ns` is refused then. */
     @Volatile
     var editorOpen: Boolean = false
 

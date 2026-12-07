@@ -16,6 +16,13 @@ class DraftsTest {
     @Test fun `a new launch or a new intent takes the draft`() {
         assertTrue(DraftRules.mayTake(restoredFromSavedState = false))
     }
+
+    @Test fun `an editor whose activity Android destroys in the background still counts as open`() {
+        // It comes back from saved state, so a ,ns typed meanwhile must be refused, not dropped.
+        assertTrue(DraftRules.editorOpenAfterDestroy(wasOpen = true, finishing = false))
+        assertFalse(DraftRules.editorOpenAfterDestroy(wasOpen = true, finishing = true))
+        assertFalse(DraftRules.editorOpenAfterDestroy(wasOpen = false, finishing = false))
+    }
 }
 
 class DraftStoreTest {

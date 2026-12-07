@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,13 @@ class MainActivity : ComponentActivity() {
         AssistantStore.init(applicationContext)
         receiveDraft(intent, restored = savedInstanceState != null)
         setContent { PromptDroidTheme { App(draft.value) { draft.value = null } } }
+    }
+
+    override fun onDestroy() {
+        // Destroyed in the background, the editor comes back from saved state, so it stays open for
+        // `,ns`; only a finishing activity (the task closed) closes it.
+        PendingDrafts.editorOpen = DraftRules.editorOpenAfterDestroy(PendingDrafts.editorOpen, isFinishing)
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -72,9 +80,15 @@ private fun App(draft: Draft?, onDraftConsumed: () -> Unit) {
     // Not saveable: the editor keeps the text in its own saved state from its first composition, so
     // saving it here too would put a draft of up to 100,000 characters in the saved state twice.
     var prefill by remember { mutableStateOf<String?>(null) }
-    // A `,ns` action opens a new snippet around the incoming template, unless the editor already has
-    // the screen (a draft arriving then is dropped: PromptDroid is in front, so the user is in it).
-    // Either way the draft is used up, so a dropped one doesn't linger as the current draft.
+    // The service refuses `,ns` while the screen is the editor, so it never strips the keyword for a
+    // draft the editor would drop. Set from the screen, which is saved, so an editor restored after
+    // Android destroyed the activity in the background counts as open again too.
+    SideEffect { PendingDrafts.editorOpen = screen.startsWith(EDIT) }
+
+    // A `,ns` action opens a new snippet around the incoming template. One that still arrives while
+    // the editor has the screen (the service checked just before the editor opened) is dropped, since
+    // the editor holds the user's unsaved work. Either way the draft is used up, so a dropped one
+    // doesn't linger as the current draft.
     LaunchedEffect(draft) {
         if (draft == null) return@LaunchedEffect
         onDraftConsumed()

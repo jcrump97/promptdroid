@@ -39,7 +39,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -73,7 +72,6 @@ import io.github.jcrump97.promptdroid.engine.Transforms
 import io.github.jcrump97.promptdroid.engine.assistant.AssistantGate
 import io.github.jcrump97.promptdroid.engine.assistant.Readiness
 import io.github.jcrump97.promptdroid.engine.assistant.SnippetDraft
-import io.github.jcrump97.promptdroid.service.PendingDrafts
 
 /** Variables offered by the Insert variable menu: label to text inserted. */
 private val VARIABLES = listOf(
@@ -126,12 +124,6 @@ private fun List<TextFieldValue>.toMutableStateList() = mutableStateListOf<TextF
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit, prefillTemplate: String? = null) {
-    // While the editor is open (even behind another app), the service refuses `,ns` with a message
-    // rather than strip the keyword for a draft this editor would drop.
-    DisposableEffect(Unit) {
-        PendingDrafts.editorOpen = true
-        onDispose { PendingDrafts.editorOpen = false }
-    }
     val lib by LibraryRepository.library.collectAsStateWithLifecycle()
     val original = remember(snippetId) { LibraryRepository.library.value.snippets.firstOrNull { it.id == snippetId } }
     // A `,ns` action opens the editor for a new snippet with the field's text already in it.
