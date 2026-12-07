@@ -24,3 +24,13 @@ test('a ,ns draft reaches MainActivity by id only, never as text in the intent',
   const refuse = service.indexOf('NewSnippetRefusal.TOO_LONG');
   assert.ok(refuse > 0 && refuse < service.indexOf('stripKeyword(node, plan)'));
 });
+
+test('a ,ns draft is used up whether it opens the editor or is dropped', () => {
+  const main = read(`${app}/ui/MainActivity.kt`);
+  // Draft is the engine's, compared by identity (DraftTest), not a data class of the app's.
+  assert.doesNotMatch(main, /data class Draft/);
+  const effect = /LaunchedEffect\(draft\) \{([\s\S]*?)\n    \}/.exec(main)[1];
+  // Consumed before the editor check, so a draft dropped while the editor has the screen is cleared too.
+  assert.ok(effect.indexOf('onDraftConsumed()') >= 0);
+  assert.ok(effect.indexOf('onDraftConsumed()') < effect.indexOf('if (!screen.startsWith(EDIT))'));
+});

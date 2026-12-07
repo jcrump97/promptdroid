@@ -37,3 +37,12 @@ class DraftStoreTest {
         assertEquals("two", store.take(second))
     }
 }
+
+class DraftTest {
+    @Test fun `two arrivals of the same text are different drafts`() {
+        // The editor reacts to a change of draft, so equal drafts would make the second arrival vanish.
+        val first = Draft("pick up milk")
+        assertNotEquals(first, Draft("pick up milk"))
+        assertEquals(first, first)
+    }
+}

@@ -35,3 +35,10 @@ open class DraftStore {
         return e.second
     }
 }
+
+/**
+ * A snippet template handed over by the `,ns` action. Not a data class: each arrival is its own
+ * instance and equals only itself, so the same text typed again after a draft was dropped still
+ * counts as a new arrival and opens the editor.
+ */
+class Draft(val template: String)

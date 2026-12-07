@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import io.github.jcrump97.promptdroid.assistant.AssistantSettingsScreen
 import io.github.jcrump97.promptdroid.assistant.AssistantStore
+import io.github.jcrump97.promptdroid.engine.Draft
 import io.github.jcrump97.promptdroid.engine.DraftRules
 import io.github.jcrump97.promptdroid.service.PendingDrafts
 import io.github.jcrump97.promptdroid.ui.theme.PromptDroidTheme
@@ -54,12 +55,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/**
- * A snippet template handed over by the `,ns` action. Every arrival is a new instance, so typing it
- * twice with the same text still opens the editor the second time.
- */
-private data class Draft(val template: String)
-
 /** Which screen is showing. A string so it survives rotation via rememberSaveable. */
 private const val LIST = "list"
 private const val SETTINGS = "settings"
@@ -76,10 +71,12 @@ private fun App(draft: Draft?, onDraftConsumed: () -> Unit) {
     var prefill by rememberSaveable { mutableStateOf<String?>(null) }
     // A `,ns` action opens a new snippet around the incoming template, unless the editor already has
     // the screen (a draft arriving then is dropped: PromptDroid is in front, so the user is in it).
+    // Either way the draft is used up, so a dropped one doesn't linger as the current draft.
     LaunchedEffect(draft) {
-        if (draft != null && !screen.startsWith(EDIT)) {
+        if (draft == null) return@LaunchedEffect
+        onDraftConsumed()
+        if (!screen.startsWith(EDIT)) {
             prefill = draft.template
-            onDraftConsumed()
             screen = EDIT
         }
     }
