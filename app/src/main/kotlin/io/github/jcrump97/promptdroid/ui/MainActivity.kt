@@ -29,17 +29,21 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         AssistantStore.init(applicationContext)
-        receiveDraft(intent)
+        receiveDraft(intent, isNewLaunch = savedInstanceState == null)
         setContent { PromptDroidTheme { App(draft.value) { draft.value = null } } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        receiveDraft(intent)
+        receiveDraft(intent, isNewLaunch = true)
     }
 
-    private fun receiveDraft(intent: Intent?) {
+    private fun receiveDraft(intent: Intent?, isNewLaunch: Boolean) {
+        // A recreate carries the task's root intent again; its extra was already consumed when the
+        // action arrived, so only a brand-new launch or an onNewIntent may hand one over.
+        if (!isNewLaunch) return
         intent?.getStringExtra(EXTRA_DRAFT_TEMPLATE)?.let { draft.value = Draft(it) }
+        intent?.removeExtra(EXTRA_DRAFT_TEMPLATE)
     }
 
     companion object {
