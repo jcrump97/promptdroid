@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
@@ -50,29 +50,76 @@ test('CI installs the packages from the lock file, with install scripts off, bef
   assert.equal(build.split('npm ').length, 2, 'no other npm command');
 });
 
-// Each string in the parsed signed job of [buildYml] that runs a package manager or reads installed packages.
-function packageUseInSigned(buildYml) {
+// A package manager (whole word, any case) or a read of installed packages. Gradle and sdkmanager are not on it:
+// the signed job needs them to build and check the APK.
+const PACKAGE_USE = /\b(?:npm|npx|yarn|pnpm|corepack|pip3?|pipx|gem|bunx?|deno)\b|node_modules/i;
+const SCRIPT = /\bscripts\/[\w./-]+\.(?:sh|mjs|cjs|js)\b/g;
+const IMPORT = /\bimport\s*(?:[^'"()]*?\bfrom\s*)?['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]|\brequire\s*\(\s*['"]([^'"]+)['"]/g;
+
+// What in build.yml's signed job [buildYml] would run package code, each as a problem: a string of the parsed job
+// (keys included) naming a package manager, or a script the job runs, read with [readScript], that does. A shell
+// script is read for the scripts it names; a module may import only `node:` modules and relative files, which are
+// read in turn. A workflow with no signed job is a problem too.
+function packageUseInSigned(buildYml, readScript) {
+  const signed = parse(buildYml)?.jobs?.signed;
+  if (!signed) return ['no signed job'];
   const found = [];
+  const scripts = new Set();
+  const named = (text) => { for (const [f] of text.matchAll(SCRIPT)) scripts.add(posix.normalize(f)); };
   const walk = (v) => {
-    if (typeof v === 'string') { if (/\b(?:npm|npx|yarn|pnpm|corepack)\b|node_modules/i.test(v)) found.push(v); }
+    if (typeof v === 'string') { if (PACKAGE_USE.test(v)) found.push(v); named(v); }
     else if (Array.isArray(v)) v.forEach(walk);
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { walk(k); walk(x); }
   };
-  walk(parse(buildYml).jobs.signed);
+  walk(signed);
+  for (const f of scripts) { // the set grows as scripts name others, and each is read once
+    const text = readScript(f);
+    if (PACKAGE_USE.test(text)) found.push(`${f} runs a package manager`);
+    if (f.endsWith('.sh')) { named(text); continue; }
+    for (const m of text.matchAll(IMPORT)) {
+      const spec = m[1] ?? m[2] ?? m[3];
+      if (spec.startsWith('node:')) continue;
+      if (spec.startsWith('./') || spec.startsWith('../')) scripts.add(posix.join(posix.dirname(f), spec));
+      else found.push(`${f} imports ${spec}`);
+    }
+  }
   return found;
 }
 
 // PR 98 review, round 5 (minor): "the signed job installs nothing" was only checked by counting `npm ` in the
-// whole file, which missed npx, yarn, pnpm, corepack and a step reading node_modules. The signed job holds the
-// release key, so no package code may run there: every string of the parsed job is read.
-test('the signed job, which holds the release key, runs no package manager and reads no installed package', () => {
-  const build = read('.github/workflows/build.yml');
-  assert.deepEqual(packageUseInSigned(build), []);
-  const signedRun = (run) => `jobs:\n  signed:\n    steps:\n      - run: ${run}\n`;
-  for (const run of ['npx some-tool', 'yarn install', 'pnpm i', 'corepack enable', 'node node_modules/yaml/bin.mjs', "'NPM\tci'"]) {
-    assert.notDeepEqual(packageUseInSigned(signedRun(run)), [], run);
+// whole file, which missed npx, yarn, pnpm, corepack and a step reading node_modules. Every string of the parsed
+// job is read.
+// PR 98 review, round 6 (minor): a package manager in a script the job runs, pipx and bunx all passed, and so did a
+// workflow with no signed job. The scripts it runs are read too, and their imports. The job holds the release key,
+// so it runs no package manager beyond Gradle and sdkmanager, which the build needs.
+test('the signed job, which holds the release key, runs no package manager beyond Gradle and sdkmanager, which the build needs', () => {
+  assert.deepEqual(packageUseInSigned(read('.github/workflows/build.yml'), read), []);
+  const signedRun = (run) => `jobs:\n  signed:\n    steps:\n      - run: ${JSON.stringify(run)}\n`;
+  const noScripts = () => { throw new Error('no script'); };
+  for (const run of ['npx some-tool', 'yarn install', 'pnpm i', 'corepack enable', 'node node_modules/yaml/bin.mjs', "'NPM\tci'",
+    'pip install x', 'pip3 install x', 'pipx run x', 'gem install x', 'bun x', 'bunx x', 'deno run x']) {
+    assert.notDeepEqual(packageUseInSigned(signedRun(run), noScripts), [], run);
   }
-  assert.deepEqual(packageUseInSigned(signedRun('node scripts/release-plan.mjs')), []);
+  assert.notDeepEqual(packageUseInSigned('jobs:\n  build:\n    steps:\n      - run: echo\n', noScripts), [], 'no signed job');
+  const scripts = {
+    'scripts/cow.sh': 'set -e\nnpx -y cowsay hi\n',
+    'scripts/calls.sh': 'bash scripts/cow.sh\n',
+    'scripts/pkg.mjs': "import { parse } from 'yaml';\n",
+    'scripts/dyn.mjs': "const m = await import('left-pad');\n",
+    'scripts/req.mjs': "const m = require('left-pad');\n",
+    'scripts/rel.mjs': "import { x } from './lib/dirty.mjs';\n",
+    'scripts/lib/dirty.mjs': "import 'yaml';\n",
+    'scripts/clean.mjs': "import { readFileSync } from 'node:fs';\nimport { y } from './lib/clean.mjs';\n",
+    'scripts/lib/clean.mjs': "import { join } from 'node:path';\nexport const y = 1;\n",
+    'scripts/clean.sh': 'set -e\ngit fetch origin main\n',
+  };
+  const readScript = (f) => { if (!(f in scripts)) throw new Error(`no ${f}`); return scripts[f]; };
+  for (const run of ['bash scripts/cow.sh', 'bash scripts/calls.sh', 'node scripts/pkg.mjs', 'node scripts/dyn.mjs', 'node scripts/req.mjs', 'node scripts/rel.mjs']) {
+    assert.notDeepEqual(packageUseInSigned(signedRun(run), readScript), [], run);
+  }
+  for (const run of ['node scripts/clean.mjs', 'bash scripts/clean.sh', './gradlew --no-daemon :app:assembleRelease', '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0"']) {
+    assert.deepEqual(packageUseInSigned(signedRun(run), readScript), [], run);
+  }
 });
 
 // Node, then its --test flag in the same command (any spacing, other flags between, any path or glob after), and
