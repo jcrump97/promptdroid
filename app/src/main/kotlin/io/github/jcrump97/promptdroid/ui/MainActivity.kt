@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import io.github.jcrump97.promptdroid.assistant.AssistantSettingsScreen
@@ -68,7 +69,9 @@ private fun App(draft: Draft?, onDraftConsumed: () -> Unit) {
     BackHandler(enabled = screen != LIST) { screen = if (screen == ASSISTANT) SETTINGS else LIST }
     val toList = { screen = LIST }
 
-    var prefill by rememberSaveable { mutableStateOf<String?>(null) }
+    // Not saveable: the editor keeps the text in its own saved state from its first composition, so
+    // saving it here too would put a draft of up to 100,000 characters in the saved state twice.
+    var prefill by remember { mutableStateOf<String?>(null) }
     // A `,ns` action opens a new snippet around the incoming template, unless the editor already has
     // the screen (a draft arriving then is dropped: PromptDroid is in front, so the user is in it).
     // Either way the draft is used up, so a dropped one doesn't linger as the current draft.

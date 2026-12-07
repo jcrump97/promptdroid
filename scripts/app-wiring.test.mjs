@@ -75,3 +75,11 @@ test('the editor marks itself open, and the service refuses ,ns then, before str
   const refuse = service.indexOf('NewSnippetRefusal.EDITOR_OPEN');
   assert.ok(refuse > 0 && refuse < service.indexOf('stripKeyword(node, plan)'));
 });
+
+test('a ,ns draft is held once in saved state, by the editor', () => {
+  const main = read(`${app}/ui/MainActivity.kt`);
+  // The editor's templates are rememberSaveable; the hand-over value in App must not be saved as well.
+  assert.match(main, /var prefill by remember \{ mutableStateOf<String\?>\(null\) \}/);
+  assert.doesNotMatch(main, /prefill by rememberSaveable/);
+  assert.match(read(`${app}/ui/SnippetEditorScreen.kt`), /val templates = rememberSaveable\(saver = TemplatesSaver\)/);
+});
