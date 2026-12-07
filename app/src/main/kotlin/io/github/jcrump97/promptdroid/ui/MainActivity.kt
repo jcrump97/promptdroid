@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import io.github.jcrump97.promptdroid.assistant.AssistantSettingsScreen
 import io.github.jcrump97.promptdroid.assistant.AssistantStore
 import io.github.jcrump97.promptdroid.engine.DraftRules
+import io.github.jcrump97.promptdroid.service.PendingDrafts
 import io.github.jcrump97.promptdroid.ui.theme.PromptDroidTheme
 
 /**
@@ -41,13 +42,15 @@ class MainActivity : ComponentActivity() {
 
     private fun receiveDraft(intent: Intent?, restored: Boolean) {
         if (!DraftRules.mayTake(restoredFromSavedState = restored)) return
-        intent?.getStringExtra(EXTRA_DRAFT_TEMPLATE)?.let { draft.value = Draft(it) }
-        intent?.removeExtra(EXTRA_DRAFT_TEMPLATE)
+        // Only an id travels in the intent: the text is taken from the in-process store, so another
+        // app starting this exported activity can't hand the editor a template of its own.
+        PendingDrafts.take(intent?.getStringExtra(EXTRA_DRAFT_ID))?.let { draft.value = Draft(it) }
+        intent?.removeExtra(EXTRA_DRAFT_ID)
     }
 
     companion object {
-        /** Set by the expander service's `,ns` action: open a new snippet holding this template. */
-        const val EXTRA_DRAFT_TEMPLATE = "io.github.jcrump97.promptdroid.DRAFT_TEMPLATE"
+        /** Set by the expander service's `,ns` action: the id of a draft waiting in [PendingDrafts]. */
+        const val EXTRA_DRAFT_ID = "io.github.jcrump97.promptdroid.DRAFT_ID"
     }
 }
 

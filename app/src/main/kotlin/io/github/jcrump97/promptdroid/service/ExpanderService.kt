@@ -27,6 +27,7 @@ import io.github.jcrump97.promptdroid.engine.InsertRange
 import io.github.jcrump97.promptdroid.engine.KeywordIndex
 import io.github.jcrump97.promptdroid.engine.LibraryOps
 import io.github.jcrump97.promptdroid.engine.NewSnippetPlan
+import io.github.jcrump97.promptdroid.engine.NewSnippetRefusal
 import io.github.jcrump97.promptdroid.engine.RenderEnv
 import io.github.jcrump97.promptdroid.engine.RenderResult
 import io.github.jcrump97.promptdroid.engine.Renderer
@@ -188,19 +189,26 @@ class ExpanderService : AccessibilityService() {
     private fun runAction(action: ActionMatch, node: AccessibilityNodeInfo, text: CharSequence) {
         when (action.action.kind) {
             ActionKind.NEW_SNIPPET -> {
-                val plan = Actions.planNewSnippet(text, action)
-                if (plan == null) {
-                    toast("Type some text, then a space and ,ns, to save it as a snippet")
-                    return
+                val plan = when (val result = Actions.planNewSnippet(text, action)) {
+                    is NewSnippetPlan -> result
+                    NewSnippetRefusal.NO_TEXT -> {
+                        toast("Type some text, then a space and ,ns, to save it as a snippet")
+                        return
+                    }
+                    NewSnippetRefusal.TOO_LONG -> {
+                        toast("That's too much text for one snippet, so ,ns was left in the field")
+                        return
+                    }
                 }
                 // Remove the keyword first; only then open the editor with the field's text.
                 if (!stripKeyword(node, plan)) {
                     toast("That field won't let PromptDroid remove ,ns")
                     return
                 }
+                // The text stays in this process; the intent carries only the id that finds it.
                 startActivity(
                     Intent(this, MainActivity::class.java)
-                        .putExtra(MainActivity.EXTRA_DRAFT_TEMPLATE, plan.template)
+                        .putExtra(MainActivity.EXTRA_DRAFT_ID, PendingDrafts.put(plan.template))
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
             }

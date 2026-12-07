@@ -9,3 +9,29 @@ object DraftRules {
      */
     fun mayTake(restoredFromSavedState: Boolean): Boolean = !restoredFromSavedState
 }
+
+/**
+ * Holds a `,ns` draft inside the app's process until the editor takes it, so the text never travels
+ * in an intent: another app can start the exported `MainActivity`, but it can't put a draft here, and
+ * an id is all the intent carries. Only the newest draft is kept, and each is taken once.
+ */
+open class DraftStore {
+    private var entry: Pair<String, String>? = null
+
+    /** Keeps [template] under a new random id, replacing any draft not yet taken, and returns the id. */
+    @Synchronized
+    fun put(template: String): String {
+        val id = java.util.UUID.randomUUID().toString()
+        entry = id to template
+        return id
+    }
+
+    /** The draft kept under [id], removed as it is returned; null for any other id or a second take. */
+    @Synchronized
+    fun take(id: String?): String? {
+        val e = entry ?: return null
+        if (id == null || e.first != id) return null
+        entry = null
+        return e.second
+    }
+}

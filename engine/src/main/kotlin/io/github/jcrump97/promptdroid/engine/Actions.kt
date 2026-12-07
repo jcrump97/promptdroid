@@ -63,23 +63,42 @@ object Actions {
     }
 
     /**
-     * What the `,ns` action does with a field: [template] is the field's text without the keyword,
-     * trimmed (so the space typed before the keyword stays out of the snippet); [fieldText] is what
-     * is written back to the field (everything but the keyword, untouched); [caret] is where the
-     * cursor goes then, where the keyword began. Null when nothing but the keyword is there, since
-     * a new snippet needs text.
+     * The most text `,ns` takes from a field. Longer text is refused before the keyword is removed,
+     * so the field is left as it was and nothing is half done.
      */
-    fun planNewSnippet(text: CharSequence, match: ActionMatch): NewSnippetPlan? {
+    const val MAX_DRAFT_CHARS = 100_000
+
+    /**
+     * What the `,ns` action does with a field: a [NewSnippetPlan] whose template is the field's text
+     * without the keyword, trimmed (so a space typed before the keyword stays out of the snippet),
+     * whose field text is what is written back (everything but the keyword, untouched), and whose
+     * caret is where the keyword began. A [NewSnippetRefusal] when nothing but the keyword is there
+     * (a new snippet needs text) or the field holds more than [MAX_DRAFT_CHARS].
+     */
+    fun planNewSnippet(text: CharSequence, match: ActionMatch): NewSnippetResult {
+        if (text.length - (match.end - match.start) > MAX_DRAFT_CHARS) return NewSnippetRefusal.TOO_LONG
         val fieldText = (text.subSequence(0, match.start).toString() + text.subSequence(match.end, text.length))
         val template = fieldText.trim()
-        if (template.isEmpty()) return null
+        if (template.isEmpty()) return NewSnippetRefusal.NO_TEXT
         return NewSnippetPlan(template, fieldText, match.start.coerceAtMost(fieldText.length))
     }
 }
+
+/** What the `,ns` action decided for a field. */
+sealed interface NewSnippetResult
 
 /** The result of the `,ns` action: what the editor opens with, and what happens to the field. */
 data class NewSnippetPlan(
     val template: String,
     val fieldText: String,
     val caret: Int,
-)
+) : NewSnippetResult
+
+/** Why `,ns` did nothing to a field. */
+enum class NewSnippetRefusal : NewSnippetResult {
+    /** The field held nothing but the keyword. */
+    NO_TEXT,
+
+    /** The field held more than [Actions.MAX_DRAFT_CHARS]. */
+    TOO_LONG,
+}

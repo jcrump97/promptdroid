@@ -31,18 +31,24 @@ class ActionsTest {
     }
 
     @Test fun `a new snippet plan takes the field's text without the keyword as the template`() {
-        val plan = Actions.planNewSnippet("pick up milk ,ns", Actions.match("pick up milk ,ns")!!)
-        assertNotNull(plan)
+        val plan = Actions.planNewSnippet("pick up milk ,ns", Actions.match("pick up milk ,ns")!!) as NewSnippetPlan
         // The template is trimmed, so the space typed before the keyword stays out of the snippet.
-        assertEquals("pick up milk", plan!!.template)
+        assertEquals("pick up milk", plan.template)
         // The field itself keeps everything but the keyword, and the cursor goes where it began.
         assertEquals("pick up milk ", plan.fieldText)
         assertEquals(13, plan.caret)
     }
 
     @Test fun `a field holding only the keyword has no text for a snippet, so no plan`() {
-        assertNull(Actions.planNewSnippet(",ns", Actions.match(",ns")!!))
-        assertNull(Actions.planNewSnippet("  ,ns", Actions.match("  ,ns")!!))
+        assertEquals(NewSnippetRefusal.NO_TEXT, Actions.planNewSnippet(",ns", Actions.match(",ns")!!))
+        assertEquals(NewSnippetRefusal.NO_TEXT, Actions.planNewSnippet("  ,ns", Actions.match("  ,ns")!!))
+    }
+
+    @Test fun `a field holding more than the draft limit is refused before anything is removed`() {
+        val atLimit = "a".repeat(Actions.MAX_DRAFT_CHARS) + ",ns"
+        assertTrue(Actions.planNewSnippet(atLimit, Actions.match(atLimit)!!) is NewSnippetPlan)
+        val over = "a".repeat(Actions.MAX_DRAFT_CHARS + 1) + ",ns"
+        assertEquals(NewSnippetRefusal.TOO_LONG, Actions.planNewSnippet(over, Actions.match(over)!!))
     }
 
     @Test fun `an action keyword is reserved for the action, ignoring case`() {

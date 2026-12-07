@@ -1,6 +1,9 @@
 package io.github.jcrump97.promptdroid.engine
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -12,5 +15,25 @@ class DraftsTest {
 
     @Test fun `a new launch or a new intent takes the draft`() {
         assertTrue(DraftRules.mayTake(restoredFromSavedState = false))
+    }
+}
+
+class DraftStoreTest {
+    @Test fun `a draft is taken once, by its own id`() {
+        val store = DraftStore()
+        val id = store.put("pick up milk")
+        assertNull(store.take("someone else's guess"))
+        assertEquals("pick up milk", store.take(id))
+        assertNull(store.take(id))
+        assertNull(store.take(null))
+    }
+
+    @Test fun `a newer draft replaces one not yet taken`() {
+        val store = DraftStore()
+        val first = store.put("one")
+        val second = store.put("two")
+        assertNotEquals(first, second)
+        assertNull(store.take(first))
+        assertEquals("two", store.take(second))
     }
 }
