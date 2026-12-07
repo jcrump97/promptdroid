@@ -110,6 +110,64 @@ function jobs(text) {
   return Object.fromEntries(Object.entries(found).map(([k, v]) => [k, v.join('\n')]));
 }
 
+// Every place in a set of workflow files that could hand the signing secrets to something other than build.yml's
+// signed job: a TH_ secret read anywhere else, any secret read at workflow level (every job sees it), every secret
+// passed on with `secrets: inherit`, or all of them dumped with toJSON(secrets).
+const SIGNING_SECRET = /secrets\s*(?:\.\s*TH_|\[\s*['"]TH_)/;
+function signingSecretLeaks(files) {
+  const leaks = [];
+  for (const { name, text: raw } of files) {
+    const text = raw.replace(/\r\n/g, '\n');
+    if (/^\s*secrets:\s*inherit\s*$/m.test(text)) leaks.push(`${name}: secrets: inherit`);
+    if (/toJSON\(\s*secrets\s*\)/.test(text)) leaks.push(`${name}: toJSON(secrets)`);
+    const top = text.split(/^jobs:\s*$/m)[0];
+    if (/\bsecrets\s*[.[]/.test(top)) leaks.push(`${name}: a secret read at workflow level`);
+    for (const [job, body] of Object.entries(jobs(text))) {
+      if (SIGNING_SECRET.test(body) && !(name === 'build.yml' && job === 'signed')) leaks.push(`${name}: job ${job} reads a TH_ secret`);
+    }
+  }
+  return leaks;
+}
+
+// PR 98 review, round 1: the signing-secret rule was checked only inside build.yml, so another workflow (or a
+// workflow-level env, or `secrets: inherit`) could have handed out the key unnoticed.
+test('no workflow but build.yml\'s signed job can reach a signing secret', () => {
+  assert.deepEqual(signingSecretLeaks(workflows), []);
+  const job = (body) => `on: push\njobs:\n  other:\n    runs-on: ubuntu-latest\n${body}\n`;
+  for (const [why, file, expected] of [
+    ['another workflow reads a TH_ secret', { name: 'check-messages.yml', text: job('    env:\n      K: ${{ secrets.TH_KEY_PASSWORD }}') }, /check-messages\.yml: job other reads a TH_ secret/],
+    ['index syntax', { name: 'other.yml', text: job("    env:\n      K: ${{ secrets['TH_KEYSTORE_BASE64'] }}") }, /job other reads a TH_ secret/],
+    ['another job of build.yml', { name: 'build.yml', text: job('    env:\n      K: ${{ secrets.TH_KEY_ALIAS }}') }, /build\.yml: job other reads a TH_ secret/],
+    ['a workflow-level env', { name: 'other.yml', text: `on: push\nenv:\n  K: \${{ secrets.ANYTHING }}\njobs:\n  a:\n    runs-on: x\n` }, /workflow level/],
+    ['secrets: inherit', { name: 'other.yml', text: job('    uses: ./.github/workflows/build.yml\n    secrets: inherit') }, /secrets: inherit/],
+    ['toJSON(secrets)', { name: 'other.yml', text: job('    env:\n      ALL: ${{ toJSON(secrets) }}') }, /toJSON\(secrets\)/],
+  ]) {
+    const leaks = signingSecretLeaks([file]);
+    assert.ok(leaks.some((l) => expected.test(l)), `${why}: ${JSON.stringify(leaks)}`);
+  }
+  // build.yml's signed job is the one place allowed to read them.
+  assert.deepEqual(signingSecretLeaks([{ name: 'build.yml', text: `on: push\njobs:\n  signed:\n    env:\n      K: \${{ secrets.TH_KEY_ALIAS }}\n` }]), []);
+});
+
+// The same class, found by the sweep in PR 98 round 1: the publishing, verify-apk and checksum tests read only
+// build.yml, so they hold only while no other workflow can publish or build an APK. That is checked here.
+test('only build.yml\'s release job can publish, and only build.yml builds an APK', () => {
+  for (const { name, text: raw } of workflows) {
+    const text = raw.replace(/\r\n/g, '\n');
+    for (const [job, body] of Object.entries(jobs(text))) {
+      const releaseJob = name === 'build.yml' && job === 'release';
+      if (!releaseJob) {
+        assert.doesNotMatch(body, /contents:\s*write/, `${name} job ${job} can write to the repository`);
+        assert.doesNotMatch(body, /gh release|softprops\/action-gh-release/, `${name} job ${job} publishes a release`);
+      }
+    }
+    assert.doesNotMatch(text.split(/^jobs:\s*$/m)[0], /contents:\s*write|write-all/, `${name} grants write at workflow level`);
+    if (name !== 'build.yml') {
+      assert.doesNotMatch(text, /assemble|bundleRelease|upload-artifact/, `${name} builds or keeps an APK outside build.yml`);
+    }
+  }
+});
+
 // Issue #86: the release key never reaches a main build. Only the signed job, which runs only for v* tags and
 // runs no tests, holds a signing secret; main and pull requests build debug APKs in the build job.
 test('the release key reaches only the signed job, which runs only for v* tags', () => {
