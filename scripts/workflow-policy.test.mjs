@@ -420,6 +420,31 @@ test('only build.yml\'s release job can publish, and only build.yml builds an AP
   assert.deepEqual(publishLeaks([{ name: 'build.yml', text: wf('  release:\n    permissions:\n      contents: write\n    steps:\n      - run: gh release create v1') }]), []);
 });
 
+// PR 98 review, round 3 (minor): every check turns CRLF into LF first, but CI checks out LF, so a check that
+// stopped doing it would still pass there. A Windows checkout (core.autocrlf) reads the workflows with CRLF.
+test('every check reads a CRLF workflow as it reads the same workflow with LF', () => {
+  const crlf = (t) => t.replace(/\r\n/g, '\n').replace(/\n/g, '\r\n');
+  const checks = [pinProblems, checkoutProblems, signingSecretLeaks, publishLeaks];
+  for (const { name, text } of workflows) {
+    const lf = text.replace(/\r\n/g, '\n');
+    assert.deepEqual(Object.keys(jobs(crlf(text))), Object.keys(jobs(lf)), `${name}: its jobs`);
+    for (const check of checks) assert.deepEqual(check([{ name, text: crlf(text) }]), [], `${name}: ${check.name}`);
+  }
+  const signed = wf('  signed:\n    env:\n      K: ${{ secrets.TH_KEY_ALIAS }}\n  build:\n    steps:\n      - name: Secrets scan\n        run: node scripts/check-secrets.mjs');
+  assert.deepEqual(signingSecretLeaks([{ name: 'build.yml', text: crlf(signed) }]), [], 'the signed job, with CRLF');
+  for (const [check, file] of [
+    [signingSecretLeaks, { name: 'build.yml', text: signed.replace('  signed:', '  other:') }],
+    [signingSecretLeaks, { name: 'other.yml', text: wf('  other: {uses: ./x.yml, secrets: inherit}') }],
+    [signingSecretLeaks, { name: 'other.yml', text: `${wf('  a:\n    runs-on: x')}env:\n  K: \${{ secrets.ANYTHING }}\n` }],
+    [publishLeaks, { name: 'other.yml', text: wf('  a:\n    permissions: {contents: write}') }],
+    [publishLeaks, { name: 'other.yml', text: wf('  a:\n    runs-on: x', 'on: push\n') }],
+    [checkoutProblems, steps(`      - name: Check out\n        uses: actions/checkout@${SHA} # v5`)],
+    [pinProblems, steps('      - uses: actions/checkout@v5')],
+  ]) {
+    assert.notDeepEqual(check([{ ...file, text: crlf(file.text) }]), [], `${check.name}, with CRLF: ${file.text.slice(0, 60)}`);
+  }
+});
+
 // Issue #86: the release key never reaches a main build. Only the signed job, which runs only for v* tags and
 // runs no tests, holds a signing secret; main and pull requests build debug APKs in the build job.
 test('the release key reaches only the signed job, which runs only for v* tags', () => {
