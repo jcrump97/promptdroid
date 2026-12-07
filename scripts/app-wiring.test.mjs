@@ -105,3 +105,12 @@ test('the service and ARCHITECTURE.md say how ,ns keeps snippets out of its way,
   assert.doesNotMatch(arch, /the service never has to pick between an action and a snippet/);
   assert.ok(arch.includes('so a snippet keyed `ns` or `s` can\'t expand inside `,ns`'));
 });
+
+test('the editor-open refusal tells the user to open PromptDroid, since none may be open any more', () => {
+  // After a background destroy and a swipe from Recents, editorOpen can stay set with no editor left;
+  // opening PromptDroid shows its real screen and clears it (App sets it from the screen).
+  const service = read(`${app}/service/ExpanderService.kt`);
+  assert.match(service, /EDITOR_OPEN -> \{\s*toast\("Open PromptDroid and save or close the snippet there first; ,ns was left in the field"\)/);
+  assert.doesNotMatch(service, /Save or close the snippet open in PromptDroid first/);
+  assert.ok(read('README.md').includes("while PromptDroid's editor may still be open: open PromptDroid and save or close the snippet there first."));
+});

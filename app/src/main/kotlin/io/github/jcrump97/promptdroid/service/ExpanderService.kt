@@ -201,7 +201,7 @@ class ExpanderService : AccessibilityService() {
                         return
                     }
                     NewSnippetRefusal.EDITOR_OPEN -> {
-                        toast("Save or close the snippet open in PromptDroid first; ,ns was left in the field")
+                        toast("Open PromptDroid and save or close the snippet there first; ,ns was left in the field")
                         return
                     }
                 }
