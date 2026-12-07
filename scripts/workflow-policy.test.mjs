@@ -184,6 +184,12 @@ test('the release key reaches only the signed job, which runs only for v* tags',
   assert.doesNotMatch(build, /refs\/heads\/main/, 'no step treats main as a signed ref');
 });
 
+// PR 98 review, round 1: the signed job also exported an unused version output; it exports only what release reads.
+test('the signed job exports only the publish kind the release job reads', () => {
+  const outputs = /^    outputs:\n((?:      .*\n)+)/m.exec(jobs(build.replace(/\r\n/g, '\n')).signed + '\n')?.[1] ?? '';
+  assert.deepEqual(outputs.trim().split('\n').map((l) => l.trim().split(':')[0]), ['publish']);
+});
+
 test('the signed job runs no tests and reads no Gradle cache', () => {
   const signed = jobs(build).signed;
   for (const test of [/node --test/, /:engine:test/, /gradlew[^\n]*\btest\b/, /check-secrets/]) {
