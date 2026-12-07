@@ -41,8 +41,12 @@ object Actions {
     /** Every action keyword, lower-cased (action matching ignores case). */
     val keywords: Set<String> get() = all.mapTo(mutableSetOf()) { it.keyword.lowercase() }
 
-    /** True when [keyword] is an action's, whatever its case: no snippet may take it. */
-    fun isReservedKeyword(keyword: String): Boolean = keywords.contains(keyword.lowercase())
+    /**
+     * True when [keyword] is an action's or ends with one, whatever its case: no snippet may take it.
+     * An action matches whatever comes before its keyword, so typing `x,ns` runs `,ns` and a snippet
+     * keyed `x,ns` could never expand.
+     */
+    fun isReservedKeyword(keyword: String): Boolean = keywords.any { keyword.lowercase().endsWith(it) }
 
     /**
      * Returns the longest action keyword that ends exactly at [cursor], or null. Action keywords

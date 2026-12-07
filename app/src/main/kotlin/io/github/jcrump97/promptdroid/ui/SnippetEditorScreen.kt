@@ -174,7 +174,7 @@ fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit, prefillTemplate
         error = when {
             s.keyword.isEmpty() -> "Enter a keyword."
             s.keyword.any { it.isWhitespace() } -> "A keyword can't contain spaces."
-            Actions.isReservedKeyword(s.keyword) -> "${s.keyword} is a built-in action, so a snippet can't use it."
+            Actions.isReservedKeyword(s.keyword) -> "${s.keyword} is or ends with a built-in action (,ns), so a snippet can't use it."
             lib.snippets.any { it.id != s.id && it.keyword.equals(s.keyword, ignoreCase = !(it.caseSensitive && s.caseSensitive)) } ->
                 "Another snippet already uses ${s.keyword}."
             else -> null

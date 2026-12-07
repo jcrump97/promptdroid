@@ -56,4 +56,13 @@ class ActionsTest {
         assertTrue(Actions.isReservedKeyword(",NS"))
         assertFalse(Actions.isReservedKeyword(",n"))
     }
+
+    @Test fun `a keyword ending in an action keyword is reserved too, since the action would always win`() {
+        // Typing x,ns ends with ,ns, so the action runs and a snippet keyed x,ns could never expand.
+        assertNotNull(Actions.match("x,ns"))
+        assertTrue(Actions.isReservedKeyword("x,ns"))
+        assertTrue(Actions.isReservedKeyword("addr,NS"))
+        assertFalse(Actions.isReservedKeyword(",nsx"))
+        assertFalse(Actions.isReservedKeyword("ns"))
+    }
 }

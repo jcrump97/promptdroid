@@ -74,9 +74,9 @@ class CsvTest {
     }
 
     @Test fun skipsRowsWithAReservedActionKeyword() {
-        val r = CsvCodec.import("keyword,template\n\",ns\",no\n\",ok\",yes\n")
-        assertEquals(listOf(",ok"), r.snippets.map { it.keyword })
-        assertEquals(1, r.skippedRows)
+        val r = CsvCodec.import("keyword,template\n\",ns\",no\n\",ok\",yes\n\"x,ns\",no\n\",ok2\",yes\n\",ok3\",yes\n")
+        assertEquals(listOf(",ok", ",ok2", ",ok3"), r.snippets.map { it.keyword })
+        assertEquals(2, r.skippedRows)
     }
 
     @Test fun stripsByteOrderMark() {
