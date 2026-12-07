@@ -56,3 +56,10 @@ test('MainActivity is singleTask, and the overlay activities keep their own task
     assert.equal(overlay.excludeFromRecents, 'true');
   }
 });
+
+test("Help lists the actions from the engine, with each action's own label", () => {
+  const help = read(`${app}/ui/HelpScreen.kt`);
+  assert.match(help, /"Actions" to Actions\.all\.map \{ Entry\(it\.keyword, it\.name\) \}/);
+  // No action keyword typed into Help by hand, where it could drift from the engine.
+  assert.doesNotMatch(help, /Entry\(",ns"/);
+});

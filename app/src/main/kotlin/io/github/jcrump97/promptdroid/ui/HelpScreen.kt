@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import io.github.jcrump97.promptdroid.engine.Actions
 
 /** One help entry: what to type, and what it does. */
 private data class Entry(val code: String, val what: String)
@@ -62,9 +63,8 @@ private val SECTIONS: List<Pair<String, List<Entry>>> = listOf(
         Entry(",addr  ADDR  Addr", "Typing a keyword in caps or Title case expands in the same case"),
         Entry("Several versions", "Use the first, ask each time, pick at random, or take turns"),
     ),
-    "Actions" to listOf(
-        Entry(",ns", "Typed after some text, opens the editor to save that text as a new snippet"),
-    ),
+    // Built from the engine's list, so a new action shows here with the label it was given.
+    "Actions" to Actions.all.map { Entry(it.keyword, it.name) },
 )
 
 @OptIn(ExperimentalMaterial3Api::class)

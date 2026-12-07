@@ -57,6 +57,12 @@ class ActionsTest {
         assertFalse(Actions.isReservedKeyword(",n"))
     }
 
+    @Test fun `each action says what it does, for Help to show beside its keyword`() {
+        val ns = Actions.all.single { it.kind == ActionKind.NEW_SNIPPET }
+        assertEquals(",ns", ns.keyword)
+        assertEquals("Typed after some text, opens the editor to save that text as a new snippet", ns.name)
+    }
+
     @Test fun `a keyword ending in an action keyword is reserved too, since the action would always win`() {
         // Typing x,ns ends with ,ns, so the action runs and a snippet keyed x,ns could never expand.
         assertNotNull(Actions.match("x,ns"))

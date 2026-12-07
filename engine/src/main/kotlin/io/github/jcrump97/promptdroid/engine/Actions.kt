@@ -14,10 +14,8 @@ enum class ActionKind {
 data class Action(
     val kind: ActionKind,
     val keyword: String,
-    /** A human label, shown in the variable guide. */
+    /** What the action does, shown beside its keyword in Help. */
     val name: String,
-    /** True when the action only makes sense with other text in the field. */
-    val requiresText: Boolean,
 )
 
 /**
@@ -35,7 +33,11 @@ data class ActionMatch(
 /** The built-in actions, and the matcher that finds their keywords in typed text. */
 object Actions {
     val all: List<Action> = listOf(
-        Action(ActionKind.NEW_SNIPPET, ",ns", "New snippet from the field's text", requiresText = true),
+        Action(
+            ActionKind.NEW_SNIPPET,
+            ",ns",
+            "Typed after some text, opens the editor to save that text as a new snippet",
+        ),
     )
 
     /** Every action keyword, lower-cased (action matching ignores case). */
