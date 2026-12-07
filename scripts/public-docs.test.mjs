@@ -137,3 +137,13 @@ test('the README says action keywords ignore Match case exactly', () => {
   assert.match(read('engine/src/main/kotlin/io/github/jcrump97/promptdroid/engine/Actions.kt'),
     /regionMatches\(start, kw, 0, kw\.length, ignoreCase = true\)/);
 });
+
+test("the ledger row for the ,ns feature names its tests and where the Actions section went", () => {
+  const row = read('documentation/AUDIT_LEDGER.md').split(/\r?\n/)
+    .find((r) => r.startsWith("| `(feat) Type ,ns to save the field's text as a snippet`"));
+  // The six tests ActionsTest had when the feature landed, each named, and Help (not the variable guide).
+  assert.ok(row.includes('`ActionsTest` (new file with 6 tests: matching at the cursor, only at the cursor, '
+    + 'ignoring case, the plan, no plan for a lone keyword, and reserved keywords)'));
+  assert.ok(row.includes('Help gains an Actions section'));
+  assert.doesNotMatch(row, /variable guide/);
+});
