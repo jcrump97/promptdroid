@@ -27,11 +27,30 @@ test('a version tag without the signing key fails and says how to add it', () =>
 });
 
 test('a v tag that is not a version fails before anything is built, in either job', () => {
-  for (const tag of ['v1', 'v1.2', 'vnext', 'v1.2.0-beta', 'v1.2.0.1']) {
+  for (const tag of ['v1', 'v1.2', 'vnext', 'v1.2.0-beta', 'v1.2.0.1', 'v1.2.0-rc', 'v1.2.0-rc.', 'v1.2.0-rc.0', 'v1.2.0-rc.01', 'v1.2.0-rc.1.2']) {
     for (const job of ['test', 'release']) {
       assert.match(plan({ ref: `refs/tags/${tag}`, signed: true, job }).error, /isn't a version/, `${tag} ${job}`);
     }
   }
+});
+
+// Issue #86: a release candidate is signed with the release key, so it installs over a release and a release over it,
+// and is published as a GitHub pre-release, which Obtainium offers only with "include prereleases" on.
+test('an rc tag is signed and published as a pre-release, and a final tag as a release', () => {
+  assert.deepEqual(plan({ ref: 'refs/tags/v1.2.1-rc.1', runNumber: '80', signed: true, job: 'release' }), {
+    version: '1.2.1-rc.1',
+    apk: 'promptdroid-1.2.1-rc.1.apk',
+    publish: 'prerelease',
+  });
+  assert.equal(plan({ ref: 'refs/tags/v1.2.1-rc.12', signed: true, job: 'release' }).publish, 'prerelease');
+  assert.equal(plan({ ref: 'refs/tags/v1.2.1', signed: true, job: 'release' }).publish, 'release');
+  assert.match(plan({ ref: 'refs/tags/v1.2.1-rc.1', signed: false, job: 'release' }).error, /signing key secrets are missing/);
+  assert.equal(plan({ ref: 'refs/tags/v1.2.1-rc.1', runNumber: '81', job: 'test' }).apk, 'promptdroid-1.2.1-rc.1-debug.apk');
+});
+
+test('a release candidate never counts toward Latest', () => {
+  assert.equal(isNewest('v1.2.1', ['v1.2.0', 'v1.2.1', 'v1.3.0-rc.1']), true);
+  assert.throws(() => isNewest('v1.3.0-rc.1', ['v1.3.0-rc.1']), /isn't a version tag/);
 });
 
 // Issue #86: the release key never reaches a main build, so only a v* tag is ever signed or published.

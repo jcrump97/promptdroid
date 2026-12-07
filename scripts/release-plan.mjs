@@ -21,10 +21,11 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-const TAG = /^refs\/tags\/v(\d+\.\d+\.\d+)$/;
+// v1.2.0 is a release; v1.2.1-rc.1 (rc.1, rc.2, ...) is a release candidate, published as a GitHub pre-release.
+const TAG = /^refs\/tags\/v(\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?)$/;
 
 /**
- * Returns { version, apk, publish } or { error }. publish is 'release' or 'none'.
+ * Returns { version, apk, publish } or { error }. publish is 'release', 'prerelease' (an rc tag) or 'none'.
  * job is 'test' (the build job: debug APK, publishes nothing) or 'release' (the signed job: v* tags only).
  */
 export function plan({ ref = '', event = '', runNumber = '0', signed = false, job = 'test' } = {}) {
@@ -32,7 +33,7 @@ export function plan({ ref = '', event = '', runNumber = '0', signed = false, jo
   const tag = ref.startsWith('refs/tags/v');
   const m = tag ? TAG.exec(ref) : null;
   if (tag && !m) {
-    return { error: `Tag ${ref.slice('refs/tags/'.length)} isn't a version. Release tags look like v1.2.0.` };
+    return { error: `Tag ${ref.slice('refs/tags/'.length)} isn't a version. Release tags look like v1.2.0, and release candidates like v1.2.0-rc.1.` };
   }
   if (job === 'release') {
     if (!m) return { error: `Only a v* tag is signed and released; ${ref || 'this run'} is not one.` };
@@ -42,7 +43,7 @@ export function plan({ ref = '', event = '', runNumber = '0', signed = false, jo
           'Run scripts/create-signing-key.sh once (README, Signing), then re-run this run (Re-run all jobs); pushing the same tag again starts nothing.',
       };
     }
-    return { version: m[1], apk: `promptdroid-${m[1]}.apk`, publish: 'release' };
+    return { version: m[1], apk: `promptdroid-${m[1]}.apk`, publish: m[1].includes('-rc.') ? 'prerelease' : 'release' };
   }
   if (job !== 'test') return { error: `Unknown PLAN_JOB ${job}: use test or release.` };
   const main = ref === 'refs/heads/main' && event === 'push';

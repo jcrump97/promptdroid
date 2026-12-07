@@ -174,7 +174,7 @@ jobs:
           retention-days: 90
 
   release:
-    if: needs.signed.outputs.publish == 'release'
+    if: needs.signed.outputs.publish == 'release' || needs.signed.outputs.publish == 'prerelease'
     needs: signed
     runs-on: ubuntu-latest
     permissions:
@@ -190,7 +190,13 @@ jobs:
       - name: Publish the APK to a GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          # release (a v1.2.0 tag) or prerelease (a v1.2.1-rc.1 tag), from scripts/release-plan.mjs.
+          PUBLISH: ${{ needs.signed.outputs.publish }}
         run: |
+          case "$PUBLISH" in
+            release|prerelease) ;;
+            *) echo "::error::Unknown publish kind '$PUBLISH'; nothing is published."; exit 1 ;;
+          esac
           if ls dist/*-debug.apk >/dev/null 2>&1; then
             echo "::error::Releases are only made from signed builds. Add the signing key secrets first."
             exit 1
@@ -206,6 +212,17 @@ jobs:
           Signing certificate SHA-256: $cert
 
           Check both before installing: README, Verify your download."
+          if [ "$PUBLISH" = prerelease ]; then
+            # A release candidate: a GitHub pre-release, which Obtainium offers only with "include prereleases" on,
+            # and never Latest, so no one who asked only for releases is moved onto it (issue #86).
+            notes="Release candidate: not yet a tested release. Install it only to help test the next version; it installs over a release, and the final release installs over it.
+
+          $notes"
+            gh release create "$GITHUB_REF_NAME" dist/*.apk dist/*.apk.sha256 \
+              --repo "$GITHUB_REPOSITORY" --verify-tag --title "PromptDroid $GITHUB_REF_NAME" \
+              --notes "$notes" --prerelease --latest=false
+            exit 0
+          fi
           # Latest only when no higher version tag exists, so a back-port (v1.0.1 after v1.1.0) doesn't take it.
           # pipefail (GitHub's default bash has none) and --latest's check that it read this tag both stop a failed
           # lookup from reading as "no newer tag".

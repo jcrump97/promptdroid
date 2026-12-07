@@ -137,9 +137,11 @@ test('the signed job runs no tests and reads no Gradle cache', () => {
 });
 
 test('a push to main publishes nothing, and nothing publishes a main pre-release', () => {
-  assert.doesNotMatch(build, /prerelease|main-latest/i);
+  assert.doesNotMatch(build, /main-latest|publish-main-prerelease/i);
+  assert.doesNotMatch(jobs(build).build, /prerelease/i, 'the build job, which runs for main, publishes nothing');
   assert.match(jobs(build).release, /^    needs: signed\s*$/m);
-  assert.match(jobs(build).release, /^    if: needs\.signed\.outputs\.publish == 'release'\s*$/m);
+  // The signed job, which runs only for v* tags, decides release or prerelease (an rc tag); nothing else publishes.
+  assert.match(jobs(build).release, /^    if: needs\.signed\.outputs\.publish == 'release' \|\| needs\.signed\.outputs\.publish == 'prerelease'\s*$/m);
 });
 
 test('a tag build without the secret stays unsigned', () => {
@@ -177,7 +179,7 @@ test('every APK is checked by verify-apk before it is kept or published', () => 
 // that logs each call's arguments one per line, separated by a line holding only "--", and answers `gh api` with
 // the version tags given (one per line), as the tag list the release job asks for. With apiFails it prints
 // those tags and then fails, as a lookup that breaks partway through its pages would.
-function runStep(stepName, { apk = 'promptdroid-1.2.0.apk', tamper = false, tags = 'v1.0.0\nv1.2.0', apiFails = false } = {}) {
+function runStep(stepName, { apk = 'promptdroid-1.2.0.apk', tamper = false, tags = 'v1.0.0\nv1.2.0', apiFails = false, refName = 'v1.2.0', publish = 'release' } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'publish-step-'));
   const bin = join(tmp, 'bin');
   const log = join(tmp, 'gh.log');
@@ -201,7 +203,7 @@ fi
   const r = spawnSync('bash', ['-e', '-c', runScript(namedStep(build, stepName))], {
     cwd: tmp,
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_LOG: log, GH_TAGS: tags, GH_API_FAILS: apiFails ? '1' : '', GITHUB_REF_NAME: 'v1.2.0', GITHUB_REPOSITORY: 'owner/repo' },
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_LOG: log, GH_TAGS: tags, GH_API_FAILS: apiFails ? '1' : '', GITHUB_REF_NAME: refName, GITHUB_REPOSITORY: 'owner/repo', PUBLISH: publish },
   });
   return { ...r, gh: existsSync(log) ? readFileSync(log, 'utf8') : '' };
 }
@@ -217,6 +219,30 @@ test('a release carries the APK checksum and the certificate fingerprint', () =>
   assert.match(r.gh, /^Signing certificate SHA-256: c4e7e8191e743800eaecb476e71a413310e0f4569a6f6eb6659716628777c701$/m);
   assert.match(r.gh, /Verify your download/);
   assert.match(r.gh, /^--latest=true$/m, 'v1.2.0 is the highest version tag, so it becomes Latest');
+});
+
+// Issue #86: Obtainium offers a GitHub pre-release only with "include prereleases" on, and a pre-release is never
+// Latest, so a release candidate must be published flagged as one and must never take Latest.
+test('a release candidate is published as a pre-release and never Latest', () => {
+  const r = runStep('Publish the APK to a GitHub Release', { apk: 'promptdroid-1.3.0-rc.1.apk', refName: 'v1.3.0-rc.1', publish: 'prerelease', tags: 'v1.0.0\nv1.2.0\nv1.3.0-rc.1' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.gh, /^release$/m);
+  assert.match(r.gh, /^--prerelease$/m);
+  assert.match(r.gh, /^--latest=false$/m);
+  assert.doesNotMatch(r.gh, /^--latest=true$/m);
+  assert.match(r.gh, /^Release candidate/m, 'the notes say it is a release candidate');
+});
+
+test('a final release is not a pre-release, and an unknown publish kind publishes nothing', () => {
+  const r = runStep('Publish the APK to a GitHub Release');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.gh, /^--prerelease$/m);
+  assert.doesNotMatch(r.gh, /^Release candidate/m);
+  for (const publish of ['', 'none', 'nonsense']) {
+    const bad = runStep('Publish the APK to a GitHub Release', { publish });
+    assert.notEqual(bad.status, 0, publish);
+    assert.doesNotMatch(bad.gh, /^release$/m, publish);
+  }
 });
 
 test('a back-port release is not marked Latest', () => {
