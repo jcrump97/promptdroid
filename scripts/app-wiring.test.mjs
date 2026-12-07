@@ -83,3 +83,11 @@ test('a ,ns draft is held once in saved state, by the editor', () => {
   assert.doesNotMatch(main, /prefill by rememberSaveable/);
   assert.match(read(`${app}/ui/SnippetEditorScreen.kt`), /val templates = rememberSaveable\(saver = TemplatesSaver\)/);
 });
+
+test('a snippet an action shadows is marked in the list and warned about in the editor', () => {
+  const list = read(`${app}/ui/SnippetListScreen.kt`);
+  assert.match(list, /val shadowed = remember\(lib\) \{ LibraryOps\.shadowedByActions\(lib\) \}/);
+  assert.match(list, /"never expands: ,ns is built in"\.takeIf \{ s\.id in shadowed \}/);
+  const editor = read(`${app}/ui/SnippetEditorScreen.kt`);
+  assert.match(editor, /so it never expands\. Pick another keyword\."\s*\.takeIf \{ Actions\.isReservedKeyword\(keyword\.trim\(\)\) \}/);
+});

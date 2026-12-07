@@ -229,6 +229,9 @@ fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit, prefillTemplate
                 supportingText = {
                     Text(
                         error
+                            // An old or restored snippet can hold one; say so before Save does.
+                            ?: "Typing this runs the built-in ,ns action, so it never expands. Pick another keyword."
+                                .takeIf { Actions.isReservedKeyword(keyword.trim()) }
                             ?: conflicts.takeIf { it.isNotEmpty() }?.let { prefixWarning(keyword.trim(), it) }
                             ?: "What you type to expand, like ,addr",
                     )

@@ -12,6 +12,20 @@ class LibraryOpsTest {
         snippets = listOf(Snippet(id = "a", keyword = ",sig", folderId = "f1", templates = listOf("old"), useCount = 4)),
     )
 
+    @Test fun snippetsAnActionShadowsAreFound() {
+        // Saved before ,ns existed, or restored from such a backup: they stay, but can never expand.
+        val lib = Library(
+            snippets = listOf(
+                Snippet(id = "a", keyword = ",ns", templates = listOf("x")),
+                Snippet(id = "b", keyword = "addr,NS", templates = listOf("x")),
+                Snippet(id = "c", keyword = ",nsx", templates = listOf("x")),
+                Snippet(id = "d", keyword = ",sig", templates = listOf("x")),
+            ),
+        )
+        assertEquals(setOf("a", "b"), LibraryOps.shadowedByActions(lib))
+        assertEquals(emptySet<String>(), LibraryOps.shadowedByActions(base))
+    }
+
     @Test fun mergeUpdatesExistingAndAddsNew() {
         val imported = listOf(
             ImportedSnippet(",sig", "Sig", "work", listOf("new"), SelectionMode.FIRST, false),

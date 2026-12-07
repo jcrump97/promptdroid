@@ -65,6 +65,14 @@ object LibraryOps {
             .map { it.keyword }
     }
 
+    /**
+     * The ids of snippets whose keyword is, or ends with, a built-in action's ([Actions.isReservedKeyword]):
+     * typing it runs the action, so they never expand. New ones can't be made, but a library saved
+     * before an action existed, or restored from such a backup, can still hold them.
+     */
+    fun shadowedByActions(library: Library): Set<String> =
+        library.snippets.filter { Actions.isReservedKeyword(it.keyword) }.mapTo(mutableSetOf()) { it.id }
+
     /** True when [short] expands somewhere while [long]'s keyword is typed, before it is complete. */
     private fun cutsOff(short: Snippet, long: Snippet): Boolean {
         if (short.keyword.length >= long.keyword.length) return false
