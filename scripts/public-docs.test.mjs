@@ -130,6 +130,29 @@ test('AGENTS.md ships a release when its milestone has no blockers left, and say
   assert.match(rule, /pre-flight and the maintainer's yes/);
 });
 
+// PR 98 review, round 4 (minor): the workflow rules the policy test enforces were written only in the test. They
+// are stated in AGENTS.md first and listed in GOING_PUBLIC §2, with the same five actions as the test, and §5 says
+// which proposals the test would now refuse.
+test('AGENTS.md and GOING_PUBLIC state the workflow rules the policy test enforces', () => {
+  const policy = read('scripts/workflow-policy.test.mjs');
+  const actions = JSON.parse(/^const ACTIONS = (\[.*\]);$/m.exec(policy)[1].replace(/'/g, '"'));
+  assert.equal(actions.length, 5);
+  const rule = read('AGENTS.md').split(/\r?\n/).find((l) => l.startsWith('- **Workflow rules**'));
+  assert.ok(rule, 'AGENTS.md has a Workflow rules bullet');
+  const g = read('documentation/GOING_PUBLIC.md');
+  const section2 = g.slice(g.indexOf('## 2.'), g.indexOf('## 3.'));
+  const bullet = section2.split(/\r?\n/).find((l) => l.includes('parses each workflow')) ?? '';
+  for (const [doc, text] of [['AGENTS.md', rule], ['GOING_PUBLIC §2', bullet]]) {
+    for (const a of actions) assert.ok(text.includes(`\`${a}\``), `${doc} lists ${a}`);
+    for (const part of [/read-only top-level `permissions:`/, /`contents: write`/, /`persist-credentials: false`/, /Gradle/, /`gh`/, /no anchors, aliases or tags/, /`scripts\/workflow-policy\.test\.mjs`/]) {
+      assert.match(text, part, `${doc}: ${part}`);
+    }
+  }
+  const proposals = g.slice(g.indexOf('## 5.'));
+  assert.match(proposals, /\*\*Build provenance\*\*.*would fail `scripts\/workflow-policy\.test\.mjs`/);
+  assert.match(proposals, /\*\*Dependency review\*\*.*would fail `scripts\/workflow-policy\.test\.mjs`/);
+});
+
 test('AGENTS.md gives every issue a milestone, ages old bugs into blockers, and names the weekly digest', () => {
   const rule = read('AGENTS.md').split(/\r?\n/).find((l) => l.startsWith('- **Backlog**'));
   assert.ok(rule, 'AGENTS.md has a Backlog rule');
