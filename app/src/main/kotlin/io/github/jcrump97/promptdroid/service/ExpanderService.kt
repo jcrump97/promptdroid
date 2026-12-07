@@ -189,7 +189,7 @@ class ExpanderService : AccessibilityService() {
     private fun runAction(action: ActionMatch, node: AccessibilityNodeInfo, text: CharSequence) {
         when (action.action.kind) {
             ActionKind.NEW_SNIPPET -> {
-                val plan = when (val result = Actions.planNewSnippet(text, action)) {
+                val plan = when (val result = Actions.planNewSnippet(text, action, PendingDrafts.editorOpen)) {
                     is NewSnippetPlan -> result
                     NewSnippetRefusal.NO_TEXT -> {
                         toast("Type some text, then ,ns, to save it as a snippet")
@@ -197,6 +197,10 @@ class ExpanderService : AccessibilityService() {
                     }
                     NewSnippetRefusal.TOO_LONG -> {
                         toast("That's too much text for one snippet, so ,ns was left in the field")
+                        return
+                    }
+                    NewSnippetRefusal.EDITOR_OPEN -> {
+                        toast("Save or close the snippet open in PromptDroid first; ,ns was left in the field")
                         return
                     }
                 }

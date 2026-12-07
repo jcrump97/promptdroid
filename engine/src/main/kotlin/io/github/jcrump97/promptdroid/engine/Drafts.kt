@@ -18,6 +18,10 @@ object DraftRules {
 open class DraftStore {
     private var entry: Pair<String, String>? = null
 
+    /** True while the snippet editor is on screen or kept in the background; `,ns` is refused then. */
+    @Volatile
+    var editorOpen: Boolean = false
+
     /** Keeps [template] under a new random id, replacing any draft not yet taken, and returns the id. */
     @Synchronized
     fun put(template: String): String {

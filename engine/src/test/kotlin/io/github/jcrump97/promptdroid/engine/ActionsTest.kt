@@ -57,6 +57,13 @@ class ActionsTest {
         assertFalse(Actions.isReservedKeyword(",n"))
     }
 
+    @Test fun `with the editor already open, ,ns is refused before anything is removed`() {
+        // The open editor would come forward and drop the new draft, after ,ns was already gone.
+        val text = "pick up milk ,ns"
+        assertEquals(NewSnippetRefusal.EDITOR_OPEN, Actions.planNewSnippet(text, Actions.match(text)!!, editorOpen = true))
+        assertTrue(Actions.planNewSnippet(text, Actions.match(text)!!, editorOpen = false) is NewSnippetPlan)
+    }
+
     @Test fun `each action says what it does, for Help to show beside its keyword`() {
         val ns = Actions.all.single { it.kind == ActionKind.NEW_SNIPPET }
         assertEquals(",ns", ns.keyword)

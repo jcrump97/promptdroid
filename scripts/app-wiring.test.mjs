@@ -63,3 +63,15 @@ test("Help lists the actions from the engine, with each action's own label", () 
   // No action keyword typed into Help by hand, where it could drift from the engine.
   assert.doesNotMatch(help, /Entry\(",ns"/);
 });
+
+test('the editor marks itself open, and the service refuses ,ns then, before stripping it', () => {
+  const editor = read(`${app}/ui/SnippetEditorScreen.kt`).replace(/\r\n/g, '\n');
+  const service = read(`${app}/service/ExpanderService.kt`);
+  // Set on entering the composition and cleared on leaving it, ahead of any early return (Help).
+  const body = editor.slice(editor.indexOf('fun SnippetEditorScreen('));
+  const effect = body.indexOf('DisposableEffect(Unit) {\n        PendingDrafts.editorOpen = true\n        onDispose { PendingDrafts.editorOpen = false }');
+  assert.ok(effect > 0 && effect < body.indexOf('return'), 'the editor sets the flag before any early return');
+  assert.match(service, /Actions\.planNewSnippet\(text, action, PendingDrafts\.editorOpen\)/);
+  const refuse = service.indexOf('NewSnippetRefusal.EDITOR_OPEN');
+  assert.ok(refuse > 0 && refuse < service.indexOf('stripKeyword(node, plan)'));
+});

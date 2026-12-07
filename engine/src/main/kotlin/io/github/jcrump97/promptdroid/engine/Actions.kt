@@ -79,9 +79,11 @@ object Actions {
      * without the keyword, trimmed (so a space typed before the keyword stays out of the snippet),
      * whose field text is what is written back (everything but the keyword, untouched), and whose
      * caret is where the keyword began. A [NewSnippetRefusal] when nothing but the keyword is there
-     * (a new snippet needs text) or the field holds more than [MAX_DRAFT_CHARS].
+     * (a new snippet needs text), the field holds more than [MAX_DRAFT_CHARS], or [editorOpen] says
+     * PromptDroid's editor is already open (it would come forward and drop the new draft).
      */
-    fun planNewSnippet(text: CharSequence, match: ActionMatch): NewSnippetResult {
+    fun planNewSnippet(text: CharSequence, match: ActionMatch, editorOpen: Boolean = false): NewSnippetResult {
+        if (editorOpen) return NewSnippetRefusal.EDITOR_OPEN
         if (text.length - (match.end - match.start) > MAX_DRAFT_CHARS) return NewSnippetRefusal.TOO_LONG
         val fieldText = (text.subSequence(0, match.start).toString() + text.subSequence(match.end, text.length))
         val template = fieldText.trim()
@@ -107,4 +109,7 @@ enum class NewSnippetRefusal : NewSnippetResult {
 
     /** The field held more than [Actions.MAX_DRAFT_CHARS]. */
     TOO_LONG,
+
+    /** PromptDroid's editor is already open, so a new draft would be dropped. */
+    EDITOR_OPEN,
 }
