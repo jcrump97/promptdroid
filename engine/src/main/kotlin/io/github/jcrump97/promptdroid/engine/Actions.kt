@@ -19,10 +19,11 @@ data class Action(
 )
 
 /**
- * An action keyword found just before the cursor.
+ * An action keyword found just before the cursor, with the space typed after it.
  *
  * @property start index in the text where the typed keyword begins.
- * @property end index just after it (the cursor position that was matched).
+ * @property end the cursor position that was matched: just after the space typed after the keyword,
+ *   so `start until end` covers the keyword and that space, which leave the field together.
  */
 data class ActionMatch(
     val action: Action,
@@ -98,9 +99,10 @@ object Actions {
 
     /**
      * What the `,ns` action does with a field: a [NewSnippetPlan] whose template is the field's text
-     * without the keyword, trimmed (so a space typed before the keyword stays out of the snippet),
-     * whose field text is what is written back (everything but the keyword, untouched), and whose
-     * caret is where the keyword began. A [NewSnippetRefusal] when nothing but the keyword is there
+     * without the keyword and the space typed after it, trimmed (so the space before the keyword
+     * stays out of the snippet), whose field text is what is written back (everything but the
+     * keyword and that typed space, untouched), and whose caret is where the keyword began. A
+     * [NewSnippetRefusal] when nothing but the keyword is there
      * (a new snippet needs text), the field holds more than [MAX_DRAFT_CHARS], or [editorOpen] says
      * PromptDroid's editor is already open (it would come forward and drop the new draft).
      */

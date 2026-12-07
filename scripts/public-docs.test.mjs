@@ -161,3 +161,12 @@ test('the README says ,ns never fires inside other text', () => {
   assert.ok(bullet.includes('Without a space on each side it never runs, so text such as `Sydney,NSW` or `milk,ns` is typed as it is.'));
   assert.doesNotMatch(bullet, /also fires inside other text/);
 });
+
+test("Actions.kt's KDoc says the space typed after ,ns leaves the field with it", () => {
+  // ActionsTest: "pick up milk ,ns " leaves "pick up milk " (the keyword and the typed space go).
+  const src = read('engine/src/main/kotlin/io/github/jcrump97/promptdroid/engine/Actions.kt').replace(/\r\n/g, '\n');
+  assert.ok(src.includes(' * An action keyword found just before the cursor, with the space typed after it.'));
+  assert.ok(src.includes('so `start until end` covers the keyword and that space, which leave the field together.'));
+  assert.ok(src.includes('without the keyword and the space typed after it, trimmed'));
+  assert.ok(src.includes('(everything but the\n     * keyword and that typed space, untouched)'));
+});
