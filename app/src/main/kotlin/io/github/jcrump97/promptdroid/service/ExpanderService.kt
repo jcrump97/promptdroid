@@ -119,8 +119,9 @@ class ExpanderService : AccessibilityService() {
         }
         suppressText = null
 
-        // A typed action keyword runs the action instead of expanding. Actions come before
-        // snippets: action keywords are reserved, so a snippet can never shadow one.
+        // A typed action keyword runs the action, on the space typed after it, instead of expanding.
+        // Until that space comes, the keyword index lets no snippet expand where the action keyword
+        // ends (so `ns` or `s` can't fire inside `,ns`), and no snippet may be keyed `,ns` itself.
         if (event.addedCount in 1..KeywordIndex.MAX_ADDED && event.fromIndex >= 0) {
             val action = Actions.match(text, event.fromIndex + event.addedCount)
             if (action != null) {

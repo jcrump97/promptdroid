@@ -17,6 +17,20 @@ class MatcherTest {
         assertEquals("b", index.match(" ,sig")?.snippet?.id)
     }
 
+    @Test fun aSnippetEndingInsideAnActionKeywordWaitsForTheAction() {
+        // ,ns runs on the space typed after it, so a snippet keyed ns or s would expand on the s
+        // first and the action could never run. Where ,ns ends at the cursor, no snippet matches.
+        val index = KeywordIndex(listOf(Snippet(id = "ns", keyword = "ns", templates = listOf("x"), wordBoundary = false)))
+        assertNull(index.match(" ,ns"))
+        assertNull(index.match(",NS"))
+        assertEquals("ns", index.match(" ns")?.snippet?.id)
+        // Only an action keyword with whitespace or the field's start before it holds a snippet back.
+        assertEquals("ns", index.match("x,ns")?.snippet?.id)
+        val s = KeywordIndex(listOf(Snippet(id = "s", keyword = "s", templates = listOf("y"), wordBoundary = false)))
+        assertNull(s.match("milk ,ns"))
+        assertEquals("s", s.match("milk s")?.snippet?.id)
+    }
+
     @Test fun matchesKeywordAtCursor() {
         val idx = KeywordIndex(listOf(s(",thx", "Thanks!")))
         val m = idx.match("ok ,thx")!!

@@ -60,16 +60,26 @@ object Actions {
     fun match(text: CharSequence, cursor: Int = text.length): ActionMatch? {
         if (cursor < 2 || cursor > text.length || !text[cursor - 1].isWhitespace()) return null
         val kwEnd = cursor - 1
+        return keywordEndingAt(text, kwEnd)?.let { ActionMatch(it, kwEnd - it.keyword.length, cursor) }
+    }
+
+    /**
+     * The longest action whose keyword ends exactly at [end] with whitespace or the field's start
+     * before it, ignoring case: one that runs as soon as a space is typed. [KeywordIndex] lets no
+     * snippet expand there, so a snippet keyed `ns` or `s` can't take the action's place.
+     */
+    fun keywordEndingAt(text: CharSequence, end: Int): Action? {
+        if (end <= 0 || end > text.length) return null
         var best: Action? = null
         for (action in all) {
             val kw = action.keyword
-            if (kw.length > kwEnd) continue
-            val start = kwEnd - kw.length
+            if (kw.length > end) continue
+            val start = end - kw.length
             if (!text.regionMatches(start, kw, 0, kw.length, ignoreCase = true)) continue
             if (start > 0 && !text[start - 1].isWhitespace()) continue
             if (best == null || kw.length > best.keyword.length) best = action
         }
-        return best?.let { ActionMatch(it, kwEnd - it.keyword.length, cursor) }
+        return best
     }
 
     /**

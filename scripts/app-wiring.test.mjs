@@ -94,3 +94,12 @@ test('a snippet an action shadows is marked in the list and warned about in the 
   const editor = read(`${app}/ui/SnippetEditorScreen.kt`);
   assert.match(editor, /so it never expands\. Pick another keyword\."\s*\.takeIf \{ Actions\.isReservedKeyword\(keyword\.trim\(\)\) \}/);
 });
+
+test('the service and ARCHITECTURE.md say how ,ns keeps snippets out of its way, not that none can shadow it', () => {
+  const service = read(`${app}/service/ExpanderService.kt`);
+  assert.doesNotMatch(service, /a snippet can never shadow one/);
+  assert.match(service, /the keyword index lets no snippet expand where the action keyword/);
+  const arch = read('documentation/ARCHITECTURE.md');
+  assert.doesNotMatch(arch, /the service never has to pick between an action and a snippet/);
+  assert.ok(arch.includes('so a snippet keyed `ns` or `s` can\'t expand inside `,ns`'));
+});

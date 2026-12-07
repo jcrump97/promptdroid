@@ -54,6 +54,9 @@ class KeywordIndex(snippets: List<Snippet>) {
      */
     fun match(text: CharSequence, cursor: Int = text.length): Match? {
         if (cursor <= 0 || cursor > text.length) return null
+        // An action keyword just typed (`,ns` with a space or the field's start before it) waits for
+        // the space that runs it; a snippet ending inside it (`ns`, `s`) would expand first.
+        if (Actions.keywordEndingAt(text, cursor) != null) return null
         val candidates = byLastChar[text[cursor - 1].lowercaseChar()] ?: return null
         var best: Snippet? = null
         for (snippet in candidates) {
