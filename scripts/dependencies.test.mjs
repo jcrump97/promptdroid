@@ -75,25 +75,74 @@ test('the signed job, which holds the release key, runs no package manager and r
   assert.deepEqual(packageUseInSigned(signedRun('node scripts/release-plan.mjs')), []);
 });
 
+// Node, then its --test flag in the same command (any spacing, other flags between, any path or glob after), and
+// the install.
+const TEST_RUN = /\bnode(?:\.exe)?\b[^\n`;&|]*?\s--test\b/i;
+const INSTALL = /\bnpm\s+ci\s+--ignore-scripts\b/i;
+
+// The runs of the Node test runner in [text], the file [name], each with whether the packages are installed first:
+// earlier on the same line, or on the line before it (blank lines aside) in the same code block. A shell, PowerShell,
+// batch or YAML file is code throughout; in any other file only a fenced block is, and package.json's scripts are
+// each a line of their own.
+function testRuns(name, text) {
+  const lines = /(^|\/)package\.json$/.test(name) ? Object.values(JSON.parse(text).scripts ?? {}) : text.split(/\r?\n/);
+  const wholeFileIsCode = /\.(sh|ps1|cmd|bat|ya?ml)$/.test(name);
+  const runs = [];
+  let inBlock = wholeFileIsCode;
+  let previous = null;
+  for (const line of lines) {
+    if (!wholeFileIsCode && /^\s*(```|~~~)/.test(line)) { inBlock = !inBlock; previous = null; continue; }
+    if (line.trim() === '') continue;
+    const run = TEST_RUN.exec(line);
+    if (run) {
+      const install = INSTALL.exec(line);
+      const guarded = (install !== null && install.index < run.index) || (inBlock && previous !== null && INSTALL.test(previous));
+      runs.push({ line: line.trim(), guarded });
+    }
+    previous = inBlock ? line : null;
+  }
+  return runs;
+}
+
 // PR 98 review, round 5 (should-fix): CLAUDE.md and the resolve-issues skill said to run the script tests with
 // `node --test` alone, which fails on a fresh clone (no yaml). Every instruction to run them, in any tracked
-// document, workflow or shell script, installs the packages first, on the same line. build.yml runs it as a step
-// of its own (checked above), and the ledger records history, so neither is read here.
+// document, workflow or shell script, installs the packages first. build.yml runs it as a step of its own (checked
+// above), and the ledger records history, so neither is read here.
+// PR 98 review, round 6 (minor): only the spelling `node --test scripts` was found, in four file types, and a
+// two-line code block was refused. Any `node … --test` counts, in .ps1, .cmd, .bat and package.json scripts too, and
+// the install may be on the line before it in the same code block.
 test('every instruction to run the script tests runs npm ci --ignore-scripts first', () => {
   const files = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n')
-    .filter((f) => /\.(md|ya?ml|sh|txt)$/.test(f) && f !== '.github/workflows/build.yml' && f !== 'documentation/AUDIT_LEDGER.md');
-  assert.ok(files.includes('CLAUDE.md') && files.includes('.claude/skills/resolve-issues/SKILL.md'));
-  const found = [];
-  for (const f of files) {
-    for (const line of read(f).split(/\r?\n/)) {
-      const run = line.indexOf('node --test scripts');
-      if (run < 0) continue;
-      found.push(f);
-      const install = line.indexOf('npm ci --ignore-scripts');
-      assert.ok(install >= 0 && install < run, `${f}: ${line.trim()}`);
-    }
-  }
+    .filter((f) => /(\.(md|ya?ml|sh|txt|ps1|cmd|bat)|(^|\/)package\.json)$/.test(f))
+    .filter((f) => f !== '.github/workflows/build.yml' && f !== 'documentation/AUDIT_LEDGER.md');
+  assert.ok(files.includes('CLAUDE.md') && files.includes('.claude/skills/resolve-issues/SKILL.md') && files.includes('package.json'));
+  const found = files.flatMap((f) => testRuns(f, read(f)).map((r) => ({ f, ...r })));
+  for (const { f, line, guarded } of found) assert.ok(guarded, `${f}: ${line}`);
   assert.ok(found.length >= 2, 'the instructions were found');
+
+  const refused = (name, text) => testRuns(name, text).length > 0 && testRuns(name, text).every((r) => !r.guarded);
+  for (const [name, text] of [
+    ['a.md', 'Run `node --test ./scripts/`.'],
+    ['a.md', 'Run `node --test`.'],
+    ['a.md', 'Run `node  --test scripts/*.test.mjs`.'],
+    ['a.md', 'Run `node --test-reporter=spec --test scripts`.'],
+    ['run.ps1', 'node --test scripts\\*.test.mjs'],
+    ['run.cmd', 'node.exe --test scripts'],
+    ['run.bat', '@node --test'],
+    ['package.json', '{"scripts":{"test":"node --test"}}'],
+    ['a.md', '```\nnpm ci --ignore-scripts\n```\n\n```\nnode --test\n```'],
+    ['a.md', 'npm ci --ignore-scripts\n\n```\nnode --test\n```'],
+    ['a.md', 'Run `node --test && npm ci --ignore-scripts`.'],
+  ]) assert.ok(refused(name, text), `${name}: ${JSON.stringify(text)}`);
+
+  const allowed = (name, text) => testRuns(name, text).length > 0 && testRuns(name, text).every((r) => r.guarded);
+  for (const [name, text] of [
+    ['a.md', '`npm ci --ignore-scripts && node --test scripts/*.test.mjs`'],
+    ['a.md', '```sh\nnpm ci --ignore-scripts\nnode --test scripts/*.test.mjs\n```'],
+    ['a.md', '```powershell\nnpm ci --ignore-scripts\n\nnode --test ./scripts/\n```'],
+    ['run.ps1', 'npm ci --ignore-scripts\r\nnode --test scripts'],
+    ['package.json', '{"scripts":{"test":"npm ci --ignore-scripts && node --test"}}'],
+  ]) assert.ok(allowed(name, text), `${name}: ${JSON.stringify(text)}`);
 });
 
 // PR 98 review, round 5 (minor): the policy test's header still said the workflows are read as text, with no
