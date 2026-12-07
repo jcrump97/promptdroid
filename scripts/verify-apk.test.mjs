@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { allowedPermissions, checkApk, normalizeFingerprint, parseApksigner, parseBadging, readPinnedFingerprint } from './verify-apk.mjs';
+import { allowedPermissions, APP_ID, checkApk, PREVIEW_APP_ID, PREVIEW_CERT_FILE, normalizeFingerprint, parseApksigner, parseBadging, readPinnedFingerprint } from './verify-apk.mjs';
 
 const RELEASE = 'c4e7e8191e743800eaecb476e71a413310e0f4569a6f6eb6659716628777c701';
 const OTHER = 'a'.repeat(64);
@@ -25,8 +25,8 @@ const apksigner = (digests) => [
 ].join('\n');
 
 // The lines of `aapt2 dump badging` that the check reads, around others it ignores.
-const badging = ({ debuggable = false, permissions = [] } = {}) => [
-  "package: name='io.github.jcrump97.promptdroid' versionCode='33' versionName='main.33'",
+const badging = ({ debuggable = false, permissions = [], pkg = 'io.github.jcrump97.promptdroid' } = {}) => [
+  `package: name='${pkg}' versionCode='33' versionName='main.33'`,
   "sdkVersion:'26'",
   ...permissions.map((p) => `uses-permission: name='${p}'`),
   "application-label:'PromptDroid'",
@@ -189,4 +189,37 @@ test('CI pins the build-tools whose real apksigner output is read here', () => {
   assert.match(workflow, /tools="\$ANDROID_HOME\/build-tools\/\$BUILD_TOOLS"/);
   assert.deepEqual(parseApksigner(APKSIGNER_36_0_0), { verified: true, signers: 1, digests: [DEBUG_CERT] });
   assert.deepEqual(checkApk({ signed: true, apksigner: APKSIGNER_36_0_0, badging: badging(), pinned: DEBUG_CERT }), []);
+});
+
+// Issue #102: a preview is the separate .preview app, signed with the preview key, whose certificate is pinned in
+// its own file and must not be the release certificate, so a release-signed APK can never pass as a preview.
+test('a preview signed with the preview certificate, as the .preview app, passes', () => {
+  const PREVIEW = 'b'.repeat(64);
+  assert.equal(PREVIEW_APP_ID, `${APP_ID}.preview`);
+  assert.match(PREVIEW_CERT_FILE.replaceAll('\\', '/'), /\/\.github\/preview-cert-sha256\.txt$/);
+  const ok = badging({ pkg: PREVIEW_APP_ID, permissions: ['android.permission.INTERNET', `${PREVIEW_APP_ID}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`] });
+  assert.deepEqual(checkApk({ signed: true, preview: true, apksigner: apksigner([PREVIEW]), badging: ok, pinned: PREVIEW, releasePinned: RELEASE, packageName: PREVIEW_APP_ID }), []);
+});
+
+test('a preview fails when it is signed with the release key, shares the release app, or its pin is the release one', () => {
+  const PREVIEW = 'b'.repeat(64);
+  const app = badging({ pkg: PREVIEW_APP_ID });
+  const base = { signed: true, preview: true, apksigner: apksigner([PREVIEW]), badging: app, pinned: PREVIEW, releasePinned: RELEASE, packageName: PREVIEW_APP_ID };
+  for (const [why, change, reason] of [
+    ['signed with the release key', { apksigner: apksigner([RELEASE]) }, /not the preview certificate .* in \.github\/preview-cert-sha256\.txt/],
+    ['the release app\'s package', { badging: badging() }, /not io\.github\.jcrump97\.promptdroid\.preview/],
+    ['the preview pin is the release certificate', { apksigner: apksigner([RELEASE]), pinned: RELEASE }, /is the release certificate/],
+    ['debuggable', { badging: badging({ pkg: PREVIEW_APP_ID, debuggable: true }) }, /a preview APK must not be debuggable/],
+    ['checked as unsigned', { signed: false }, /checked as signed/],
+    ['no release pin to compare with', { releasePinned: null }, /checked as signed/],
+  ]) {
+    assert.match(checkApk({ ...base, ...change }).join('\n'), reason, why);
+  }
+});
+
+test('a release or debug build must be the app itself, not the preview app', () => {
+  const preview = badging({ pkg: PREVIEW_APP_ID });
+  assert.match(checkApk({ signed: true, apksigner: apksigner([RELEASE]), badging: preview, pinned: RELEASE, packageName: APP_ID }).join('\n'), /not io\.github\.jcrump97\.promptdroid$/m);
+  assert.match(checkApk({ signed: false, apksigner: apksigner([OTHER]), badging: preview, pinned: null, packageName: APP_ID }).join('\n'), /not io\.github\.jcrump97\.promptdroid$/m);
+  assert.deepEqual(checkApk({ signed: true, apksigner: apksigner([RELEASE]), badging: badging(), pinned: RELEASE, packageName: APP_ID }), []);
 });

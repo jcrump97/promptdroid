@@ -5,20 +5,28 @@
  *   - a signed build has exactly one signer, and its certificate is the release certificate whose
  *     SHA-256 fingerprint is committed in .github/release-cert-sha256.txt (the one the README tells
  *     people to check), so a build signed with any other key fails here;
+ *   - a preview build (PREVIEW=true, issue #102) is held to the preview certificate in
+ *     .github/preview-cert-sha256.txt instead, which must not be the release certificate, and must be the
+ *     separate .preview app; every other build must be the app itself, io.github.jcrump97.promptdroid;
  *   - a signed build is not debuggable;
  *   - no build asks for any permission but INTERNET, which only the opt-in snippet assistant uses (README,
  *     Privacy; AGENTS.md §1), and the permission androidx.core declares for the app's own receivers.
  *
  *   APKSIGNER=<build-tools>/apksigner AAPT2=<build-tools>/aapt2 SIGNED=true node scripts/verify-apk.mjs app-release.apk
+ *   APKSIGNER=... AAPT2=... SIGNED=true PREVIEW=true node scripts/verify-apk.mjs app-preview.apk
  *
  * Exits 1 with the reasons when a check fails.
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const CERT_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', '.github', 'release-cert-sha256.txt');
+// The preview key's certificate (issue #102): committed once the preview key is made, after its pre-flight.
+export const PREVIEW_CERT_FILE = join(dirname(CERT_FILE), 'preview-cert-sha256.txt');
+export const APP_ID = 'io.github.jcrump97.promptdroid';
+export const PREVIEW_APP_ID = `${APP_ID}.preview`;
 
 /** A SHA-256 fingerprint as 64 lower-case hex digits, from any of the usual spellings (colons, spaces, case). */
 export function normalizeFingerprint(text) {
@@ -30,7 +38,7 @@ export function normalizeFingerprint(text) {
 export function readPinnedFingerprint(file = CERT_FILE) {
   const line = readFileSync(file, 'utf8').split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('#'));
   const fp = normalizeFingerprint(line);
-  if (!fp) throw new Error(`${file} must hold the release certificate's SHA-256 fingerprint`);
+  if (!fp) throw new Error(`${file} must hold the certificate's SHA-256 fingerprint`);
   return fp;
 }
 
@@ -69,29 +77,41 @@ export function allowedPermissions(packageName) {
   return allowed;
 }
 
-/** The problems with one APK; empty when it is fine. */
-export function checkApk({ signed, apksigner, badging, pinned }) {
+/**
+ * The problems with one APK; empty when it is fine. [preview] holds it to the preview certificate ([pinned]), which
+ * must differ from [releasePinned]; [packageName], when given, is the application ID it must have.
+ */
+export function checkApk({ signed, apksigner, badging, pinned, preview = false, releasePinned = null, packageName = null }) {
   const problems = [];
   const sig = parseApksigner(apksigner);
   const app = parseBadging(badging);
+  const kind = preview ? 'preview' : 'release';
   if (!sig.verified) problems.push('apksigner did not verify the APK');
+  if (packageName && app.packageName !== packageName) {
+    problems.push(`the APK is ${app.packageName ?? 'an app aapt2 could not name'}, not ${packageName}${preview ? ': a preview installs as its own app, beside the release app' : ''}`);
+  }
+  if (preview && (!signed || !pinned || !releasePinned)) {
+    problems.push('a preview APK is checked as signed, against both the preview and the release certificates');
+  } else if (preview && pinned === releasePinned) {
+    problems.push('the preview certificate in .github/preview-cert-sha256.txt is the release certificate; previews must be signed with their own key');
+  }
   if (signed) {
     if (sig.signers !== 1 || sig.digests.length !== 1) {
       // Both counts, so a certificate line apksigner prints in a new way doesn't read as a signing problem (#81).
       const n = sig.signers;
       const m = sig.digests.length;
       problems.push(
-        `a release APK must have exactly one signer: apksigner reports ${n} signer${n === 1 ? '' : 's'}, and ` +
+        `a ${kind} APK must have exactly one signer: apksigner reports ${n} signer${n === 1 ? '' : 's'}, and ` +
           `read ${m} signer certificate${m === 1 ? '' : 's'} (expected 1)` +
           (n === 1 && m === 0 ? "; apksigner's output format may have changed" : ''),
       );
     } else if (sig.digests[0] !== pinned) {
       problems.push(
-        `the APK is signed with certificate ${sig.digests[0]}, not the release certificate ${pinned} ` +
-          'in .github/release-cert-sha256.txt',
+        `the APK is signed with certificate ${sig.digests[0]}, not the ${kind} certificate ${pinned} ` +
+          `in .github/${kind}-cert-sha256.txt`,
       );
     }
-    if (app.debuggable) problems.push('a release APK must not be debuggable');
+    if (app.debuggable) problems.push(`a ${kind} APK must not be debuggable`);
   }
   const allowed = allowedPermissions(app.packageName);
   for (const p of app.permissions.filter((p) => !allowed.includes(p))) {
@@ -108,16 +128,28 @@ function main() {
     process.exit(2);
   }
   const signed = SIGNED === 'true';
+  const preview = process.env.PREVIEW === 'true';
+  let pinned = null;
+  if (preview && !existsSync(PREVIEW_CERT_FILE)) {
+    console.log('::error::No preview certificate is pinned yet: make the preview key and commit its fingerprint to .github/preview-cert-sha256.txt first (README, Preview builds).');
+    process.exit(1);
+  }
+  if (signed) pinned = readPinnedFingerprint(preview ? PREVIEW_CERT_FILE : CERT_FILE);
   const apksigner = execFileSync(APKSIGNER, ['verify', '--verbose', '--print-certs', apk], { encoding: 'utf8' });
   const badging = execFileSync(AAPT2, ['dump', 'badging', apk], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   process.stdout.write(apksigner);
-  const problems = checkApk({ signed, apksigner, badging, pinned: signed ? readPinnedFingerprint() : null });
+  const problems = checkApk({
+    signed, apksigner, badging, pinned, preview,
+    releasePinned: preview ? readPinnedFingerprint(CERT_FILE) : null,
+    packageName: preview ? PREVIEW_APP_ID : APP_ID,
+  });
   if (problems.length) {
     for (const p of problems) console.log(`::error::${p}`);
     process.exit(1);
   }
   const ok = 'No permission but INTERNET and the app\'s own receiver permission.';
-  console.log(signed ? `Signed with the release certificate, not debuggable. ${ok}` : ok);
+  const kind = preview ? 'preview' : 'release';
+  console.log(signed ? `Signed with the ${kind} certificate, not debuggable. ${ok}` : ok);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main();
