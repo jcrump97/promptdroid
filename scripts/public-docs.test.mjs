@@ -147,3 +147,10 @@ test("the ledger row for the ,ns feature names its tests and where the Actions s
   assert.ok(row.includes('Help gains an Actions section'));
   assert.doesNotMatch(row, /variable guide/);
 });
+
+test('ARCHITECTURE.md repeats no word twice in a row', () => {
+  // Round 5 of PR 89's review found "a draft a draft arriving"; a doubled word is caught here.
+  const doubled = [...read('documentation/ARCHITECTURE.md').matchAll(/\b(\w+(?: \w+)?) \1\b/gi)]
+    .map((m) => m[0]).filter((m) => !/^(that that|had had)$/i.test(m));
+  assert.deepEqual(doubled, []);
+});
