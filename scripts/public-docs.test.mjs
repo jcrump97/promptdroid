@@ -138,7 +138,9 @@ test('AGENTS.md gives every issue a milestone, ages old bugs into blockers, and 
   const filing = [
     ['AGENTS.md', '- **File every finding**'],
     ['.claude/skills/review-pr/SKILL.md', '- **Every finding not marked must-fix becomes an issue'],
+    ['.claude/skills/review-pr/SKILL.md', '- If the author does not fix a must-fix finding'],
     ['.claude/skills/resolve-issues/SKILL.md', '5. Get a fresh review'],
+    ['.claude/skills/resolve-issues/SKILL.md', 'Every open issue without a milestone'],
     ['.github/ISSUE_TEMPLATE/finding.md', 'Label it bug'],
   ];
   for (const [f, start] of filing) {
