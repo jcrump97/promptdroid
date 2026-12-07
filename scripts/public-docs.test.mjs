@@ -158,6 +158,16 @@ test('AGENTS.md gives every issue a milestone, ages old bugs into blockers, and 
   for (const [f, text] of [['AGENTS.md', read('AGENTS.md')], ['resolve-issues', read('.claude/skills/resolve-issues/SKILL.md')]]) {
     assert.doesNotMatch(text, /(?:two|one) `v\*` releases?/, `${f} says which v* releases count`);
   }
+  // PR 98 review, round 4 (minor): the skill still said "after the last `v*` tag". Every `v*` in a sentence about
+  // aging or milestones, in AGENTS.md's Release gate and Backlog rules and in the resolve-issues skill, is final.
+  const rules = read('AGENTS.md').split(/\r?\n/).filter((l) => /^- \*\*(Release gate|Backlog)\*\*/.test(l));
+  const skill = read('.claude/skills/resolve-issues/SKILL.md').split(/\r?\n/);
+  for (const sentence of [...rules, ...skill].flatMap((l) => l.split(/(?<=\.) /))) {
+    if (!/milestone|open through/.test(sentence)) continue;
+    for (const m of sentence.matchAll(/`v\*`/g)) {
+      assert.ok(sentence.slice(0, m.index).endsWith('final '), `an unqualified \`v*\` in: ${sentence}`);
+    }
+  }
   // An aged issue moves into the next release's milestone, so the release gate sees it.
   assert.match(rule, /becomes a blocker for the next release and moves into its milestone/);
   assert.match(rule, /weekly backlog digest/);
