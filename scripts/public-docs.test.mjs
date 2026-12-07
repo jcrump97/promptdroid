@@ -155,3 +155,18 @@ test('AGENTS.md gives every issue a milestone, ages old bugs into blockers, and 
   assert.match(rule, /weekly backlog digest/);
   assert.match(rule, /without a milestone and any nearing that limit \(open through one `v\*` release\)/);
 });
+
+// PR 95 review, round 3: the Backlog rule said an aged issue moves into the release milestone, but no step moved
+// it: triage only handled issues without a milestone, and the gate only looked at the milestone.
+test('a step moves an aged issue into the release milestone: triage, and the release gate before its final review', () => {
+  const aged = /`bug` or `documentation` issue open through two `v\*` releases/;
+  const triage = read('.claude/skills/resolve-issues/SKILL.md').split(/\r?\n/)
+    .find((l) => l.startsWith('Every `bug` or `documentation` issue open through two'));
+  assert.ok(triage, 'resolve-issues Triage moves aged issues');
+  assert.match(triage, aged);
+  assert.match(triage, /moves into the next release's milestone/);
+  assert.match(triage, /whatever milestone it has/);
+  const gate = read('AGENTS.md').split(/\r?\n/).find((l) => l.startsWith('- **Release gate**'));
+  assert.match(gate, /Before that final review, every `bug` or `documentation` issue open through two `v\*` releases is moved into the milestone/);
+});
+

@@ -25,6 +25,8 @@ For each issue, on an up-to-date `main`:
 
 Every open issue without a milestone gets one while you triage: a release's only if it blocks that release, otherwise `Next` or `Later` (AGENTS.md §3, **Backlog**).
 
+Every `bug` or `documentation` issue open through two `v*` releases moves into the next release's milestone while you triage, whatever milestone it has: it is a blocker now (AGENTS.md §3, **Backlog**).
+
 ## 2. Plan
 
 Group the remaining issues into pull requests:
