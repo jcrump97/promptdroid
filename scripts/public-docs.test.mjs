@@ -148,18 +148,26 @@ test('AGENTS.md gives every issue a milestone, ages old bugs into blockers, and 
     assert.ok(line, `${f}: ${start}`);
     assert.match(line, /milestone/, `${f}: ${start}`);
   }
-  // Only v* releases count: main-latest is republished on every push to main.
-  assert.match(rule, /`bug` or `documentation` issue still open through two `v\*` releases \(the `main-latest` pre-release doesn't count\) becomes a blocker for the next release/);
+  // Only final v* releases count (PR 98 review, round 3, minor): not a release candidate, which is a pre-release,
+  // and not the frozen main-latest pre-release. Every place that states the rule says "final".
+  assert.match(rule, /`bug` or `documentation` issue still open through two final `v\*` releases \(a release candidate such as `v1\.2\.1-rc\.1` and the `main-latest` pre-release don't count\) becomes a blocker for the next release/);
+  const gate = read('AGENTS.md').split(/\r?\n/).find((l) => l.startsWith('- **Release gate**'));
+  assert.match(gate, /open through two final `v\*` releases/);
+  assert.match(gate, /created when a final `v\*` tag is pushed/);
+  assert.match(read('.claude/skills/resolve-issues/SKILL.md'), /open through two final `v\*` releases/);
+  for (const [f, text] of [['AGENTS.md', read('AGENTS.md')], ['resolve-issues', read('.claude/skills/resolve-issues/SKILL.md')]]) {
+    assert.doesNotMatch(text, /(?:two|one) `v\*` releases?/, `${f} says which v* releases count`);
+  }
   // An aged issue moves into the next release's milestone, so the release gate sees it.
   assert.match(rule, /becomes a blocker for the next release and moves into its milestone/);
   assert.match(rule, /weekly backlog digest/);
-  assert.match(rule, /without a milestone and any nearing that limit \(open through one `v\*` release\)/);
+  assert.match(rule, /without a milestone and any nearing that limit \(open through one final `v\*` release\)/);
 });
 
 // PR 95 review, round 3: the Backlog rule said an aged issue moves into the release milestone, but no step moved
 // it: triage only handled issues without a milestone, and the gate only looked at the milestone.
 test('a step moves an aged issue into the release milestone: triage, and the release gate before its final review', () => {
-  const aged = /`bug` or `documentation` issue open through two `v\*` releases/;
+  const aged = /`bug` or `documentation` issue open through two final `v\*` releases/;
   const triage = read('.claude/skills/resolve-issues/SKILL.md').split(/\r?\n/)
     .find((l) => l.startsWith('Every `bug` or `documentation` issue open through two'));
   assert.ok(triage, 'resolve-issues Triage moves aged issues');
@@ -167,14 +175,14 @@ test('a step moves an aged issue into the release milestone: triage, and the rel
   assert.match(triage, /moves into the next release's milestone/);
   assert.match(triage, /whatever milestone it has/);
   const gate = read('AGENTS.md').split(/\r?\n/).find((l) => l.startsWith('- **Release gate**'));
-  assert.match(gate, /Before that final review, every `bug` or `documentation` issue open through two `v\*` releases is moved into the milestone/);
+  assert.match(gate, /Before that final review, every `bug` or `documentation` issue open through two final `v\*` releases is moved into the milestone/);
 });
 
 // PR 95 review, round 4: aged issues move into "the next release's milestone", but no step made that milestone, so
 // after a release there was none and the gate passed with nothing to check.
 test('a step creates the next release milestone, and a release without one cannot pass the gate', () => {
   const gate = read('AGENTS.md').split(/\r?\n/).find((l) => l.startsWith('- **Release gate**'));
-  assert.match(gate, /The next release's milestone is created when a `v\*` tag is pushed, or at the first triage after it if none exists\. A release with no milestone can't pass the gate\./);
+  assert.match(gate, /The next release's milestone is created when a final `v\*` tag is pushed, or at the first triage after it if none exists\. A release with no milestone can't pass the gate\./);
   const triage = read('.claude/skills/resolve-issues/SKILL.md').split(/\r?\n/)
     .find((l) => l.startsWith('If the next release has no milestone'));
   assert.ok(triage, 'resolve-issues Triage creates the next release milestone');

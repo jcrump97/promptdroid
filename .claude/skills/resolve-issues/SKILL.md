@@ -27,7 +27,7 @@ If the next release has no milestone (none exists after the last `v*` tag), crea
 
 Every open issue without a milestone gets one while you triage: a release's only if it blocks that release, otherwise `Next` or `Later` (AGENTS.md §3, **Backlog**).
 
-Every `bug` or `documentation` issue open through two `v*` releases moves into the next release's milestone while you triage, whatever milestone it has: it is a blocker now (AGENTS.md §3, **Backlog**).
+Every `bug` or `documentation` issue open through two final `v*` releases moves into the next release's milestone while you triage, whatever milestone it has: it is a blocker now (AGENTS.md §3, **Backlog**).
 
 ## 2. Plan
 
