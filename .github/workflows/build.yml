@@ -6,6 +6,8 @@ on:
     tags: ['v*']
   pull_request:
     branches: [main]
+    # labeled too, so adding the preview label builds a preview without waiting for the next push (issue #102).
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 permissions:
@@ -235,3 +237,151 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/*.apk dist/*.apk.sha256 \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "PromptDroid $GITHUB_REF_NAME" \
             --notes "$notes" --latest="$latest"
+
+  # Pull requests labelled `preview`, from a branch of this repository only (a fork's never gets one), after the
+  # build job's tests passed (issue #102). The one job given the preview key, and never the release key: the
+  # preview is a separate app (.preview, "PromptDroid Preview") signed with its own key, whose certificate is
+  # pinned in .github/preview-cert-sha256.txt. Like any repository secret, the preview key reaches the pull
+  # request's own copy of this workflow, so it signs only what someone with write access pushed; that is why it
+  # is a key of its own, whose loss costs only the preview app's updates.
+  preview:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'preview') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'preview')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      tag: ${{ steps.plan.outputs.tag }}
+      title: ${{ steps.plan.outputs.title }}
+    steps:
+      # The pull request's own commit, which the pre-release's tag points at, not the merge with main.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          cache-disabled: true
+
+      - name: Decode preview key
+        id: key
+        env:
+          PV_KEYSTORE_BASE64: ${{ secrets.PV_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$PV_KEYSTORE_BASE64" ]; then
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$PV_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/preview.jks"
+          echo "PV_KEYSTORE_PATH=$RUNNER_TEMP/preview.jks" >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Plan the preview
+        id: plan
+        env:
+          PLAN_JOB: preview
+          SIGNED: ${{ steps.key.outputs.signed }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PREVIEW_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'preview') }}
+        run: node scripts/release-plan.mjs
+
+      - name: Build signed preview APK
+        env:
+          PV_KEYSTORE_PASSWORD: ${{ secrets.PV_KEYSTORE_PASSWORD }}
+          PV_KEY_ALIAS: ${{ secrets.PV_KEY_ALIAS }}
+          PV_KEY_PASSWORD: ${{ secrets.PV_KEY_PASSWORD }}
+          TH_VERSION_NAME: ${{ steps.plan.outputs.version }}
+        run: ./gradlew --no-daemon :app:assemblePreview
+
+      - name: Verify signature and name the preview APK
+        env:
+          SIGNED: 'true'
+          PREVIEW: 'true'
+          APK_NAME: ${{ steps.plan.outputs.apk }}
+          BUILD_TOOLS: '36.0.0'
+        run: |
+          apk=app/build/outputs/apk/preview/app-preview.apk
+          test -f "$apk" || { echo "::error::No APK was produced"; ls -R app/build/outputs/apk; exit 1; }
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;$BUILD_TOOLS" < /dev/null > /dev/null
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          test -x "$tools/apksigner" || { echo "::error::build-tools $BUILD_TOOLS did not install"; exit 1; }
+          # The preview certificate in .github/preview-cert-sha256.txt (never the release one), the .preview app,
+          # not debuggable, and no permission but INTERNET and the app's own receiver permission.
+          APKSIGNER="$tools/apksigner" AAPT2="$tools/aapt2" node scripts/verify-apk.mjs "$apk"
+          mkdir -p dist && cp "$apk" "dist/$APK_NAME"
+          (cd dist && sha256sum "$APK_NAME" > "$APK_NAME.sha256")
+
+      - name: Remove preview key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/preview.jks"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: promptdroid-apk-preview
+          path: |
+            dist/*.apk
+            dist/*.apk.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  # Publishes the preview as its own GitHub pre-release, never Latest: a new tag for each run, so Obtainium (which
+  # reads a release's version from its tag) sees each push as an update, under the title "Preview PR <N>" that it
+  # filters on. Old previews are not deleted (issue #102 leaves that out).
+  preview-release:
+    if: needs.preview.outputs.publish == 'preview'
+    needs: preview
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: promptdroid-apk-preview
+          path: dist
+      - name: Publish the preview pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.preview.outputs.tag }}
+          TITLE: ${{ needs.preview.outputs.title }}
+          TARGET: ${{ github.event.pull_request.head.sha }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          case "$TAG" in
+            preview-pr[1-9]*-r[0-9]*) ;;
+            *) echo "::error::'$TAG' isn't a preview tag; nothing is published."; exit 1 ;;
+          esac
+          case "$TITLE" in
+            "Preview PR "[1-9]*) ;;
+            *) echo "::error::'$TITLE' isn't a preview title; nothing is published."; exit 1 ;;
+          esac
+          if ! ls dist/*-preview.apk >/dev/null 2>&1; then
+            echo "::error::Only a preview APK is published as a preview."
+            exit 1
+          fi
+          (cd dist && sha256sum -c ./*.apk.sha256)
+          apk="$(ls dist/*.apk)"
+          cert="$(grep -v '^#' .github/preview-cert-sha256.txt | head -1)"
+          test -n "$cert" || { echo "::error::No preview certificate is pinned in .github/preview-cert-sha256.txt."; exit 1; }
+          notes="Preview of $PR_URL, for testing it before it is merged. Not a release.
+
+          It installs as a separate app, PromptDroid Preview, beside the real one, which it never touches: its snippets and settings are its own. It is signed with the preview key, not the release key.
+
+          APK SHA-256: $(cut -d' ' -f1 "$apk.sha256")
+          Preview signing certificate SHA-256: $cert"
+          gh release create "$TAG" dist/*.apk dist/*.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$TARGET" --title "$TITLE" \
+            --notes "$notes" --prerelease --latest=false
