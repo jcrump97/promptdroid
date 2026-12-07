@@ -3,6 +3,7 @@
 // no new dependency without the maintainer's approval, and its licence must combine with GPL-3.0.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,6 +47,27 @@ test('CI installs the packages from the lock file, with install scripts off, bef
   assert.ok(install >= 0, 'build.yml runs npm ci --ignore-scripts');
   assert.ok(install < build.indexOf('run: node --test scripts/*.test.mjs'), 'before the script tests');
   assert.equal(build.split('npm ').length, 2, 'no other npm command');
+});
+
+// PR 98 review, round 5 (should-fix): CLAUDE.md and the resolve-issues skill said to run the script tests with
+// `node --test` alone, which fails on a fresh clone (no yaml). Every instruction to run them, in any tracked
+// document, workflow or shell script, installs the packages first, on the same line. build.yml runs it as a step
+// of its own (checked above), and the ledger records history, so neither is read here.
+test('every instruction to run the script tests runs npm ci --ignore-scripts first', () => {
+  const files = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n')
+    .filter((f) => /\.(md|ya?ml|sh|txt)$/.test(f) && f !== '.github/workflows/build.yml' && f !== 'documentation/AUDIT_LEDGER.md');
+  assert.ok(files.includes('CLAUDE.md') && files.includes('.claude/skills/resolve-issues/SKILL.md'));
+  const found = [];
+  for (const f of files) {
+    for (const line of read(f).split(/\r?\n/)) {
+      const run = line.indexOf('node --test scripts');
+      if (run < 0) continue;
+      found.push(f);
+      const install = line.indexOf('npm ci --ignore-scripts');
+      assert.ok(install >= 0 && install < run, `${f}: ${line.trim()}`);
+    }
+  }
+  assert.ok(found.length >= 2, 'the instructions were found');
 });
 
 test('the README and AGENTS.md say which licences the test-only package has', () => {
