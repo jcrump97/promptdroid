@@ -11,7 +11,7 @@ const script = join(scriptsDir, 'create-signing-key.sh');
 
 // Runs the script with stand-ins for gh and keytool, so nothing reaches GitHub. The gh stand-in
 // writes each secret it is given to a log file instead.
-function run({ backupDir, existingSecrets = '', listFails = false, setup = () => {}, args = ['owner/repo'] } = {}) {
+function run({ backupDir, existingSecrets = '', listFails = false, setup = () => {}, args = ['owner/repo'], kind } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'signing-test-'));
   const bin = join(tmp, 'bin');
   const log = join(tmp, 'secrets.log');
@@ -30,6 +30,8 @@ printf 'fake-keystore' > "$out"
   chmodSync(join(bin, 'gh'), 0o755);
   chmodSync(join(bin, 'keytool'), 0o755);
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_LOG: log, GH_REPOS: join(tmp, 'repos.log'), GH_EXISTING: existingSecrets, GH_LIST_FAIL: listFails ? '1' : '', KT_ARGS: join(tmp, 'keytool-args') };
+  if (kind === undefined) delete env.KEY_KIND;
+  else env.KEY_KIND = kind;
   if (backupDir === undefined) delete env.BACKUP_DIR;
   else env.BACKUP_DIR = backupDir.replace('$TMP', tmp);
   const r = spawnSync('bash', [script, ...args], { env, encoding: 'utf8' });
@@ -187,3 +189,34 @@ p="$2"; p="\${p//\\\\//}"; printf '%s\\n' "${tmp}\${p#[Cc]:}"
     assert.equal(readFileSync(join(r.tmp, 'backup', 'promptdroid-release.jks'), 'utf8'), 'fake-keystore');
   });
 }
+
+// Issue #102: KEY_KIND=preview makes the separate preview key, in PV_ secrets, with its own backup file names.
+test('KEY_KIND=preview makes the preview key in PV_ secrets and never touches the release ones', () => {
+  const r = run({ backupDir: '$TMP/preview-backup', kind: 'preview', existingSecrets: 'TH_KEYSTORE_BASE64\t2026-01-01\n' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(Object.keys(r.secrets).sort(), ['PV_KEYSTORE_BASE64', 'PV_KEYSTORE_PASSWORD', 'PV_KEY_ALIAS', 'PV_KEY_PASSWORD']);
+  assert.equal(r.secrets.PV_KEY_ALIAS, 'promptdroid-preview');
+  const dir = join(r.tmp, 'preview-backup');
+  assert.equal(readFileSync(join(dir, 'promptdroid-preview.jks'), 'utf8'), 'fake-keystore');
+  assert.match(readFileSync(join(dir, 'promptdroid-preview-signing.txt'), 'utf8'), /^PromptDroid preview signing key/);
+  assert.ok(!existsSync(join(dir, 'promptdroid-release.jks')));
+  assert.match(readFileSync(join(r.tmp, 'keytool-args'), 'utf8'), /^CN=PromptDroid Preview, O=Personal$/m);
+});
+
+test('an existing preview key is not replaced, and an unknown KEY_KIND makes nothing', () => {
+  const again = run({ backupDir: '$TMP/preview-backup', kind: 'preview', existingSecrets: 'PV_KEYSTORE_BASE64\t2026-01-01\n' });
+  assert.notEqual(again.status, 0);
+  assert.match(again.stderr, /PV_KEYSTORE_BASE64 already exists/);
+  assert.deepEqual(again.secrets, {});
+  const bad = run({ backupDir: '$TMP/backup', kind: 'staging' });
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /KEY_KIND must be release \(the default\) or preview/);
+  assert.deepEqual(bad.secrets, {});
+});
+
+test('without KEY_KIND the release key is made as before', () => {
+  const r = run({ backupDir: '$TMP/backup', existingSecrets: 'PV_KEYSTORE_BASE64\t2026-01-01\n' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(Object.keys(r.secrets).sort(), ['TH_KEYSTORE_BASE64', 'TH_KEYSTORE_PASSWORD', 'TH_KEY_ALIAS', 'TH_KEY_PASSWORD']);
+  assert.match(readFileSync(join(r.tmp, 'keytool-args'), 'utf8'), /^CN=PromptDroid, O=Personal$/m);
+});

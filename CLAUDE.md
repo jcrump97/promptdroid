@@ -10,6 +10,7 @@ What follows is specific to Claude Code.
 - **Engine tests**: `./gradlew :engine:test`
 - **Debug APK**: `./gradlew :app:assembleDebug` (needs the Android SDK; output in `app/build/outputs/apk/debug/`)
 - **Signing key (once)**: `BACKUP_DIR=<new folder outside the repo> scripts/create-signing-key.sh` makes that folder, saves the key and its passwords to it first, then stores the key in repo secrets, and refuses to replace an existing key or backup. It never prints a password.
+- **Preview key (once, issue #102)**: `KEY_KIND=preview BACKUP_DIR=<new folder outside the repo> scripts/create-signing-key.sh` does the same for the separate preview key, in `PV_` secrets, and refuses to replace an existing one. It is never the release key.
 - **Signed release APK**: built by CI (`.github/workflows/build.yml`) from repository secrets. Locally, set `TH_KEYSTORE_PATH`, `TH_KEYSTORE_PASSWORD`, `TH_KEY_ALIAS`, `TH_KEY_PASSWORD` and run `./gradlew :app:assembleRelease`.
 - **Secrets scan**: `node scripts/check-secrets.mjs` (tracked files) or `node scripts/check-secrets.mjs origin/main..HEAD` (each commit)
 - **Message check**: `node scripts/check-commit-messages.mjs origin/main..HEAD`; its tests: `npm ci --ignore-scripts && node --test scripts/*.test.mjs` (`npm ci` installs `yaml`, the pinned package the workflow policy test parses with; install scripts stay off)
