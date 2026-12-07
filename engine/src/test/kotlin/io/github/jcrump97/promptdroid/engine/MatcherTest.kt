@@ -9,6 +9,28 @@ class MatcherTest {
     private fun s(kw: String, vararg t: String, cs: Boolean = false, wb: Boolean = true, uses: Int = 0, enabled: Boolean = true) =
         Snippet(id = kw, keyword = kw, templates = t.toList().ifEmpty { listOf("x") }, caseSensitive = cs, wordBoundary = wb, useCount = uses, enabled = enabled)
 
+    @Test fun aSnippetKeyedLikeAnActionNeverExpands() {
+        // ,ns waits for the space after it, so a snippet keyed ,ns would expand on the s first and the
+        // action could never run. An old or restored one stays in the library but isn't indexed.
+        val index = KeywordIndex(listOf(Snippet(id = "a", keyword = ",NS", templates = listOf("x")), Snippet(id = "b", keyword = ",sig", templates = listOf("y"))))
+        assertNull(index.match(" ,ns"))
+        assertEquals("b", index.match(" ,sig")?.snippet?.id)
+    }
+
+    @Test fun aSnippetEndingInsideAnActionKeywordWaitsForTheAction() {
+        // ,ns runs on the space typed after it, so a snippet keyed ns or s would expand on the s
+        // first and the action could never run. Where ,ns ends at the cursor, no snippet matches.
+        val index = KeywordIndex(listOf(Snippet(id = "ns", keyword = "ns", templates = listOf("x"), wordBoundary = false)))
+        assertNull(index.match(" ,ns"))
+        assertNull(index.match(",NS"))
+        assertEquals("ns", index.match(" ns")?.snippet?.id)
+        // Only an action keyword with whitespace or the field's start before it holds a snippet back.
+        assertEquals("ns", index.match("x,ns")?.snippet?.id)
+        val s = KeywordIndex(listOf(Snippet(id = "s", keyword = "s", templates = listOf("y"), wordBoundary = false)))
+        assertNull(s.match("milk ,ns"))
+        assertEquals("s", s.match("milk s")?.snippet?.id)
+    }
+
     @Test fun matchesKeywordAtCursor() {
         val idx = KeywordIndex(listOf(s(",thx", "Thanks!")))
         val m = idx.match("ok ,thx")!!

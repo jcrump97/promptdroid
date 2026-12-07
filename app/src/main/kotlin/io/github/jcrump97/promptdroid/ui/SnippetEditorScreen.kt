@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jcrump97.promptdroid.assistant.AssistantDialog
 import io.github.jcrump97.promptdroid.assistant.AssistantStore
 import io.github.jcrump97.promptdroid.data.LibraryRepository
+import io.github.jcrump97.promptdroid.engine.Actions
 import io.github.jcrump97.promptdroid.engine.ContactInfo
 import io.github.jcrump97.promptdroid.engine.LibraryOps
 import io.github.jcrump97.promptdroid.engine.RenderEnv
@@ -122,10 +123,11 @@ private fun List<TextFieldValue>.toMutableStateList() = mutableStateListOf<TextF
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit) {
+fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit, prefillTemplate: String? = null) {
     val lib by LibraryRepository.library.collectAsStateWithLifecycle()
     val original = remember(snippetId) { LibraryRepository.library.value.snippets.firstOrNull { it.id == snippetId } }
-    val base = original ?: Snippet(id = "", keyword = "")
+    // A `,ns` action opens the editor for a new snippet with the field's text already in it.
+    val base = original ?: Snippet(id = "", keyword = "", templates = listOf(prefillTemplate ?: ""))
 
     var keyword by rememberSaveable { mutableStateOf(base.keyword) }
     var name by rememberSaveable { mutableStateOf(base.name) }
@@ -151,6 +153,12 @@ fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit) {
         val edited = base.copy(keyword = keyword.trim(), caseSensitive = caseSensitive, wordBoundary = wordBoundary, enabled = enabled)
         LibraryOps.keywordClashes(lib, edited, excludeId = base.id.ifEmpty { null })
     }
+    // The same check the list's "clashes with built-in ,ns" marker uses, with the settings as edited.
+    val clashesWithAction = remember(keyword, caseSensitive, wordBoundary, enabled) {
+        LibraryOps.clashesWithAction(
+            base.copy(keyword = keyword.trim(), caseSensitive = caseSensitive, wordBoundary = wordBoundary, enabled = enabled),
+        )
+    }
     fun draft(): Snippet = base.copy(
         id = base.id.ifEmpty { LibraryOps.newId() },
         keyword = keyword.trim(),
@@ -172,6 +180,7 @@ fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit) {
         error = when {
             s.keyword.isEmpty() -> "Enter a keyword."
             s.keyword.any { it.isWhitespace() } -> "A keyword can't contain spaces."
+            Actions.isReservedKeyword(s.keyword) -> "${s.keyword} is a built-in action, so a snippet can't use it."
             lib.snippets.any { it.id != s.id && it.keyword.equals(s.keyword, ignoreCase = !(it.caseSensitive && s.caseSensitive)) } ->
                 "Another snippet already uses ${s.keyword}."
             else -> null
@@ -218,6 +227,11 @@ fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit) {
                 supportingText = {
                     Text(
                         error
+                            // An old or restored snippet can hold one; say so before Save does.
+                            ?: "Typing this runs the built-in ,ns action, so it never expands. Pick another keyword."
+                                .takeIf { Actions.isReservedKeyword(keyword.trim()) }
+                            ?: "This expands while ,ns is typed, so the built-in ,ns action can't run."
+                                .takeIf { clashesWithAction }
                             ?: conflicts.takeIf { it.isNotEmpty() }?.let { prefixWarning(keyword.trim(), it) }
                             ?: "What you type to expand, like ,addr",
                     )

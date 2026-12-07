@@ -1,0 +1,119 @@
+// Android wiring the engine tests can't reach, checked in the source and the manifest.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const read = (f) => readFileSync(join(root, f), 'utf8');
+const app = 'app/src/main/kotlin/io/github/jcrump97/promptdroid';
+
+test('a ,ns draft reaches MainActivity by id only, never as text in the intent', () => {
+  const main = read(`${app}/ui/MainActivity.kt`);
+  const service = read(`${app}/service/ExpanderService.kt`);
+  // MainActivity is exported, so any app can start it: the only extra it reads is the id, and the
+  // text comes from the in-process store.
+  assert.deepEqual([...main.matchAll(/get\w*Extra\((\w+)/g)].map((m) => m[1]), ['EXTRA_DRAFT_ID']);
+  assert.match(main, /PendingDrafts\.take\(intent\?\.getStringExtra\(EXTRA_DRAFT_ID\)\)/);
+  assert.doesNotMatch(main, /DRAFT_TEMPLATE/);
+  // The service puts the draft in the store and sends its id.
+  assert.match(service, /putExtra\(MainActivity\.EXTRA_DRAFT_ID, PendingDrafts\.put\(plan\.template\)\)/);
+  assert.doesNotMatch(service, /DRAFT_TEMPLATE/);
+  // Oversize text is refused before the keyword is stripped.
+  const refuse = service.indexOf('NewSnippetRefusal.TOO_LONG');
+  assert.ok(refuse > 0 && refuse < service.indexOf('stripKeyword(node, plan)'));
+});
+
+test('a ,ns draft is used up whether it opens the editor or is dropped', () => {
+  const main = read(`${app}/ui/MainActivity.kt`);
+  // Draft is the engine's, compared by identity (DraftTest), not a data class of the app's.
+  assert.doesNotMatch(main, /data class Draft/);
+  const effect = /LaunchedEffect\(draft\) \{([\s\S]*?)\n    \}/.exec(main)[1];
+  // Consumed before the editor check, so a draft dropped while the editor has the screen is cleared too.
+  assert.ok(effect.indexOf('onDraftConsumed()') >= 0);
+  assert.ok(effect.indexOf('onDraftConsumed()') < effect.indexOf('if (!screen.startsWith(EDIT))'));
+});
+
+test('MainActivity is singleTask, and the overlay activities keep their own tasks', () => {
+  const manifest = read('app/src/main/AndroidManifest.xml');
+  const activity = (name) => {
+    const m = new RegExp(String.raw`<activity\s+android:name="\.ui\.${name}"([\s\S]*?)>`).exec(manifest);
+    assert.ok(m, `${name} is in the manifest`);
+    return Object.fromEntries([...m[1].matchAll(/android:(\w+)="([^"]*)"/g)].map((a) => [a[1], a[2]]));
+  };
+  // One running instance, so a ,ns draft reaches it in onNewIntent instead of stacking copies.
+  const main = activity('MainActivity');
+  assert.equal(main.launchMode, 'singleTask');
+  assert.equal(main.taskAffinity, undefined, "MainActivity stays in the app's own task");
+  // The overlays stay in tasks of their own, so singleTask on MainActivity never pulls them in.
+  const expand = activity('ExpandActivity');
+  const quick = activity('QuickAccessActivity');
+  assert.equal(expand.taskAffinity, 'io.github.jcrump97.promptdroid.expand');
+  assert.equal(quick.taskAffinity, 'io.github.jcrump97.promptdroid.quickaccess');
+  for (const overlay of [expand, quick]) {
+    assert.equal(overlay.launchMode, 'singleTask');
+    assert.equal(overlay.excludeFromRecents, 'true');
+  }
+});
+
+test("Help lists the actions from the engine, with each action's own label", () => {
+  const help = read(`${app}/ui/HelpScreen.kt`);
+  assert.match(help, /"Actions" to Actions\.all\.map \{ Entry\(it\.keyword, it\.name\) \}/);
+  // No action keyword typed into Help by hand, where it could drift from the engine.
+  assert.doesNotMatch(help, /Entry\(",ns"/);
+});
+
+test('the editor counts as open from the saved screen, and the service refuses ,ns then, before stripping it', () => {
+  const main = read(`${app}/ui/MainActivity.kt`);
+  const service = read(`${app}/service/ExpanderService.kt`);
+  // Set from App's saved screen, so an editor restored after a background destroy counts again...
+  assert.match(main, /SideEffect \{ PendingDrafts\.editorOpen = screen\.startsWith\(EDIT\) \}/);
+  // ...and a destroy only clears it when the activity is finishing (DraftsTest has the rule).
+  assert.match(main, /PendingDrafts\.editorOpen = DraftRules\.editorOpenAfterDestroy\(PendingDrafts\.editorOpen, isFinishing\)/);
+  // Nothing clears it just because the editor's composition went away with a destroyed activity.
+  assert.doesNotMatch(read(`${app}/ui/SnippetEditorScreen.kt`), /PendingDrafts|onDispose/);
+  assert.doesNotMatch(main, /PromptDroid is in front/);
+  assert.match(service, /Actions\.planNewSnippet\(text, action, PendingDrafts\.editorOpen\)/);
+  const refuse = service.indexOf('NewSnippetRefusal.EDITOR_OPEN');
+  assert.ok(refuse > 0 && refuse < service.indexOf('stripKeyword(node, plan)'));
+});
+
+test('a ,ns draft is held once in saved state, by the editor', () => {
+  const main = read(`${app}/ui/MainActivity.kt`);
+  // The editor's templates are rememberSaveable; the hand-over value in App must not be saved as well.
+  assert.match(main, /var prefill by remember \{ mutableStateOf<String\?>\(null\) \}/);
+  assert.doesNotMatch(main, /prefill by rememberSaveable/);
+  assert.match(read(`${app}/ui/SnippetEditorScreen.kt`), /val templates = rememberSaveable\(saver = TemplatesSaver\)/);
+});
+
+test('a snippet an action shadows is marked in the list and warned about in the editor', () => {
+  const list = read(`${app}/ui/SnippetListScreen.kt`);
+  assert.match(list, /val shadowed = remember\(lib\) \{ LibraryOps\.shadowedByActions\(lib\) \}/);
+  assert.match(list, /"clashes with built-in ,ns"\.takeIf \{ s\.id in shadowed \}/);
+  const editor = read(`${app}/ui/SnippetEditorScreen.kt`);
+  assert.match(editor, /so it never expands\. Pick another keyword\."\s*\.takeIf \{ Actions\.isReservedKeyword\(keyword\.trim\(\)\) \}/);
+  // A keyword like the start of ,ns (,n or ,) expands first, so the action can't run.
+  assert.match(editor, /"This expands while ,ns is typed, so the built-in ,ns action can't run\."\s*\.takeIf \{ clashesWithAction \}/);
+  // The hint uses the list marker's check, with the settings as edited, not a keyword-only test.
+  assert.match(editor, /LibraryOps\.clashesWithAction\(\s*base\.copy\(keyword = keyword\.trim\(\), caseSensitive = caseSensitive, wordBoundary = wordBoundary, enabled = enabled\)/);
+  assert.doesNotMatch(editor, /Actions\.clashesWithAction/);
+});
+
+test('the service and ARCHITECTURE.md say how ,ns keeps snippets out of its way, not that none can shadow it', () => {
+  const service = read(`${app}/service/ExpanderService.kt`);
+  assert.doesNotMatch(service, /a snippet can never shadow one/);
+  assert.match(service, /the keyword index lets no snippet expand where the action keyword/);
+  const arch = read('documentation/ARCHITECTURE.md');
+  assert.doesNotMatch(arch, /the service never has to pick between an action and a snippet/);
+  assert.ok(arch.includes('so a snippet keyed `ns` or `s` can\'t expand inside `,ns`'));
+});
+
+test('the editor-open refusal tells the user to open PromptDroid, since none may be open any more', () => {
+  // After a background destroy and a swipe from Recents, editorOpen can stay set with no editor left;
+  // opening PromptDroid shows its real screen and clears it (App sets it from the screen).
+  const service = read(`${app}/service/ExpanderService.kt`);
+  assert.match(service, /EDITOR_OPEN -> \{\s*toast\("Open PromptDroid and save or close the snippet there first; ,ns was left in the field"\)/);
+  assert.doesNotMatch(service, /Save or close the snippet open in PromptDroid first/);
+  assert.ok(read('README.md').includes("while PromptDroid's editor may still be open: open PromptDroid and save or close the snippet there first."));
+});

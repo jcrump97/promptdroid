@@ -12,6 +12,65 @@ class LibraryOpsTest {
         snippets = listOf(Snippet(id = "a", keyword = ",sig", folderId = "f1", templates = listOf("old"), useCount = 4)),
     )
 
+    @Test fun snippetsAnActionShadowsAreFound() {
+        // Saved before ,ns existed, or restored from such a backup: they stay, but can never expand.
+        val lib = Library(
+            snippets = listOf(
+                Snippet(id = "a", keyword = ",ns", templates = listOf("x")),
+                Snippet(id = "b", keyword = "addr,NS", templates = listOf("x")),
+                Snippet(id = "c", keyword = ",nsx", templates = listOf("x")),
+                Snippet(id = "d", keyword = ",sig", templates = listOf("x")),
+                Snippet(id = "e", keyword = ",N", templates = listOf("x")),
+                Snippet(id = "f", keyword = ",", templates = listOf("x")),
+                Snippet(id = "g", keyword = "ns", templates = listOf("x")),
+                Snippet(id = "h", keyword = "n", templates = listOf("x")),
+                Snippet(id = "i", keyword = "n", templates = listOf("x"), enabled = false),
+            ),
+        )
+        // ,ns itself never expands. ,n and , expand while ,ns is typed, before it is complete, and so
+        // does n, since the comma before it counts as a word boundary: the action can't run. addr,NS
+        // has no space before its comma, so typing it never runs the action, ns waits for ,ns
+        // (KeywordIndex), and a turned-off n never expands, so none of those clashes.
+        assertEquals(setOf("a", "e", "f", "h"), LibraryOps.shadowedByActions(lib))
+        assertEquals(emptySet<String>(), LibraryOps.shadowedByActions(base))
+    }
+
+    @Test fun clashesWithActionAgreesWithTypingEveryKeyThatCouldBlockAnAction() {
+        // Every key of 1 to 3 characters drawn from the action keywords' characters in both cases,
+        // with each case, whole-word and enabled setting, against a key-by-key typing of every case
+        // form of every action keyword after a space, a new line, a tab and at the field's start,
+        // checked as ExpanderService does: the action first, then the snippet index.
+        val chars = Actions.all.flatMap { a -> a.keyword.flatMap { listOf(it.lowercaseChar(), it.uppercaseChar()) } }.distinct()
+        var keys = chars.map { it.toString() }
+        val allKeys = keys.toMutableList()
+        repeat(2) { keys = keys.flatMap { k -> chars.map { k + it } }; allKeys += keys }
+        val forms = Actions.all.flatMap { a ->
+            a.keyword.fold(listOf("")) { acc, c -> acc.flatMap { p -> listOf(c.lowercaseChar(), c.uppercaseChar()).distinct().map { p + it } } }
+        }
+        val prefixes = listOf("", "x ", "x\n", "x\t")
+        val wrong = mutableListOf<String>()
+        for (key in allKeys) for (caseSensitive in listOf(false, true)) for (wordBoundary in listOf(false, true)) for (enabled in listOf(false, true)) {
+            val snippet = Snippet(id = "s", keyword = key, templates = listOf("x"), caseSensitive = caseSensitive, wordBoundary = wordBoundary, enabled = enabled)
+            val index = KeywordIndex(listOf(snippet))
+            val blocks = forms.any { form ->
+                prefixes.any { prefix ->
+                    val expandsFirst = (1..form.length).any { typed ->
+                        val text = prefix + form.take(typed)
+                        Actions.match(text) == null && index.matchTyped(text, text.length - 1, 1) != null
+                    }
+                    assertTrue("$prefix$form runs the action", Actions.match("$prefix$form ") != null)
+                    expandsFirst
+                }
+            }
+            // A snippet keyed like an action never expands (KeywordIndex leaves it out), but is flagged.
+            val expected = blocks || Actions.isReservedKeyword(key)
+            if (LibraryOps.clashesWithAction(snippet) != expected) {
+                wrong += "'$key' case=$caseSensitive word=$wordBoundary on=$enabled: expected $expected"
+            }
+        }
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
     @Test fun mergeUpdatesExistingAndAddsNew() {
         val imported = listOf(
             ImportedSnippet(",sig", "Sig", "work", listOf("new"), SelectionMode.FIRST, false),

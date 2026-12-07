@@ -65,6 +65,34 @@ object LibraryOps {
             .map { it.keyword }
     }
 
+    /**
+     * The ids of snippets that clash with a built-in action ([clashesWithAction]).
+     */
+    fun shadowedByActions(library: Library): Set<String> =
+        library.snippets.filter { clashesWithAction(it) }.mapTo(mutableSetOf()) { it.id }
+
+    /**
+     * True when [snippet] keeps a built-in action from running: it is keyed like the action (`,ns`),
+     * which [KeywordIndex] leaves out so it never expands and can't be made new, though a library
+     * saved before the action existed or restored from a backup can hold one; or it expands while the
+     * action's keyword is typed, before it is complete. That is checked with the matcher itself, as
+     * [keywordClashes] does, by typing each action keyword after a space in every case that runs it
+     * ([Actions.caseForms]): so `,n` and `,` clash, and so does `n`, since the comma before it counts
+     * as a word boundary, and a case-sensitive `,N` or `N`, which expands as `,NS` is typed; while
+     * `ns` and `s` wait for the action (see [KeywordIndex.match]).
+     */
+    fun clashesWithAction(snippet: Snippet): Boolean {
+        if (Actions.isReservedKeyword(snippet.keyword)) return true
+        if (snippet.keyword.isEmpty()) return false
+        val index = KeywordIndex(listOf(snippet))
+        return Actions.all.any { action ->
+            Actions.caseForms(action).any { form ->
+                val typed = " $form"
+                (2 until typed.length).any { cursor -> index.match(typed, cursor) != null }
+            }
+        }
+    }
+
     /** True when [short] expands somewhere while [long]'s keyword is typed, before it is complete. */
     private fun cutsOff(short: Snippet, long: Snippet): Boolean {
         if (short.keyword.length >= long.keyword.length) return false

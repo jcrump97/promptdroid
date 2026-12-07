@@ -75,6 +75,7 @@ fun SnippetListScreen(
     var folder by rememberSaveable { mutableStateOf(ALL) }
     val enabled = rememberServiceEnabled()
     val duplicates = remember(lib) { LibraryOps.duplicateKeywords(lib) }
+    val shadowed = remember(lib) { LibraryOps.shadowedByActions(lib) }
     val unreadable by LibraryRepository.unreadable.collectAsStateWithLifecycle()
 
     val shown = remember(lib, query, folder) {
@@ -163,6 +164,7 @@ fun SnippetListScreen(
                             "${s.templates.size} versions".takeIf { s.templates.size > 1 },
                             "off".takeIf { !s.enabled },
                             "duplicate keyword".takeIf { s.keyword in duplicates },
+                            "clashes with built-in ,ns".takeIf { s.id in shadowed },
                         )
                         if (parts.isNotEmpty()) Text(parts.joinToString(" · "))
                     },
