@@ -17,42 +17,101 @@ test('there are workflows to check', () => {
   assert.ok(workflows.length >= 2);
 });
 
+// One `uses:` line, in any of the forms GitHub reads on one line: after "- " or not, the key or the value quoted.
+const USES = /^(\s*)(-\s+)?(["']?)uses\3\s*:\s*(["']?)([^\s"'#]+)\4(\s.*)?$/i;
+
+// Every `uses:` in a set of workflow files that isn't pinned to a full commit SHA with a "# vN" comment. Fails
+// closed: a line that holds a `uses` key in a form USES can't read (a flow mapping, say) is a problem too.
+function pinProblems(files) {
+  const problems = [];
+  for (const { name, text } of files) {
+    let found = 0;
+    for (const line of text.replace(/\r\n/g, '\n').split('\n')) {
+      if (/^\s*#/.test(line) || !/(^|[\s{,-])["']?uses["']?\s*:/i.test(line)) continue;
+      found++;
+      const m = USES.exec(line);
+      if (!m) problems.push(`${name}: ${line.trim()} is a uses: this check can't read`);
+      else if (!/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/.test(m[5])) problems.push(`${name}: ${line.trim()} isn't pinned to a commit SHA`);
+      else if (!/^\s+#\s*v\d+/.test(m[6] ?? '')) problems.push(`${name}: ${line.trim()} needs a "# vN" comment`);
+    }
+    if (!found) problems.push(`${name}: no uses: found`);
+  }
+  return problems;
+}
+
+const SHA = 'fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09';
+const steps = (s) => ({ name: 'x.yml', text: `on: push\njobs:\n  a:\n    steps:\n${s}\n` });
+
 test('every action is pinned to a full commit SHA, with the version it stands for in a comment', () => {
   // A tag like @v4 can be moved by whoever controls the action's repository; a commit SHA can't.
-  for (const { name, text } of workflows) {
-    const uses = [...text.matchAll(/^\s*-?\s*uses:\s*(\S+)(.*)$/gm)];
-    assert.ok(uses.length > 0, name);
-    for (const [line, ref, rest] of uses) {
-      assert.match(ref, /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/, `${name}: ${line.trim()}`);
-      assert.match(rest, /^\s+#\s*v\d+/, `${name}: ${line.trim()} needs a "# vN" comment`);
-    }
+  assert.deepEqual(pinProblems(workflows), []);
+  for (const [why, file] of [
+    ['a tag', steps('      - uses: actions/checkout@v5')],
+    ['no version comment', steps(`      - uses: actions/checkout@${SHA}`)],
+    // PR 98 review, round 2 sweep: keys the old line match skipped, so the check passed without reading them.
+    ['a quoted key', steps('      - "uses": actions/checkout@v5')],
+    ['a flow mapping', steps('      - { uses: actions/checkout@v5 }')],
+    ['a quoted tag', steps('      - uses: "actions/checkout@v5" # v5')],
+  ]) {
+    // Beside a step that is pinned, so a check that reads none of the file can't pass for the wrong reason.
+    const withGood = { ...file, text: file.text.replace('steps:\n', `steps:\n      - uses: actions/setup-java@${SHA} # v4\n`) };
+    assert.notDeepEqual(pinProblems([withGood]), [], why);
   }
+  assert.deepEqual(pinProblems([steps(`      - name: Check out\n        uses: "actions/checkout@${SHA}" # v5`)]), []);
 });
 
-// Each step that uses [action]: its "- uses:" line and the lines indented deeper below it.
-function stepBlocks(text, action) {
-  const lines = text.split('\n');
+// Each step that uses [action] (its name in any letter case): the step's "- " line and every line indented deeper
+// below it, whether `uses:` is on the "- " line or below a "- name:". A `uses:` whose step can't be found is
+// returned alone, so a check on the step's settings fails rather than skips it.
+function stepBlocks(raw, action) {
+  const lines = raw.replace(/\r\n/g, '\n').split('\n');
   const blocks = [];
   lines.forEach((line, i) => {
-    const m = /^(\s*)- uses:\s*(\S+)/.exec(line);
-    if (!m || !m[2].startsWith(`${action}@`)) return;
-    const block = [line];
-    for (let j = i + 1; j < lines.length; j++) {
-      if (lines[j].trim() === '' || lines[j].search(/\S/) <= m[1].length) break;
+    const m = USES.exec(line);
+    if (!m || !m[5].toLowerCase().startsWith(`${action.toLowerCase()}@`)) return;
+    let start = m[2] ? i : -1;
+    for (let j = i - 1; start < 0 && j >= 0; j--) {
+      if (lines[j].trim() === '') continue;
+      const width = lines[j].search(/\S/);
+      if (width >= m[1].length) continue;
+      start = /^\s*-\s/.test(lines[j]) ? j : -2;
+    }
+    if (start < 0) { blocks.push(line); return; }
+    const dash = lines[start].search(/-/);
+    const block = [lines[start]];
+    for (let j = start + 1; j < lines.length; j++) {
+      if (lines[j].trim() !== '' && lines[j].search(/\S/) <= dash) break;
       block.push(lines[j]);
     }
-    blocks.push(block.join('\n'));
+    blocks.push(block.join('\n').trimEnd());
   });
   return blocks;
 }
 
-test('no checkout leaves the job token in .git/config for later steps', () => {
-  // Gradle, its plugins and the scripts run after checkout; they get no token they did not ask for.
-  for (const { name, text } of workflows) {
+// Every checkout in a set of workflow files that leaves the job token in .git/config.
+function checkoutProblems(files) {
+  const problems = [];
+  for (const { name, text } of files) {
     for (const block of stepBlocks(text, 'actions/checkout')) {
-      assert.match(block, /^\s+persist-credentials:\s*false\s*$/m, `${name}:\n${block}`);
+      if (!/^\s+persist-credentials:\s*false\s*$/m.test(block)) problems.push(`${name}:\n${block}`);
     }
   }
+  return problems;
+}
+
+test('no checkout leaves the job token in .git/config for later steps', () => {
+  // Gradle, its plugins and the scripts run after checkout; they get no token they did not ask for.
+  assert.deepEqual(checkoutProblems(workflows), []);
+  for (const [why, file] of [
+    ['no persist-credentials', steps(`      - uses: actions/checkout@${SHA} # v5`)],
+    // PR 98 review, round 2 sweep: a checkout the old step finder didn't see passed unchecked.
+    ['uses: below - name:', steps(`      - name: Check out\n        uses: actions/checkout@${SHA} # v5`)],
+    ['the action name in other letter case', steps(`      - uses: Actions/Checkout@${SHA} # v5`)],
+    ['a quoted key', steps(`      - "uses": actions/checkout@${SHA} # v5`)],
+  ]) {
+    assert.notDeepEqual(checkoutProblems([file]), [], why);
+  }
+  assert.deepEqual(checkoutProblems([steps(`      - name: Check out\n        uses: actions/checkout@${SHA} # v5\n        with:\n          persist-credentials: false`)]), []);
 });
 
 const build = workflows.find((w) => w.name === 'build.yml').text;
@@ -95,77 +154,147 @@ function runDecode(env) {
   return { output: readFileSync(out, 'utf8'), env: readFileSync(genv, 'utf8'), keystore: existsSync(join(tmp, 'release.jks')) };
 }
 
-// Each job in [text]: its name and the lines indented deeper than its "  name:" key under jobs.
-function jobs(text) {
-  const lines = text.split('\n');
-  const start = lines.indexOf('jobs:');
-  const found = {};
-  let current = null;
-  for (const line of lines.slice(start + 1)) {
-    const m = /^  ([\w-]+):\s*$/.exec(line);
-    if (m) { current = m[1]; found[current] = []; continue; }
-    if (/^\S/.test(line)) break;
-    if (current) found[current].push(line);
+// The jobs under the top-level `jobs:` key of a workflow: each one's name, and the line numbers of its key and of
+// the line after its last. The job indent is taken from the first job, not assumed, and a key may be quoted or
+// followed by a comment. A line at the job indent that isn't a plain key is kept as a job named `?<line>`, so a
+// check that allows one named job never allows text it couldn't read (it fails closed).
+function parseJobs(raw) {
+  const lines = raw.replace(/\r\n/g, '\n').split('\n');
+  const start = lines.findIndex((l) => /^jobs\s*:\s*(#.*)?$/.test(l));
+  const found = [];
+  if (start < 0) return { lines, start, found };
+  let indent = null;
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*(#.*)?$/.test(line)) continue;
+    const width = /^ */.exec(line)[0].length;
+    if (width === 0) { if (found.length) found[found.length - 1].end = i; return { lines, start, found }; }
+    indent ??= width;
+    if (width > indent) continue;
+    const key = /^ *(?:"([^"]+)"|'([^']+)'|([\w-]+))\s*:\s*(#.*)?$/.exec(line);
+    if (found.length) found[found.length - 1].end = i;
+    found.push({ name: key ? key[1] ?? key[2] ?? key[3] : `?${i + 1}`, at: i, end: lines.length });
   }
-  return Object.fromEntries(Object.entries(found).map(([k, v]) => [k, v.join('\n')]));
+  return { lines, start, found };
+}
+
+// Each job in [text]: its name and the lines below its key, as text.
+function jobs(text) {
+  const { lines, found } = parseJobs(text);
+  return Object.fromEntries(found.map((j) => [j.name, lines.slice(j.at + 1, j.end).join('\n')]));
+}
+
+// [text] without the job named [name] (key line included), and that job's body: '' if there is no such job.
+function withoutJob(text, name) {
+  const { lines, found } = parseJobs(text);
+  const job = found.find((j) => j.name === name);
+  if (!job) return { rest: lines.join('\n'), body: '' };
+  return { rest: [...lines.slice(0, job.at), ...lines.slice(job.end)].join('\n'), body: lines.slice(job.at + 1, job.end).join('\n') };
 }
 
 // Every place in a set of workflow files that could hand the signing secrets to something other than build.yml's
-// signed job: a TH_ secret read anywhere else, any secret read at workflow level (every job sees it), every secret
-// passed on with `secrets: inherit`, or all of them dumped with toJSON(secrets).
-const SIGNING_SECRET = /secrets\s*(?:\.\s*TH_|\[\s*['"]TH_)/;
+// signed job. Fails closed: that one job is cut out, and everything else is searched as plain text in any letter
+// case (GitHub's expressions ignore case): a TH_ secret, a secret named by an expression, toJSON(secrets), and
+// `secrets: inherit`, wherever they are; and any secret read at workflow level, which every job would see.
 function signingSecretLeaks(files) {
   const leaks = [];
   for (const { name, text: raw } of files) {
     const text = raw.replace(/\r\n/g, '\n');
-    if (/^\s*secrets:\s*inherit\s*$/m.test(text)) leaks.push(`${name}: secrets: inherit`);
-    if (/toJSON\(\s*secrets\s*\)/.test(text)) leaks.push(`${name}: toJSON(secrets)`);
-    const top = text.split(/^jobs:\s*$/m)[0];
-    if (/\bsecrets\s*[.[]/.test(top)) leaks.push(`${name}: a secret read at workflow level`);
-    for (const [job, body] of Object.entries(jobs(text))) {
-      if (SIGNING_SECRET.test(body) && !(name === 'build.yml' && job === 'signed')) leaks.push(`${name}: job ${job} reads a TH_ secret`);
-    }
+    const { start, found } = parseJobs(text);
+    if (!found.length) leaks.push(`${name}: no jobs found, so it can't be checked`);
+    if (name === 'build.yml' && found.filter((j) => j.name === 'signed').length > 1) leaks.push(`${name}: two jobs named signed`);
+    const rest = name === 'build.yml' ? withoutJob(text, 'signed').rest : text;
+    if (/secrets\s*(?:\.\s*th_|\[\s*['"]\s*th_)/i.test(rest)) leaks.push(`${name}: a TH_ secret outside build.yml's signed job`);
+    if (/secrets\s*\[\s*(?!['"])/i.test(text)) leaks.push(`${name}: a secret named by an expression`);
+    if (/tojson\s*\(\s*secrets\s*\)/i.test(text)) leaks.push(`${name}: toJSON(secrets)`);
+    if (/^\s*secrets\s*:\s*inherit\b/im.test(text)) leaks.push(`${name}: secrets: inherit`);
+    const top = start < 0 ? text : text.split('\n').slice(0, start).join('\n');
+    if (/\bsecrets\s*[.[]/i.test(top)) leaks.push(`${name}: a secret read at workflow level`);
   }
   return leaks;
 }
 
-// PR 98 review, round 1: the signing-secret rule was checked only inside build.yml, so another workflow (or a
-// workflow-level env, or `secrets: inherit`) could have handed out the key unnoticed.
+// Every place in a set of workflow files that could write to the repository, publish a release, or build or keep
+// an APK, other than build.yml's release job (contents: write and a GitHub Release, nothing more) and build.yml
+// (APKs). Fails closed the same way: the release job is cut out and the rest is searched as plain text, any case.
+function publishLeaks(files) {
+  const leaks = [];
+  const write = /^\s*(?:-\s*)?([\w-]+)\s*:\s*write\b/gim;
+  for (const { name, text: raw } of files) {
+    const text = raw.replace(/\r\n/g, '\n');
+    const { rest, body } = name === 'build.yml' ? withoutJob(text, 'release') : { rest: text, body: '' };
+    if (/write-all/i.test(text)) leaks.push(`${name}: write-all`);
+    for (const [, scope] of rest.matchAll(write)) leaks.push(`${name}: ${scope}: write outside build.yml's release job`);
+    for (const [, scope] of body.matchAll(write)) {
+      if (scope.toLowerCase() !== 'contents') leaks.push(`${name}: the release job also gets ${scope}: write`);
+    }
+    if (/\bgh\s+release\b|action-gh-release/i.test(rest)) leaks.push(`${name}: publishes a release outside build.yml's release job`);
+    if (name !== 'build.yml' && /assemble|bundle(?:release|debug)|upload-artifact/i.test(text)) leaks.push(`${name}: builds or keeps an APK`);
+  }
+  return leaks;
+}
+
+// A minimal workflow whose jobs section is [jobsBody].
+const wf = (jobsBody, top = 'on: push\n') => `${top}jobs:\n${jobsBody}\n`;
+
+// PR 98 review, rounds 1 and 2: the signing-secret rule was checked only inside build.yml, then only in jobs the
+// line parser recognised and only in one letter case. It now fails closed: everything but build.yml's signed job
+// is searched as plain text, in any case.
 test('no workflow but build.yml\'s signed job can reach a signing secret', () => {
   assert.deepEqual(signingSecretLeaks(workflows), []);
-  const job = (body) => `on: push\njobs:\n  other:\n    runs-on: ubuntu-latest\n${body}\n`;
-  for (const [why, file, expected] of [
-    ['another workflow reads a TH_ secret', { name: 'check-messages.yml', text: job('    env:\n      K: ${{ secrets.TH_KEY_PASSWORD }}') }, /check-messages\.yml: job other reads a TH_ secret/],
-    ['index syntax', { name: 'other.yml', text: job("    env:\n      K: ${{ secrets['TH_KEYSTORE_BASE64'] }}") }, /job other reads a TH_ secret/],
-    ['another job of build.yml', { name: 'build.yml', text: job('    env:\n      K: ${{ secrets.TH_KEY_ALIAS }}') }, /build\.yml: job other reads a TH_ secret/],
-    ['a workflow-level env', { name: 'other.yml', text: `on: push\nenv:\n  K: \${{ secrets.ANYTHING }}\njobs:\n  a:\n    runs-on: x\n` }, /workflow level/],
-    ['secrets: inherit', { name: 'other.yml', text: job('    uses: ./.github/workflows/build.yml\n    secrets: inherit') }, /secrets: inherit/],
-    ['toJSON(secrets)', { name: 'other.yml', text: job('    env:\n      ALL: ${{ toJSON(secrets) }}') }, /toJSON\(secrets\)/],
-  ]) {
-    const leaks = signingSecretLeaks([file]);
-    assert.ok(leaks.some((l) => expected.test(l)), `${why}: ${JSON.stringify(leaks)}`);
+  for (const { name, text } of workflows) {
+    assert.ok(Object.keys(jobs(text)).length >= 1, `${name}: the job parser finds its jobs`);
   }
-  // build.yml's signed job is the one place allowed to read them.
-  assert.deepEqual(signingSecretLeaks([{ name: 'build.yml', text: `on: push\njobs:\n  signed:\n    env:\n      K: \${{ secrets.TH_KEY_ALIAS }}\n` }]), []);
+  const other = (body) => wf(`  other:\n    runs-on: ubuntu-latest\n${body}`);
+  for (const [why, file] of [
+    ['another workflow reads a TH_ secret', { name: 'check-messages.yml', text: other('    env:\n      K: ${{ secrets.TH_KEY_PASSWORD }}') }],
+    ['index syntax', { name: 'other.yml', text: other("    env:\n      K: ${{ secrets['TH_KEYSTORE_BASE64'] }}") }],
+    ['another job of build.yml', { name: 'build.yml', text: other('    env:\n      K: ${{ secrets.TH_KEY_ALIAS }}') }],
+    ['a workflow-level env', { name: 'other.yml', text: wf('  a:\n    runs-on: x', 'on: push\nenv:\n  K: ${{ secrets.ANYTHING }}\n') }],
+    ['secrets: inherit', { name: 'other.yml', text: other('    uses: ./.github/workflows/build.yml\n    secrets: inherit') }],
+    ['toJSON(secrets)', { name: 'other.yml', text: other('    env:\n      ALL: ${{ toJSON(secrets) }}') }],
+    // Round 2: other letter cases and comments, which GitHub accepts.
+    ['a lower-case secret name', { name: 'other.yml', text: other('    env:\n      K: ${{ secrets.th_key_password }}') }],
+    ['toJson(secrets)', { name: 'other.yml', text: other('    env:\n      ALL: ${{ toJson(secrets) }}') }],
+    ['secrets: inherit with a comment', { name: 'other.yml', text: other('    uses: ./.github/workflows/build.yml\n    secrets: inherit # everything') }],
+    ['a secret named by an expression', { name: 'other.yml', text: other("    env:\n      K: ${{ secrets[format('{0}_KEY_ALIAS', 'TH')] }}") }],
+    // Round 2: jobs the old line parser dropped.
+    ['a comment after the job key', { name: 'other.yml', text: wf('  other: # a job\n    env:\n      K: ${{ secrets.TH_KEY_ALIAS }}') }],
+    ['a quoted job key', { name: 'other.yml', text: wf('  "other":\n    env:\n      K: ${{ secrets.TH_KEY_ALIAS }}') }],
+    ['jobs indented by four spaces', { name: 'other.yml', text: wf('    other:\n      env:\n        K: ${{ secrets.TH_KEY_ALIAS }}') }],
+    ['a job after build.yml\'s signed job that the parser cannot read', { name: 'build.yml', text: wf('  signed:\n    env:\n      K: ${{ secrets.TH_KEY_ALIAS }}\n  "after": # x\n    env:\n      K: ${{ secrets.TH_KEY_PASSWORD }}') }],
+    ['a job named signed outside build.yml', { name: 'other.yml', text: wf('  signed:\n    env:\n      K: ${{ secrets.TH_KEY_ALIAS }}') }],
+  ]) {
+    assert.notDeepEqual(signingSecretLeaks([file]), [], why);
+  }
+  // build.yml's signed job is the one place allowed to read them, however its key is written.
+  for (const key of ['signed:', 'signed: # the tag-only job', '"signed":']) {
+    assert.deepEqual(signingSecretLeaks([{ name: 'build.yml', text: wf(`  ${key}\n    env:\n      K: \${{ secrets.TH_KEY_ALIAS }}\n  build:\n    runs-on: x`) }]), [], key);
+  }
 });
 
-// The same class, found by the sweep in PR 98 round 1: the publishing, verify-apk and checksum tests read only
-// build.yml, so they hold only while no other workflow can publish or build an APK. That is checked here.
+// The same class, found by the sweep in PR 98 round 1 and tightened in round 2: only build.yml's release job may
+// write to the repository or publish (with contents: write and nothing more), and only build.yml builds an APK.
 test('only build.yml\'s release job can publish, and only build.yml builds an APK', () => {
-  for (const { name, text: raw } of workflows) {
-    const text = raw.replace(/\r\n/g, '\n');
-    for (const [job, body] of Object.entries(jobs(text))) {
-      const releaseJob = name === 'build.yml' && job === 'release';
-      if (!releaseJob) {
-        assert.doesNotMatch(body, /contents:\s*write/, `${name} job ${job} can write to the repository`);
-        assert.doesNotMatch(body, /gh release|softprops\/action-gh-release/, `${name} job ${job} publishes a release`);
-      }
-    }
-    assert.doesNotMatch(text.split(/^jobs:\s*$/m)[0], /contents:\s*write|write-all/, `${name} grants write at workflow level`);
-    if (name !== 'build.yml') {
-      assert.doesNotMatch(text, /assemble|bundleRelease|upload-artifact/, `${name} builds or keeps an APK outside build.yml`);
-    }
+  assert.deepEqual(publishLeaks(workflows), []);
+  for (const [why, file] of [
+    ['another job writes contents', { name: 'build.yml', text: wf('  build:\n    permissions:\n      contents: write') }],
+    ['another workflow publishes', { name: 'other.yml', text: wf('  a:\n    steps:\n      - run: gh release create v1') }],
+    ['an APK built outside build.yml', { name: 'other.yml', text: wf('  a:\n    steps:\n      - run: ./gradlew assembleDebug') }],
+    ['write at workflow level', { name: 'other.yml', text: wf('  a:\n    runs-on: x', 'on: push\npermissions: write-all\n') }],
+    // Round 2.
+    ['write-all on a job', { name: 'other.yml', text: wf('  a:\n    permissions: write-all') }],
+    ['write-all on the release job', { name: 'build.yml', text: wf('  release:\n    permissions: write-all') }],
+    ['the release job writes more than contents', { name: 'build.yml', text: wf('  release:\n    permissions:\n      contents: write\n      actions: write') }],
+    ['another job writes something other than contents', { name: 'build.yml', text: wf('  build:\n    permissions:\n      packages: write') }],
+    ['a comment after the job key', { name: 'build.yml', text: wf('  build: # x\n    permissions:\n      contents: write') }],
+    ['a quoted job key', { name: 'other.yml', text: wf('  "a":\n    steps:\n      - run: gh release create v1') }],
+    ['jobs indented by four spaces', { name: 'other.yml', text: wf('    a:\n      steps:\n        - run: gh   release create v1') }],
+    ['an APK task in other letter case', { name: 'other.yml', text: wf('  a:\n    steps:\n      - run: ./gradlew :app:AssembleRelease') }],
+  ]) {
+    assert.notDeepEqual(publishLeaks([file]), [], why);
   }
+  assert.deepEqual(publishLeaks([{ name: 'build.yml', text: wf('  release:\n    permissions:\n      contents: write\n    steps:\n      - run: gh release create v1') }]), []);
 });
 
 // Issue #86: the release key never reaches a main build. Only the signed job, which runs only for v* tags and
@@ -192,7 +321,8 @@ test('the signed job exports only the publish kind the release job reads', () =>
 
 test('the signed job runs no tests and reads no Gradle cache', () => {
   const signed = jobs(build).signed;
-  for (const test of [/node --test/, /:engine:test/, /gradlew[^\n]*\btest\b/, /check-secrets/]) {
+  // Any letter case (PR 98 review, round 2 sweep): a deny check that misses a spelling passes it.
+  for (const test of [/node --test/i, /:engine:test/i, /gradlew[^\n]*\btest\b/i, /check-secrets/i]) {
     assert.doesNotMatch(signed, test, `the signed job runs ${test}`);
   }
   assert.match(stepBlocks(signed, 'gradle/actions/setup-gradle')[0] ?? '', /^\s+cache-disabled:\s*true\s*$/m);
