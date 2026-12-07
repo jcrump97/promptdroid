@@ -82,8 +82,8 @@ jobs:
 
   # v* tags only, and only after the build job's tests passed. The one job given the release key: a fresh
   # checkout, no tests and no Gradle cache, so nothing the build job ran or wrote runs beside the key (issue #86).
-  # This gate covers only this file: a branch runs its own copy of the workflows, and repository secrets
-  # reach any workflow pushed by someone with write access. Moving the secrets into a `release`
+  # This gate covers only this file: a branch runs its own copy of the workflows, and
+  # repository secrets reach any workflow pushed by someone with write access. Moving the secrets into a `release`
   # environment limited to v* tags, with rulesets that let only their bypass list update main and push
   # v* tags, closes that (documentation/GOING_PUBLIC.md, settings 4 to 6); an account on that list still can.
   signed:

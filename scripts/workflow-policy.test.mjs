@@ -192,24 +192,75 @@ function withoutJob(text, name) {
   return { rest: [...lines.slice(0, job.at), ...lines.slice(job.end)].join('\n'), body: lines.slice(job.at + 1, job.end).join('\n') };
 }
 
+// [text] without its `jobs:` section: what every job sees (a workflow-level env, defaults, permissions), wherever
+// it is written, before `jobs:` or after it.
+function outsideJobs(text) {
+  const { lines, start, found } = parseJobs(text);
+  if (start < 0) return lines.join('\n');
+  const end = found.length ? found[found.length - 1].end : start + 1;
+  return [...lines.slice(0, start), ...lines.slice(end)].join('\n');
+}
+
+// YAML a text check can't follow, refused in every workflow (none uses it): an anchor (&name) or alias (*name),
+// which copies a block written in one job into another; an \x, \u or \U escape in a double-quoted string, which
+// can spell any key ("secr\x65ts"); and a !! tag, which can change what a key or value decodes to.
+// The text of a block scalar (`run: |`, `key: >-`) is a string to YAML, so it is checked as YAML only outside one.
+function yamlShapeProblems(name, text) {
+  const yaml = withoutBlockScalars(text);
+  const problems = [];
+  if (/(?:^|[\s[{,])[&*][^\s[\]{},&*]/m.test(yaml)) problems.push(`${name}: a YAML anchor or alias`);
+  if (/\\[xuU]/.test(yaml)) problems.push(`${name}: a \\x, \\u or \\U escape`);
+  if (/(?:^|[\s[{,])!!/m.test(yaml)) problems.push(`${name}: a YAML !! tag`);
+  return problems;
+}
+
+// [text] with every block scalar's lines blanked: the lines after a `key: |` or `key: >` (any chomping or
+// indentation indicator, then an optional comment) that are blank or indented deeper than the key itself.
+function withoutBlockScalars(text) {
+  const lines = text.split('\n');
+  let keyIndent = -1;
+  return lines.map((line) => {
+    if (keyIndent >= 0) {
+      if (line.trim() === '' || /^ */.exec(line)[0].length > keyIndent) return '';
+      keyIndent = -1;
+    }
+    if (/:\s*[|>][-+0-9]*\s*(#.*)?$/.test(line)) keyIndent = /^[\s-]*/.exec(line)[0].length;
+    return line;
+  }).join('\n');
+}
+
+// Each word `secrets` (any letter case, as GitHub's expressions ignore case) in [text] that isn't one of the two
+// allowed shapes: `secrets.NAME`, where [named] says which NAMEs may be read, or a word of prose, followed by a
+// space and a letter ("Secrets scan"). Everything else is refused whatever form it takes: a key in any quoting or
+// flow (`secrets: inherit`), an index, toJSON(secrets), a name with a space before it.
+function strayedSecrets(name, text, named) {
+  const problems = [];
+  for (const m of text.matchAll(/secrets/gi)) {
+    const after = text.slice(m.index + m[0].length);
+    const secret = /^\.([A-Za-z_][A-Za-z0-9_]*)/.exec(after);
+    if (secret ? named(secret[1]) : /^ [A-Za-z]/.test(after)) continue;
+    const line = text.slice(text.lastIndexOf('\n', m.index) + 1).split('\n')[0];
+    problems.push(`${name}: ${line.trim()}`);
+  }
+  return problems;
+}
+
 // Every place in a set of workflow files that could hand the signing secrets to something other than build.yml's
-// signed job. Fails closed: that one job is cut out, and everything else is searched as plain text in any letter
-// case (GitHub's expressions ignore case): a TH_ secret, a secret named by an expression, toJSON(secrets), and
-// `secrets: inherit`, wherever they are; and any secret read at workflow level, which every job would see.
+// signed job. An allowlist, not a list of bad spellings (PR 98 review, round 3): outside that job a `secrets` may
+// only read a secret by a name that isn't a TH_ one, inside it only read one by name, and outside `jobs:` (where
+// every job would see it) only be prose.
 function signingSecretLeaks(files) {
   const leaks = [];
   for (const { name, text: raw } of files) {
     const text = raw.replace(/\r\n/g, '\n');
-    const { start, found } = parseJobs(text);
+    const { found } = parseJobs(text);
     if (!found.length) leaks.push(`${name}: no jobs found, so it can't be checked`);
     if (name === 'build.yml' && found.filter((j) => j.name === 'signed').length > 1) leaks.push(`${name}: two jobs named signed`);
-    const rest = name === 'build.yml' ? withoutJob(text, 'signed').rest : text;
-    if (/secrets\s*(?:\.\s*th_|\[\s*['"]\s*th_)/i.test(rest)) leaks.push(`${name}: a TH_ secret outside build.yml's signed job`);
-    if (/secrets\s*\[\s*(?!['"])/i.test(text)) leaks.push(`${name}: a secret named by an expression`);
-    if (/tojson\s*\(\s*secrets\s*\)/i.test(text)) leaks.push(`${name}: toJSON(secrets)`);
-    if (/^\s*secrets\s*:\s*inherit\b/im.test(text)) leaks.push(`${name}: secrets: inherit`);
-    const top = start < 0 ? text : text.split('\n').slice(0, start).join('\n');
-    if (/\bsecrets\s*[.[]/i.test(top)) leaks.push(`${name}: a secret read at workflow level`);
+    leaks.push(...yamlShapeProblems(name, text));
+    const { rest, body } = name === 'build.yml' ? withoutJob(text, 'signed') : { rest: text, body: '' };
+    leaks.push(...strayedSecrets(name, rest, (secret) => !/^th_/i.test(secret)).map((l) => `${l} (outside build.yml's signed job)`));
+    leaks.push(...strayedSecrets(name, body, () => true).map((l) => `${l} (in the signed job)`));
+    leaks.push(...strayedSecrets(name, outsideJobs(text), () => false).map((l) => `${l} (at workflow level)`));
   }
   return leaks;
 }
@@ -264,9 +315,24 @@ test('no workflow but build.yml\'s signed job can reach a signing secret', () =>
     ['jobs indented by four spaces', { name: 'other.yml', text: wf('    other:\n      env:\n        K: ${{ secrets.TH_KEY_ALIAS }}') }],
     ['a job after build.yml\'s signed job that the parser cannot read', { name: 'build.yml', text: wf('  signed:\n    env:\n      K: ${{ secrets.TH_KEY_ALIAS }}\n  "after": # x\n    env:\n      K: ${{ secrets.TH_KEY_PASSWORD }}') }],
     ['a job named signed outside build.yml', { name: 'other.yml', text: wf('  signed:\n    env:\n      K: ${{ secrets.TH_KEY_ALIAS }}') }],
+    // Round 3: the forms the review found, and forms it didn't name, to show the allowlist covers the class.
+    ['secrets: inherit in a flow mapping', { name: 'other.yml', text: wf('  other: {uses: ./.github/workflows/build.yml, secrets: inherit}') }],
+    ['a quoted inherit', { name: 'other.yml', text: other("    uses: ./.github/workflows/build.yml\n    secrets: 'inherit'") }],
+    ['a quoted secrets key', { name: 'other.yml', text: other('    uses: ./.github/workflows/build.yml\n    "secrets": inherit') }],
+    ['a workflow-level env after jobs:', { name: 'other.yml', text: `${wf('  a:\n    runs-on: x')}env:\n  K: \${{ secrets.ANYTHING }}\n` }],
+    ['an anchor in the signed job reused by alias', { name: 'build.yml', text: wf('  signed:\n    env: &keys\n      K: ${{ secrets.TH_KEY_ALIAS }}\n  build:\n    env: *keys') }],
+    ['inherit on the line below the key', { name: 'other.yml', text: other('    uses: ./.github/workflows/build.yml\n    secrets:\n      inherit') }],
+    ['a complex key', { name: 'other.yml', text: other('    uses: ./.github/workflows/build.yml\n    ? secrets\n    : inherit') }],
+    ['the key spelled with an escape', { name: 'other.yml', text: other('    uses: ./.github/workflows/build.yml\n    "secr\\x65ts": inherit') }],
+    ['secrets passed on by name in flow, keys reordered', { name: 'other.yml', text: other('    secrets: {K: "${{ secrets.TH_KEY_ALIAS }}"}\n    uses: ./.github/workflows/build.yml') }],
+    ['a flow env at workflow level, after jobs:', { name: 'other.yml', text: `${wf('  a:\n    runs-on: x')}env: {K: "\${{ secrets.ANYTHING }}"}\n` }],
+    ['a space before the secret name', { name: 'other.yml', text: other('    env:\n      K: ${{ secrets .TH_KEY_ALIAS }}') }],
+    ['toJSON(secrets) in a run script', { name: 'other.yml', text: other('    steps:\n      - run: |\n          echo "${{ toJSON(secrets) }}"') }],
   ]) {
     assert.notDeepEqual(signingSecretLeaks([file]), [], why);
   }
+  // Prose and named non-signing secrets stay allowed, and a block scalar's text is a string, not YAML.
+  assert.deepEqual(signingSecretLeaks([{ name: 'other.yml', text: other('    steps:\n      - name: Secrets scan\n        env:\n          T: ${{ secrets.OTHER_TOKEN }}\n        run: |\n          case "$x" in *) node scripts/check-secrets.mjs ;; esac') }]), []);
   // build.yml's signed job is the one place allowed to read them, however its key is written.
   for (const key of ['signed:', 'signed: # the tag-only job', '"signed":']) {
     assert.deepEqual(signingSecretLeaks([{ name: 'build.yml', text: wf(`  ${key}\n    env:\n      K: \${{ secrets.TH_KEY_ALIAS }}\n  build:\n    runs-on: x`) }]), [], key);
