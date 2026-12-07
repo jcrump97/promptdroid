@@ -8,7 +8,7 @@ States were read through the GitHub API on December 4, 2026. "Couldn't read" mea
 
 - [x] **Git history:** every commit on every branch, tag and pull request (71 commits) holds no keystore, key file, signing backup, token, password or encoded key. The only binary file ever committed is the Gradle wrapper jar, which CI validates against Gradle's published checksums (`setup-gradle`).
 - [x] **Actions logs:** all 80 runs' logs. The signing secrets show only as `***`. (The key alias is a secret and equals the repository name, so the logs also mask `promptdroid` in paths; that is cosmetic.)
-- [x] **Artifacts and releases:** artifacts hold only the APK (`dist/*.apk`). Releases hold the signed APK of each `v*` tag and its checksum; the `main-latest` pre-release is no longer updated (issue #86).
+- [x] **Artifacts and releases:** artifacts hold only the APK and its `.sha256` (`dist/*.apk`, `dist/*.apk.sha256`). Releases hold the signed APK of each `v*` tag and its checksum; the `main-latest` pre-release is no longer updated (issue #86).
 - [x] **From now on:** `scripts/check-secrets.mjs` scans the tracked files on every build and every commit of every pull request (section 3).
 
 No secret needs rotating.
@@ -30,7 +30,7 @@ No secret needs rotating.
 - [x] **Privacy promise:** any build that asks for a permission other than `INTERNET` fails. `INTERNET` is for the opt-in snippet assistant alone (merged after this checklist was first written; `scripts/check-assistant-boundary.mjs` keeps network code inside it). The only other permission allowed is the one androidx.core declares for the app's own receivers.
 - [x] **Checksums:** every APK is published with `<apk>.sha256`, and release notes give the APK and certificate SHA-256. The release job checks the file before uploading, which catches a damaged download between jobs; it isn't tamper protection, since the checksum comes in the same artifact. The certificate pin is the tamper check.
 - [x] **Verify your download:** the README gives the fingerprint and the AppVerifier, `apksigner`, PowerShell and `sha256sum` steps; a test keeps that fingerprint equal to the pinned one.
-- [x] **No main pre-release:** since issue #86, a push to `main` publishes nothing, so no untested build is offered on the Releases page.
+- [x] **No main pre-release:** since issue #86, a push to `main` publishes nothing. The Releases page still offers two kinds of untested build, both as pre-releases and never as Latest: the frozen `main-latest` until it is deleted (setting 15), and release candidates (`v1.2.1-rc.1` tags), which are signed and built from `main` but not yet a tested release.
 - [x] **Secrets scan:** every build and every pull request commit (section 1).
 - [x] **SECURITY.md:** how to report a problem privately and which version is supported.
 
@@ -44,7 +44,7 @@ None of these were changed; each is a choice for the maintainer. In order of wha
 | 2 | Push protection | Off | Same page: turn on, so GitHub refuses a push that holds a known token |
 | 3 | Private vulnerability reporting | Off | Settings › Code security › Private vulnerability reporting: turn on. `SECURITY.md` sends reporters there; until it's on, they can only ask for a private advisory in a details-free issue |
 | 4 | Signing secrets in an environment | Repository secrets | Create an environment `release` whose deployment tags are `v*`, and move the four `TH_` secrets into it. Then the key can't reach any other ref even if a workflow is edited on a branch. It matters most because the signing gate in `build.yml` only binds the committed workflow. Needs a follow-up workflow change (`environment: release` on the signed job, which runs only for `v*` tags), offered separately; do it with settings 5 and 6 |
-| 5 | Protect release tags | No tag ruleset | New tag ruleset for `v*`: restrict creation, updates and deletion to you (bypass list). This covers the old `main-latest` tag too, which nothing moves any more (issue #86) |
+| 5 | Protect release tags | No tag ruleset | New tag ruleset for `v*`: restrict creation, updates and deletion to you (bypass list). It doesn't cover the old `main-latest` tag, which doesn't match `v*`: anyone with write access can still move or delete it. Nothing moves it any more (issue #86); setting 15 deletes it |
 | 6 | Protect `main` | No branch protection or ruleset | Settings › Rules › Rulesets › New branch ruleset for `main`: require a pull request, require the status checks `build` and `check-messages`, turn on Restrict updates (only the bypass list can update `main`, so nobody else can merge a change to the workflows), block force pushes and deletion. Leave yourself on the bypass list, since there is no second reviewer who could approve |
 | 7 | Approval for fork pull request workflows | Couldn't read | Settings › Actions › General: "Require approval for all external contributors" |
 | 8 | Default workflow permissions | Couldn't read | Same page: "Read repository contents and packages permissions", and untick "Allow GitHub Actions to create and approve pull requests". Both workflows already ask for what they need |

@@ -142,3 +142,41 @@ test('GOING_PUBLIC says the release job checks checksums, and leaves deleting ma
   assert.match(row, /pre-flight/);
   assert.match(row, /Include prereleases/);
 });
+
+// PR 98 review, round 2 (minor): the Docs column is checked on every row, not just the two #86 rows. Which docs a
+// past commit changed can't be read back cheaply (squash merges keep no per-commit file list), so every row must
+// at least have the four cells and a Docs cell that says None or names a document.
+test('every ledger row has four cells and a Docs cell', () => {
+  const rows = read('documentation/AUDIT_LEDGER.md').split(/\r?\n/).filter((l) => l.startsWith('| `'));
+  assert.ok(rows.length > 100);
+  for (const row of rows) {
+    const cells = row.split(' | ');
+    assert.equal(cells.length, 4, row.slice(0, 80));
+    const docs = cells[3].replace(/\s*\|\s*$/, '').trim();
+    assert.match(docs, /^None$|[A-Za-z_]+(\.md)?|README/, row.slice(0, 80));
+  }
+});
+
+// PR 98 review, round 2 (minor) and its sweep: release sentences in the docs that the workflow doesn't bear out.
+test('GOING_PUBLIC and the README describe the releases the workflow makes', () => {
+  const g = read('documentation/GOING_PUBLIC.md');
+  // A `v*` tag ruleset doesn't match main-latest, so it can't cover it.
+  const row5 = g.split(/\r?\n/).find((l) => l.startsWith('| 5 | Protect release tags |'));
+  assert.doesNotMatch(row5, /covers the old `main-latest` tag/);
+  assert.match(row5, /doesn't cover the old `main-latest` tag/);
+  // The Releases page still offers untested builds: the frozen main-latest and release candidates.
+  const noMain = g.split(/\r?\n/).find((l) => l.startsWith('- [x] **No main pre-release:**'));
+  assert.doesNotMatch(noMain, /no untested build is offered/);
+  assert.match(noMain, /`main-latest`/);
+  assert.match(noMain, /release candidates?/);
+  // Artifacts carry the checksums too.
+  assert.match(g, /artifacts hold only the APK and its `\.sha256`/);
+  // The Build workflow runs on pushes to main, v* tags, pull requests to main and by hand; not on other branches.
+  const workflow = read('.github/workflows/build.yml');
+  assert.match(workflow, /push:\r?\n\s+branches: \[main\]\r?\n\s+tags: \['v\*'\]\r?\n\s+pull_request:\r?\n\s+branches: \[main\]/);
+  for (const [file, text] of [['README.md', read('README.md')], ['AGENTS.md', read('AGENTS.md')]]) {
+    assert.doesNotMatch(text, /every push and pull request/i, file);
+    assert.doesNotMatch(text, /pull requests and other branches build a debug APK/, file);
+  }
+  assert.match(read('README.md'), /Every push to `main` or a `v\*` tag, and every pull request to `main`, runs the tests/);
+});
