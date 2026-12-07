@@ -148,6 +148,10 @@ test('AGENTS.md and GOING_PUBLIC state the workflow rules the policy test enforc
       assert.match(text, part, `${doc}: ${part}`);
     }
   }
+  // Round 5 (minor): the test checks that a job's permissions only read, not that they narrow the top-level ones,
+  // so neither the rule nor the test's own comment may claim more than that.
+  assert.match(rule, /a job's permissions may only read/);
+  for (const [doc, text] of [['AGENTS.md', rule], ['the policy test', policy]]) assert.doesNotMatch(text, /may only narrow/, doc);
   const proposals = g.slice(g.indexOf('## 5.'));
   assert.match(proposals, /\*\*Build provenance\*\*.*would fail `scripts\/workflow-policy\.test\.mjs`/);
   assert.match(proposals, /\*\*Dependency review\*\*.*would fail `scripts\/workflow-policy\.test\.mjs`/);

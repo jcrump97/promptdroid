@@ -165,7 +165,7 @@ const readOnly = (p) => p === 'read-all' || (isMapping(p) && Object.values(p).ev
 
 // Every place that could write to the repository, publish a release, or build or keep an APK, other than
 // build.yml's release job and build.yml itself. The real control is the token's permissions, read from the parsed
-// workflow: each workflow states them at the top, read-only; a job may only narrow them; and build.yml's release
+// workflow: each workflow states them at the top, read-only; a job's permissions may only read; and build.yml's release
 // job holds exactly `contents: write`. Behind that sit tripwires on the text of every string, which catch the
 // obvious routes but can't prove a route is closed: no gh command and no GitHub API address outside the release
 // job, and no Gradle or artifact upload outside build.yml. The action list (pinProblems) covers release actions.
