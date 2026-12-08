@@ -29,9 +29,10 @@ object BackupCodec {
     /**
      * Reads a backup. Rejects files from a newer app version and snippets with no keyword or no
      * template, so a damaged file never replaces a working library, and (unless [strictKeywords] is
-     * false, as for the library file loaded at startup) a keyword that [Keywords] refuses.
+     * false, as for the library file loaded at startup) a keyword that [Keywords] refuses. [strictKeywords] has
+     * no default, so every caller says which it is (`app-wiring.test.mjs` checks the app's callers).
      */
-    fun decode(text: String, strictKeywords: Boolean = true): Library {
+    fun decode(text: String, strictKeywords: Boolean): Library {
         val lib = try {
             json.decodeFromString(Library.serializer(), text)
         } catch (e: SerializationException) {

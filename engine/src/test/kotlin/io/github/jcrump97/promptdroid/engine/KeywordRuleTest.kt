@@ -34,7 +34,7 @@ class KeywordRuleTest {
             assertEquals(label, listOf(",ok"), csv.snippets.map { it.keyword })
             // Backup restore refuses the whole file and says why.
             try {
-                BackupCodec.decode(json(keyword))
+                BackupCodec.decode(json(keyword), strictKeywords = true)
                 fail("restored $label")
             } catch (e: BackupCodec.BackupException) {
                 assertTrue(label, e.message!!.contains("space"))

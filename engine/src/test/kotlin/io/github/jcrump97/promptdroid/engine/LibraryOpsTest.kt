@@ -108,12 +108,12 @@ class LibraryOpsTest {
 
     @Test fun backupRoundTrips() {
         val text = BackupCodec.encode(base)
-        assertEquals(base, BackupCodec.decode(text))
+        assertEquals(base, BackupCodec.decode(text, strictKeywords = true))
     }
 
     @Test fun backupIgnoresUnknownKeysAndFixesMissingFolders() {
         val json = """{"version":1,"extra":true,"folders":[],"snippets":[{"id":"x","keyword":"k","folderId":"gone","templates":["t"]}]}"""
-        val lib = BackupCodec.decode(json)
+        val lib = BackupCodec.decode(json, strictKeywords = true)
         assertNull(lib.snippets.single().folderId)
     }
 
@@ -121,7 +121,7 @@ class LibraryOpsTest {
         for (bad in listOf("not json", """{"version":99}""", """{"snippets":[{"id":"x","keyword":"","templates":["t"]}]}""",
             """{"snippets":[{"id":"x","keyword":"k","templates":[]}]}""")) {
             try {
-                BackupCodec.decode(bad)
+                BackupCodec.decode(bad, strictKeywords = true)
                 fail("accepted: $bad")
             } catch (e: BackupCodec.BackupException) {
                 // expected
@@ -167,7 +167,7 @@ class LibraryOpsTest {
     }
 
     @Test fun backupErrorsNameTheApp() {
-        for (read in listOf<(String) -> Unit>({ BackupCodec.decode(it) }, { BackupCodec.salvage(it) })) {
+        for (read in listOf<(String) -> Unit>({ BackupCodec.decode(it, strictKeywords = true) }, { BackupCodec.salvage(it) })) {
             try {
                 read("not json")
                 fail("read a file that is not JSON")

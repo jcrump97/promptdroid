@@ -132,7 +132,7 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
         scope.launch {
             try {
                 val text = withContext(Dispatchers.IO) { read(context, uri) }
-                restoring = BackupCodec.decode(text)
+                restoring = BackupCodec.decode(text, strictKeywords = true)
             } catch (e: Exception) {
                 say("Can't restore: ${e.message ?: "unreadable file"}")
             }

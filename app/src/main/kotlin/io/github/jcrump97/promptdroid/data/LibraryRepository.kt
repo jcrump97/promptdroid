@@ -93,7 +93,7 @@ object LibraryRepository {
         }
         return try {
             val lib = try {
-                BackupCodec.decode(text)
+                BackupCodec.decode(text, strictKeywords = true)
             } catch (e: BackupCodec.BackupException) {
                 if (e.newerVersion) throw e
                 val salvaged = BackupCodec.salvage(text)

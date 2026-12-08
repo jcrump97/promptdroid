@@ -71,9 +71,9 @@ class OverlayPlacementTest {
 
     @Test fun aBackupKeepsThePlacementAndAnOlderOneGetsTheDefault() {
         val lib = Library(settings = Settings(suggestionPosition = SuggestionPosition.BELOW, suggestionGapDp = 64))
-        assertEquals(lib.settings, BackupCodec.decode(BackupCodec.encode(lib)).settings)
+        assertEquals(lib.settings, BackupCodec.decode(BackupCodec.encode(lib), strictKeywords = true).settings)
         val older = """{"version":1,"folders":[],"snippets":[],"settings":{"expansionEnabled":true,"suggestionsEnabled":true,"suggestionMinChars":3}}"""
-        assertEquals(Settings(suggestionMinChars = 3), BackupCodec.decode(older).settings)
+        assertEquals(Settings(suggestionMinChars = 3), BackupCodec.decode(older, strictKeywords = true).settings)
     }
 
     @Test fun aTallerRowFromALargerFontIsPlacedByItsRealHeight() {

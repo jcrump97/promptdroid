@@ -117,3 +117,17 @@ test('the editor-open refusal tells the user to open PromptDroid, since none may
   assert.doesNotMatch(service, /Save or close the snippet open in PromptDroid first/);
   assert.ok(read('README.md').includes("while PromptDroid's editor may still be open: open PromptDroid and save or close the snippet there first."));
 });
+
+test('every library decode says whether it is strict about keywords, and only the library file is lenient', () => {
+  // Issue #93 and PR 107 review round 1: a lenient decode keeps a keyword with whitespace, so it is reserved for
+  // the library file the app loaded before (at startup, or the copy moved aside when it couldn't be read).
+  const backup = read('engine/src/main/kotlin/io/github/jcrump97/promptdroid/engine/Backup.kt');
+  assert.match(backup, /fun decode\(text: String, strictKeywords: Boolean\): Library/);
+  const calls = (file) => [...read(file).matchAll(/BackupCodec\.decode\(([^\n]*)\)/g)].map((m) => m[1]);
+  const repo = calls(`${app}/data/LibraryRepository.kt`);
+  const settings = calls(`${app}/ui/SettingsScreen.kt`);
+  assert.equal(repo.length, 2);
+  for (const args of repo) assert.match(args, /, strictKeywords = (false|true)$/);
+  assert.match(repo.find((a) => a.startsWith('bytes')), /strictKeywords = false$/);
+  assert.deepEqual(settings, ['text, strictKeywords = true']);
+});
