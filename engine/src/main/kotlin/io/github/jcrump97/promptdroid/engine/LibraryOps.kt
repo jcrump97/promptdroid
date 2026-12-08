@@ -112,7 +112,8 @@ object LibraryOps {
 
     /**
      * Merges CSV rows: a snippet with the same keyword gets the imported templates, name, folder, mode and
-     * any of enabled, word boundary and transforms the file has; anything else is added. Usage counts and
+     * any of enabled, word boundary and transforms the file has; anything else, and any keyword hyphenated on
+     * import ([ImportedSnippet.hyphenated]), is added. Usage counts and
      * ids of existing snippets are kept.
      */
     fun mergeImport(library: Library, imported: List<ImportedSnippet>, now: Long = System.currentTimeMillis()): MergeResult {
@@ -121,7 +122,8 @@ object LibraryOps {
         var updated = 0
         for (item in imported) {
             val folderId = if (item.folder.isBlank()) null else addFolder(lib, item.folder).also { lib = it.first }.second.id
-            val existing = lib.snippets.firstOrNull { it.keyword == item.keyword }
+            // A keyword given hyphens on import never replaces a snippet; a duplicate is flagged in the list instead.
+            val existing = if (item.hyphenated) null else lib.snippets.firstOrNull { it.keyword == item.keyword }
             if (existing != null) {
                 lib = upsert(
                     lib,

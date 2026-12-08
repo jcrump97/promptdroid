@@ -93,7 +93,8 @@ object LibraryRepository {
         }
         return try {
             val lib = try {
-                BackupCodec.decode(text, strictKeywords = true)
+                // The library file moved aside at startup: it keeps a keyword with whitespace, as the startup load does (#93).
+                BackupCodec.decode(text, strictKeywords = false)
             } catch (e: BackupCodec.BackupException) {
                 if (e.newerVersion) throw e
                 val salvaged = BackupCodec.salvage(text)

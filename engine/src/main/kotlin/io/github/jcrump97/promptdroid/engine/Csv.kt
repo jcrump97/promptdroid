@@ -12,6 +12,11 @@ data class ImportedSnippet(
     val enabled: Boolean? = null,
     val wordBoundary: Boolean? = null,
     val transforms: List<String>? = null,
+    /**
+     * True when [keyword] had its whitespace [Keywords.hyphenated] on import ([CsvImport.withHyphens]): such a
+     * snippet is always added, flagged as a duplicate if the keyword is taken, rather than replacing one.
+     */
+    val hyphenated: Boolean = false,
 )
 
 /**
@@ -19,7 +24,9 @@ data class ImportedSnippet(
  * the file is not a snippet CSV at all (a backup picked by mistake); [snippets] is then empty.
  * [sendRemoved] counts the snippets whose Typing Hero `{send}` was taken out, since PromptDroid has no
  * auto-send. [unconverted] counts the snippets that still hold a Typing Hero variable PromptDroid can't
- * convert yet (a custom date pattern, for example), which is typed as written.
+ * convert yet (a custom date pattern, for example), which is typed as written. [spaced] holds the snippets whose
+ * keyword has whitespace (issue #93), left out of [snippets] until the user accepts hyphens ([withHyphens]); the
+ * import is cancelled if they don't.
  */
 data class CsvImport(
     val snippets: List<ImportedSnippet>,
@@ -27,7 +34,14 @@ data class CsvImport(
     val refused: Boolean = false,
     val sendRemoved: Int = 0,
     val unconverted: Int = 0,
-)
+    val spaced: List<ImportedSnippet> = emptyList(),
+) {
+    /** [spaced] moved into [snippets], each keyword [Keywords.hyphenated] and marked [ImportedSnippet.hyphenated]. */
+    fun withHyphens(): CsvImport = copy(
+        snippets = snippets + spaced.map { it.copy(keyword = Keywords.hyphenated(it.keyword), hyphenated = true) },
+        spaced = emptyList(),
+    )
+}
 
 /**
  * CSV import and export (RFC 4180). One row per template; rows sharing a keyword become one snippet
@@ -98,7 +112,8 @@ object CsvCodec {
             val keyword = row.getOrNull(kwCol)?.trim().orEmpty()
             val template = row.getOrNull(tplCol)
             // A reserved action keyword can't be a snippet either (the editor refuses it too).
-            if (!Keywords.isValid(keyword) || template == null || Actions.isReservedKeyword(keyword)) {
+            // A keyword with whitespace is read, and held back in [CsvImport.spaced] below.
+            if (keyword.isEmpty() || template == null || Actions.isReservedKeyword(keyword)) {
                 skipped++
                 continue
             }
@@ -121,8 +136,12 @@ object CsvCodec {
                 )
             }
         }
-        val read = (if (hasHeader) rows.size - 1 else rows.size) - skipped
-        if (skipped > read) return CsvImport(emptyList(), skipped, refused = true)
+        // In a file with no keyword and template header, rows whose keyword holds whitespace count against it, as
+        // when they were skipped: a JSON backup picked by mistake reads as rows like `"version": 1`, and must still be
+        // refused, not offered hyphens. With that header it is a snippet CSV, so they wait for the offer.
+        val spacedRows = if (hasHeader) 0 else grouped.keys.filter { !Keywords.isValid(it) }.sumOf { positions[it].orEmpty().size }
+        val read = (if (hasHeader) rows.size - 1 else rows.size) - skipped - spacedRows
+        if (skipped + spacedRows > read) return CsvImport(emptyList(), skipped + spacedRows, refused = true)
         var sendRemoved = 0
         var unconverted = 0
         val snippets = grouped.values.map { s ->
@@ -144,7 +163,8 @@ object CsvCodec {
             if (translated.any { it.unconverted }) unconverted++
             s.copy(templates = translated.map { it.template })
         }
-        return CsvImport(snippets, skipped, sendRemoved = sendRemoved, unconverted = unconverted)
+        val (valid, spaced) = snippets.partition { Keywords.isValid(it.keyword) }
+        return CsvImport(valid, skipped, sendRemoved = sendRemoved, unconverted = unconverted, spaced = spaced)
     }
 
     private fun boolOf(s: String): Boolean? = when (s.trim().lowercase()) {

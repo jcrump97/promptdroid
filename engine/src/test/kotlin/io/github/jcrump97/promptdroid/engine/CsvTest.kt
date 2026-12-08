@@ -70,7 +70,9 @@ class CsvTest {
     @Test fun skipsRowsWithoutKeywordOrTemplate() {
         val r = CsvCodec.import("keyword,template\n,lonely\nhas space,x\nok\nfine,yes\ngood,1\nalso,2\n")
         assertEquals(listOf("fine", "good", "also"), r.snippets.map { it.keyword })
-        assertEquals(3, r.skippedRows)
+        // A keyword with a space isn't skipped any more: it waits for the hyphen offer (issue #93, PR 107).
+        assertEquals(2, r.skippedRows)
+        assertEquals(listOf("has space"), r.spaced.map { it.keyword })
     }
 
     @Test fun skipsRowsWithAReservedActionKeyword() {
