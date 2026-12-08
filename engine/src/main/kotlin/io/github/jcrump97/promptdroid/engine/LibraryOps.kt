@@ -113,7 +113,8 @@ object LibraryOps {
     /**
      * Merges CSV rows: a snippet with the same keyword gets the imported templates, name, folder, mode and
      * any of enabled, word boundary and transforms the file has; anything else, and any keyword hyphenated on
-     * import ([ImportedSnippet.hyphenated]), is added. Usage counts and
+     * import ([ImportedSnippet.hyphenated]), is added, unless a snippet already has that keyword and those
+     * templates, so importing the same file twice gives the same library. Usage counts and
      * ids of existing snippets are kept.
      */
     fun mergeImport(library: Library, imported: List<ImportedSnippet>, now: Long = System.currentTimeMillis()): MergeResult {
@@ -121,6 +122,9 @@ object LibraryOps {
         var added = 0
         var updated = 0
         for (item in imported) {
+            // Importing the same file again changes nothing (PR 107 review round 2, Jonathan's decision): a hyphenated
+            // keyword that a snippet already has, with the same versions, is skipped rather than added again.
+            if (item.hyphenated && lib.snippets.any { it.keyword == item.keyword && it.templates == item.templates }) continue
             val folderId = if (item.folder.isBlank()) null else addFolder(lib, item.folder).also { lib = it.first }.second.id
             // A keyword given hyphens on import never replaces a snippet; a duplicate is flagged in the list instead.
             val existing = if (item.hyphenated) null else lib.snippets.firstOrNull { it.keyword == item.keyword }

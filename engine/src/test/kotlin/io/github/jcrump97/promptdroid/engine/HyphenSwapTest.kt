@@ -89,6 +89,19 @@ class HyphenSwapTest {
         assertEquals(1, plain.updated)
     }
 
+    @Test fun importingTheSameCsvTwiceGivesTheSameLibraryAsOnce() {
+        // PR 107 review round 2, finding 2 (Jonathan's decision, 2026-12-08: skip exact duplicates).
+        val csv = "keyword,template\n\"a b\",one\n\"a b\",two\n\"c d\",x\n\",ok\",fine\n"
+        val import = { lib: Library -> LibraryOps.mergeImport(lib, CsvCodec.import(csv).withHyphens().snippets, now = 1) }
+        val once = import(Library()).library
+        val again = import(once)
+        assertEquals(once, again.library)
+        assertEquals(0, again.added)
+        // Only the same keyword with the same versions is skipped: other text under that keyword is still added.
+        val changed = CsvCodec.import("keyword,template\n\"a b\",one\n").withHyphens().snippets
+        assertEquals(1, LibraryOps.mergeImport(once, changed, now = 1).added)
+    }
+
     @Test fun theOfferListsAFewKeywordsAndCountsTheRest() {
         assertEquals("\"a␣b\" becomes \"a-b\"", Keywords.offer(listOf("a b")))
         assertEquals(

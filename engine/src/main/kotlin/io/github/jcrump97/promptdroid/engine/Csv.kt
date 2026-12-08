@@ -14,7 +14,8 @@ data class ImportedSnippet(
     val transforms: List<String>? = null,
     /**
      * True when [keyword] had its whitespace [Keywords.hyphenated] on import ([CsvImport.withHyphens]): such a
-     * snippet is always added, flagged as a duplicate if the keyword is taken, rather than replacing one.
+     * snippet is added, flagged as a duplicate if the keyword is taken, rather than replacing one, and skipped when a
+     * snippet already has that keyword and those templates.
      */
     val hyphenated: Boolean = false,
 )
