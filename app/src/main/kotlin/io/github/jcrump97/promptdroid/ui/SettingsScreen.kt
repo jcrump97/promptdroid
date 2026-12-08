@@ -405,13 +405,13 @@ private fun Toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit)
     }
 }
 
-/** Runs [work] off the main thread and reports its message, or the error, through [say]. */
 /** What restore and CSV import say when [keywords] hold whitespace; declining cancels (issue #93, PR 107). */
 private fun hyphenOffer(keywords: List<String>): String =
     "${keywords.size} ${if (keywords.size == 1) "keyword has" else "keywords have"} a space, tab or line break, " +
         "which a keyword can't have, so each run of them becomes a hyphen: ${Keywords.offer(keywords)}. " +
         "A keyword that then matches another, or blocks ,ns, is marked in the list. Cancel to change nothing."
 
+/** Runs [work] off the main thread and reports its message, or the error, through [say]. */
 private fun CoroutineScope.io(say: (String) -> Unit, work: suspend () -> String) = launch {
     val msg = try {
         withContext(Dispatchers.IO) { work() }

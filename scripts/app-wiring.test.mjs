@@ -144,3 +144,11 @@ test('restore and CSV import offer hyphens for a keyword with whitespace, and ch
     'dismissButton = { TextButton(onClick = { importOffer = null }) { Text("Cancel") } }',
   ]) assert.ok(settings.includes(line), line);
 });
+
+test('the io helper in Settings keeps its own doc comment', () => {
+  // PR 107 review round 2, finding 4: hyphenOffer was put between io and its comment.
+  const settings = read(`${app}/ui/SettingsScreen.kt`);
+  assert.match(settings, /\/\*\* Runs \[work\] off the main thread[^\n]*\*\/\r?\nprivate fun CoroutineScope\.io\(/);
+  assert.match(settings, /\*\/\r?\nprivate fun hyphenOffer\(/);
+  assert.doesNotMatch(settings, /\*\/\r?\n\/\*\*/);
+});
