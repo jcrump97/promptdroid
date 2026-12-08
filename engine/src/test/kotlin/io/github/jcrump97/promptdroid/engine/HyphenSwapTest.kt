@@ -65,9 +65,15 @@ class HyphenSwapTest {
         assertEquals(listOf(",ok", "a-b"), accepted.snippets.map { it.keyword })
         assertEquals(listOf("new", "newer"), accepted.snippets.last().templates)
         assertEquals(emptyList<ImportedSnippet>(), accepted.spaced)
-        // A snippet CSV whose keywords all have spaces is still offered, but a headerless file of them isn't one.
+        // A CSV whose keywords all have spaces is offered, with a header or without one (PR 107 review round 2).
         assertEquals(false, CsvCodec.import("keyword,template\n\"a b\",x\n\"c d\",y\n").refused)
-        assertEquals(true, CsvCodec.import("a b,x\nc d,y\n,ok,z\n").refused)
+        val headerless = CsvCodec.import("my sig,Best\n")
+        assertEquals(false, headerless.refused)
+        assertEquals(listOf("my-sig"), headerless.withHyphens().snippets.map { it.keyword })
+        // A backup picked by mistake is still refused, however its lines read as rows.
+        val backup = BackupCodec.encode(Library(snippets = listOf(snippet("x", "a b"), snippet("y", ",ok"))))
+        assertEquals(true, CsvCodec.import(backup).refused)
+        assertEquals(true, CsvCodec.import("﻿  \n" + backup).refused)
     }
 
     @Test fun anImportedKeywordThatClashesIsAddedAndFlaggedRatherThanReplacingOne() {

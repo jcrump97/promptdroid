@@ -84,6 +84,9 @@ object CsvCodec {
     fun mergedOnImport(library: Library): Set<String> = LibraryOps.duplicateKeywords(library)
 
     fun import(csv: String): CsvImport {
+        // A JSON file (a backup picked by mistake) is never a snippet CSV. Its lines would read as rows with keywords
+        // like `"version": 1`, which hold spaces and would otherwise wait for the hyphen offer (PR 107 review round 2).
+        if (csv.removePrefix("﻿").trimStart().startsWith("{")) return CsvImport(emptyList(), 0, refused = true)
         val rows = parse(csv.removePrefix("﻿")).filter { r -> r.any { it.isNotBlank() } }
         if (rows.isEmpty()) return CsvImport(emptyList(), 0)
 
@@ -136,12 +139,8 @@ object CsvCodec {
                 )
             }
         }
-        // In a file with no keyword and template header, rows whose keyword holds whitespace count against it, as
-        // when they were skipped: a JSON backup picked by mistake reads as rows like `"version": 1`, and must still be
-        // refused, not offered hyphens. With that header it is a snippet CSV, so they wait for the offer.
-        val spacedRows = if (hasHeader) 0 else grouped.keys.filter { !Keywords.isValid(it) }.sumOf { positions[it].orEmpty().size }
-        val read = (if (hasHeader) rows.size - 1 else rows.size) - skipped - spacedRows
-        if (skipped + spacedRows > read) return CsvImport(emptyList(), skipped + spacedRows, refused = true)
+        val read = (if (hasHeader) rows.size - 1 else rows.size) - skipped
+        if (skipped > read) return CsvImport(emptyList(), skipped, refused = true)
         var sendRemoved = 0
         var unconverted = 0
         val snippets = grouped.values.map { s ->
