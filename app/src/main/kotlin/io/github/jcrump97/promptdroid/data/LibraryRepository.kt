@@ -93,7 +93,8 @@ object LibraryRepository {
         }
         return try {
             val lib = try {
-                BackupCodec.decode(text)
+                // The library file moved aside at startup: it keeps a keyword with whitespace, as the startup load does (#93).
+                BackupCodec.decode(text, strictKeywords = false)
             } catch (e: BackupCodec.BackupException) {
                 if (e.newerVersion) throw e
                 val salvaged = BackupCodec.salvage(text)
@@ -156,7 +157,9 @@ object LibraryRepository {
             return moveAside()
         }
         return try {
-            BackupCodec.decode(bytes.toString(Charsets.UTF_8))
+            // Not strict about keywords (issue #93): a snippet whose keyword holds whitespace, restored before
+            // that was refused, stays in the library; the editor asks for a new keyword before saving it again.
+            BackupCodec.decode(bytes.toString(Charsets.UTF_8), strictKeywords = false)
         } catch (e: Exception) {
             // Log only the error type: parser messages quote the file, which holds the user's snippets.
             Log.e(TAG, "Library file unreadable (${e.javaClass.simpleName}); moved aside")

@@ -117,3 +117,38 @@ test('the editor-open refusal tells the user to open PromptDroid, since none may
   assert.doesNotMatch(service, /Save or close the snippet open in PromptDroid first/);
   assert.ok(read('README.md').includes("while PromptDroid's editor may still be open: open PromptDroid and save or close the snippet there first."));
 });
+
+test('every library decode says whether it is strict about keywords, and only the library file is lenient', () => {
+  // Issue #93 and PR 107 review round 1: a lenient decode keeps a keyword with whitespace, so it is reserved for
+  // the library file the app loaded before (at startup, or the copy moved aside when it couldn't be read).
+  const backup = read('engine/src/main/kotlin/io/github/jcrump97/promptdroid/engine/Backup.kt');
+  assert.match(backup, /fun decode\(text: String, strictKeywords: Boolean\): Library/);
+  const calls = (file) => [...read(file).matchAll(/BackupCodec\.decode\(([^\n]*)\)/g)].map((m) => m[1]);
+  const repo = calls(`${app}/data/LibraryRepository.kt`);
+  const settings = calls(`${app}/ui/SettingsScreen.kt`);
+  // Both reads of the library file (at startup, and its copy moved aside when unreadable) keep what it holds.
+  assert.deepEqual([...repo].sort(), ['bytes.toString(Charsets.UTF_8), strictKeywords = false', 'text, strictKeywords = false'].sort());
+  assert.deepEqual(settings, ['text, strictKeywords = true']);
+});
+
+test('restore and CSV import offer hyphens for a keyword with whitespace, and change nothing if declined', () => {
+  // PR 107 review round 1, finding 1 (Jonathan's decision): no refusal of the app's own backup, and no silent change.
+  const settings = read(`${app}/ui/SettingsScreen.kt`);
+  assert.match(settings, /catch \(e: BackupCodec\.SpacedKeywordsException\) \{\s*restoringSpaced = e\.keywords\s*restoring = e\.library/);
+  for (const line of [
+    'LibraryRepository.replace(if (restoringSpaced.isEmpty()) backupLib else Keywords.withHyphens(backupLib))',
+    'parsed.spaced.isNotEmpty() -> importOffer = parsed',
+    'importParsed(parsed.withHyphens())',
+    // Declining either offer only closes it.
+    'dismissButton = { TextButton(onClick = { restoring = null }) { Text("Cancel") } }',
+    'dismissButton = { TextButton(onClick = { importOffer = null }) { Text("Cancel") } }',
+  ]) assert.ok(settings.includes(line), line);
+});
+
+test('the io helper in Settings keeps its own doc comment', () => {
+  // PR 107 review round 2, finding 4: hyphenOffer was put between io and its comment.
+  const settings = read(`${app}/ui/SettingsScreen.kt`);
+  assert.match(settings, /\/\*\* Runs \[work\] off the main thread[^\n]*\*\/\r?\nprivate fun CoroutineScope\.io\(/);
+  assert.match(settings, /\*\/\r?\nprivate fun hyphenOffer\(/);
+  assert.doesNotMatch(settings, /\*\/\r?\n\/\*\*/);
+});

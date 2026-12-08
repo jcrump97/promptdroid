@@ -55,7 +55,7 @@ object LibraryOps {
      * expands while the longer one is being typed, so the longer one can't be typed. Expansion fires for any
      * keyword that ends at the cursor, so a keyword inside another one clashes too, not only one at its
      * start. Typing is checked with the matcher itself, so case and "only after a space" work as when
-     * typing: each keyword is typed as stored, after a space.
+     * typing: each keyword is typed as stored, after a space (and a short one holding whitespace after that whitespace too).
      */
     fun keywordClashes(library: Library, edited: Snippet, excludeId: String?): List<String> {
         if (edited.keyword.isEmpty()) return emptyList()
@@ -74,9 +74,10 @@ object LibraryOps {
     /**
      * True when [snippet] keeps a built-in action from running: it is keyed like the action (`,ns`),
      * which [KeywordIndex] leaves out so it never expands and can't be made new, though a library
-     * saved before the action existed or restored from a backup can hold one; or it expands while the
+     * saved before the action existed or restored from a backup can hold one, or a kept keyword with the action
+     * keyword after whitespace in it ([holdsActionAfterWhitespace]); or it expands while the
      * action's keyword is typed, before it is complete. That is checked with the matcher itself, as
-     * [keywordClashes] does, by typing each action keyword after a space in every case that runs it
+     * [keywordClashes] does, by typing each action keyword after a space (and after a kept keyword's own whitespace) in every case that runs it
      * ([Actions.caseForms]): so `,n` and `,` clash, and so does `n`, since the comma before it counts
      * as a word boundary, and a case-sensitive `,N` or `N`, which expands as `,NS` is typed; while
      * `ns` and `s` wait for the action (see [KeywordIndex.match]).
@@ -84,26 +85,52 @@ object LibraryOps {
     fun clashesWithAction(snippet: Snippet): Boolean {
         if (Actions.isReservedKeyword(snippet.keyword)) return true
         if (snippet.keyword.isEmpty()) return false
+        if (holdsActionAfterWhitespace(snippet.keyword)) return true
         val index = KeywordIndex(listOf(snippet))
         return Actions.all.any { action ->
-            Actions.caseForms(action).any { form ->
-                val typed = " $form"
-                (2 until typed.length).any { cursor -> index.match(typed, cursor) != null }
-            }
+            Actions.caseForms(action).any { form -> firesBeforeDone(index, typedBefore(snippet), form) }
         }
     }
 
+    /**
+     * True when [keyword], one with whitespace kept by the startup load (issue #93), holds an action keyword right
+     * after whitespace, in any case (`go ,ns`, `x ,ns y`): typing it reaches the action keyword after whitespace,
+     * where [KeywordIndex] lets no snippet end, and whitespace after it runs the action, so it never expands.
+     */
+    private fun holdsActionAfterWhitespace(keyword: String): Boolean = Actions.all.any { action ->
+        var at = keyword.indexOf(action.keyword, ignoreCase = true)
+        while (at >= 0) {
+            if (at > 0 && keyword[at - 1].isWhitespace()) return@any true
+            at = keyword.indexOf(action.keyword, at + 1, ignoreCase = true)
+        }
+        false
+    }
+
     /** True when [short] expands somewhere while [long]'s keyword is typed, before it is complete. */
-    private fun cutsOff(short: Snippet, long: Snippet): Boolean {
-        if (short.keyword.length >= long.keyword.length) return false
-        val index = KeywordIndex(listOf(short))
-        val typed = " " + long.keyword
-        return (short.keyword.length until long.keyword.length).any { length -> index.match(typed, length + 1) != null }
+    private fun cutsOff(short: Snippet, long: Snippet): Boolean =
+        firesBeforeDone(KeywordIndex(listOf(short)), typedBefore(short), long.keyword)
+
+    /**
+     * What the clash checks type before a keyword: a space, and for a keyword holding whitespace, which only
+     * the library file loaded at startup can still have (issue #93), also everything in it up to and including
+     * its last whitespace, since it expands once what is typed ends with it, so after that whitespace.
+     */
+    private fun typedBefore(snippet: Snippet): List<String> {
+        val last = snippet.keyword.indexOfLast { it.isWhitespace() }
+        return if (last < 0) listOf(" ") else listOf(" ", " " + snippet.keyword.substring(0, last + 1))
+    }
+
+    /** True when [index] expands somewhere while [word] is typed after one of [before], before it is complete. */
+    private fun firesBeforeDone(index: KeywordIndex, before: List<String>, word: String): Boolean = before.any { lead ->
+        val typed = lead + word
+        (lead.length + 1 until typed.length).any { cursor -> index.match(typed, cursor) != null }
     }
 
     /**
      * Merges CSV rows: a snippet with the same keyword gets the imported templates, name, folder, mode and
-     * any of enabled, word boundary and transforms the file has; anything else is added. Usage counts and
+     * any of enabled, word boundary and transforms the file has; anything else, and any keyword hyphenated on
+     * import ([ImportedSnippet.hyphenated]), is added, unless a snippet already has that keyword and those
+     * templates, so importing the same file twice gives the same library. Usage counts and
      * ids of existing snippets are kept.
      */
     fun mergeImport(library: Library, imported: List<ImportedSnippet>, now: Long = System.currentTimeMillis()): MergeResult {
@@ -111,8 +138,12 @@ object LibraryOps {
         var added = 0
         var updated = 0
         for (item in imported) {
+            // Importing the same file again changes nothing (PR 107 review round 2, Jonathan's decision): a hyphenated
+            // keyword that a snippet already has, with the same versions, is skipped rather than added again.
+            if (item.hyphenated && lib.snippets.any { it.keyword == item.keyword && it.templates == item.templates }) continue
             val folderId = if (item.folder.isBlank()) null else addFolder(lib, item.folder).also { lib = it.first }.second.id
-            val existing = lib.snippets.firstOrNull { it.keyword == item.keyword }
+            // A keyword given hyphens on import never replaces a snippet; a duplicate is flagged in the list instead.
+            val existing = if (item.hyphenated) null else lib.snippets.firstOrNull { it.keyword == item.keyword }
             if (existing != null) {
                 lib = upsert(
                     lib,

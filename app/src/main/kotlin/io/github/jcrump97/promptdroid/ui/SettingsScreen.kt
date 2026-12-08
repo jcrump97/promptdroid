@@ -54,7 +54,9 @@ import io.github.jcrump97.promptdroid.assistant.assistantSummary
 import io.github.jcrump97.promptdroid.data.LibraryRepository
 import io.github.jcrump97.promptdroid.engine.BackupCodec
 import io.github.jcrump97.promptdroid.engine.CsvCodec
+import io.github.jcrump97.promptdroid.engine.CsvImport
 import io.github.jcrump97.promptdroid.engine.Folder
+import io.github.jcrump97.promptdroid.engine.Keywords
 import io.github.jcrump97.promptdroid.engine.Library
 import io.github.jcrump97.promptdroid.engine.LibraryOps
 import io.github.jcrump97.promptdroid.engine.OverlayPlacement
@@ -77,6 +79,10 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
     var renaming by remember { mutableStateOf<Folder?>(null) }
     var deleting by remember { mutableStateOf<Folder?>(null) }
     var restoring by remember { mutableStateOf<Library?>(null) }
+    // Keywords in the backup being restored that hold whitespace, restored with hyphens if the user agrees (issue #93).
+    var restoringSpaced by remember { mutableStateOf<List<String>>(emptyList()) }
+    // A CSV whose keywords hold whitespace waits here until the user accepts hyphens or cancels (issue #93).
+    var importOffer by remember { mutableStateOf<CsvImport?>(null) }
 
     fun say(msg: String) = scope.launch { snackbar.showSnackbar(msg) }
 
@@ -94,29 +100,40 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
             }
         }
     }
+    fun importParsed(parsed: CsvImport): String {
+        var added = 0
+        var updated = 0
+        LibraryRepository.update { l ->
+            LibraryOps.mergeImport(l, parsed.snippets).also { added = it.added; updated = it.updated }.library
+        }
+        return buildString {
+            append("Added $added, updated $updated")
+            if (parsed.skippedRows > 0) append(", skipped ${parsed.skippedRows} rows")
+            if (parsed.sendRemoved > 0) {
+                append(". Removed auto-send from ${parsed.sendRemoved} ")
+                append(if (parsed.sendRemoved == 1) "snippet" else "snippets")
+                append(", which PromptDroid doesn't do yet")
+            }
+            if (parsed.unconverted > 0) {
+                append(". ${parsed.unconverted} ")
+                append(if (parsed.unconverted == 1) "snippet has" else "snippets have")
+                append(" Typing Hero variables PromptDroid can't convert yet, so they're typed as written")
+            }
+        }
+    }
     val importCsv = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        scope.io({ say(it) }) {
-            val parsed = CsvCodec.import(read(context, uri))
-            if (parsed.refused) return@io "That file doesn't look like a snippet CSV, so nothing was imported."
-            var added = 0
-            var updated = 0
-            LibraryRepository.update { l ->
-                LibraryOps.mergeImport(l, parsed.snippets).also { added = it.added; updated = it.updated }.library
+        scope.launch {
+            val parsed = try {
+                withContext(Dispatchers.IO) { CsvCodec.import(read(context, uri)) }
+            } catch (e: Exception) {
+                say("Failed: ${e.message ?: e.javaClass.simpleName}")
+                return@launch
             }
-            buildString {
-                append("Added $added, updated $updated")
-                if (parsed.skippedRows > 0) append(", skipped ${parsed.skippedRows} rows")
-                if (parsed.sendRemoved > 0) {
-                    append(". Removed auto-send from ${parsed.sendRemoved} ")
-                    append(if (parsed.sendRemoved == 1) "snippet" else "snippets")
-                    append(", which PromptDroid doesn't do yet")
-                }
-                if (parsed.unconverted > 0) {
-                    append(". ${parsed.unconverted} ")
-                    append(if (parsed.unconverted == 1) "snippet has" else "snippets have")
-                    append(" Typing Hero variables PromptDroid can't convert yet, so they're typed as written")
-                }
+            when {
+                parsed.refused -> say("That file doesn't look like a snippet CSV, so nothing was imported.")
+                parsed.spaced.isNotEmpty() -> importOffer = parsed
+                else -> scope.io({ say(it) }) { importParsed(parsed) }
             }
         }
     }
@@ -132,7 +149,11 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
         scope.launch {
             try {
                 val text = withContext(Dispatchers.IO) { read(context, uri) }
-                restoring = BackupCodec.decode(text)
+                restoringSpaced = emptyList()
+                restoring = BackupCodec.decode(text, strictKeywords = true)
+            } catch (e: BackupCodec.SpacedKeywordsException) {
+                restoringSpaced = e.keywords
+                restoring = e.library
             } catch (e: Exception) {
                 say("Can't restore: ${e.message ?: "unreadable file"}")
             }
@@ -310,16 +331,34 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
             onDismissRequest = { restoring = null },
             title = { Text("Restore backup?") },
             text = {
-                Text("This replaces your ${lib.snippets.size} snippets with the ${backupLib.snippets.size} in the backup.")
+                Text(
+                    "This replaces your ${lib.snippets.size} snippets with the ${backupLib.snippets.size} in the backup." +
+                        if (restoringSpaced.isEmpty()) "" else "\n\n" + hyphenOffer(restoringSpaced),
+                )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    LibraryRepository.replace(backupLib)
+                    // Only offered keywords change: the backup was read strictly, so any with whitespace are in restoringSpaced.
+                    LibraryRepository.replace(if (restoringSpaced.isEmpty()) backupLib else Keywords.withHyphens(backupLib))
                     restoring = null
                     say("Restored ${backupLib.snippets.size} snippets")
-                }) { Text("Replace") }
+                }) { Text(if (restoringSpaced.isEmpty()) "Replace" else "Use hyphens and replace") }
             },
             dismissButton = { TextButton(onClick = { restoring = null }) { Text("Cancel") } },
+        )
+    }
+    importOffer?.let { parsed ->
+        AlertDialog(
+            onDismissRequest = { importOffer = null },
+            title = { Text("Import CSV?") },
+            text = { Text(hyphenOffer(parsed.spaced.map { it.keyword })) },
+            confirmButton = {
+                TextButton(onClick = {
+                    importOffer = null
+                    scope.io({ say(it) }) { importParsed(parsed.withHyphens()) }
+                }) { Text("Use hyphens and import") }
+            },
+            dismissButton = { TextButton(onClick = { importOffer = null }) { Text("Cancel") } },
         )
     }
 }
@@ -365,6 +404,12 @@ private fun Toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit)
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
+
+/** What restore and CSV import say when [keywords] hold whitespace; declining cancels (issue #93, PR 107). */
+private fun hyphenOffer(keywords: List<String>): String =
+    "${keywords.size} ${if (keywords.size == 1) "keyword has" else "keywords have"} a space, tab or line break, " +
+        "which a keyword can't have, so each run of them becomes a hyphen: ${Keywords.offer(keywords)}. " +
+        "A keyword that then matches another, or blocks ,ns, is marked in the list. Cancel to change nothing."
 
 /** Runs [work] off the main thread and reports its message, or the error, through [say]. */
 private fun CoroutineScope.io(say: (String) -> Unit, work: suspend () -> String) = launch {
