@@ -74,7 +74,8 @@ object LibraryOps {
     /**
      * True when [snippet] keeps a built-in action from running: it is keyed like the action (`,ns`),
      * which [KeywordIndex] leaves out so it never expands and can't be made new, though a library
-     * saved before the action existed or restored from a backup can hold one; or it expands while the
+     * saved before the action existed or restored from a backup can hold one, or a kept keyword with the action
+     * keyword after whitespace in it ([holdsActionAfterWhitespace]); or it expands while the
      * action's keyword is typed, before it is complete. That is checked with the matcher itself, as
      * [keywordClashes] does, by typing each action keyword after a space (and after a kept keyword's own whitespace) in every case that runs it
      * ([Actions.caseForms]): so `,n` and `,` clash, and so does `n`, since the comma before it counts
@@ -84,10 +85,25 @@ object LibraryOps {
     fun clashesWithAction(snippet: Snippet): Boolean {
         if (Actions.isReservedKeyword(snippet.keyword)) return true
         if (snippet.keyword.isEmpty()) return false
+        if (holdsActionAfterWhitespace(snippet.keyword)) return true
         val index = KeywordIndex(listOf(snippet))
         return Actions.all.any { action ->
             Actions.caseForms(action).any { form -> firesBeforeDone(index, typedBefore(snippet), form) }
         }
+    }
+
+    /**
+     * True when [keyword], one with whitespace kept by the startup load (issue #93), holds an action keyword right
+     * after whitespace, in any case (`go ,ns`, `x ,ns y`): typing it reaches the action keyword after whitespace,
+     * where [KeywordIndex] lets no snippet end, and whitespace after it runs the action, so it never expands.
+     */
+    private fun holdsActionAfterWhitespace(keyword: String): Boolean = Actions.all.any { action ->
+        var at = keyword.indexOf(action.keyword, ignoreCase = true)
+        while (at >= 0) {
+            if (at > 0 && keyword[at - 1].isWhitespace()) return@any true
+            at = keyword.indexOf(action.keyword, at + 1, ignoreCase = true)
+        }
+        false
     }
 
     /** True when [short] expands somewhere while [long]'s keyword is typed, before it is complete. */

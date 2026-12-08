@@ -39,6 +39,21 @@ class KeptKeywordClashTest {
         }
     }
 
+    @Test fun aKeptKeywordHoldingNsAfterWhitespaceIsMarked() {
+        // PR 107 review round 2, finding 3: typing `go ,ns` reaches `,ns` after whitespace, which the keyword index
+        // never lets a snippet end on, and a space after it runs the action, so the snippet never expands.
+        for (ws in whitespace) {
+            val ends = "go$ws,ns"
+            assertEquals(label(ends), null, KeywordIndex(listOf(snippet(ends))).match(" $ends"))
+            for (keyword in listOf(ends, "x$ws,ns${ws}y", "go$ws,NS")) {
+                assertEquals(label(keyword), true, LibraryOps.clashesWithAction(snippet(keyword)))
+            }
+        }
+        // Without whitespace before it, `,ns` is just part of the keyword (`x,ns` is fine).
+        assertFalse(LibraryOps.clashesWithAction(snippet("x,ns")))
+        assertFalse(LibraryOps.clashesWithAction(snippet("a b,nsx")))
+    }
+
     @Test fun aKeptKeywordThatCutsOffAnotherIsAClash() {
         for (ws in whitespace) {
             val short = "$ws,n"
