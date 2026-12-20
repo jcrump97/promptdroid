@@ -411,3 +411,63 @@ test('AGENTS.md runs phone tests after merge and caps review rounds by tier', ()
   assert.match(caps, /T1 gets at most 1 review round, T2 at most 3 and T3 at most 5/);
   assert.match(caps, /At the cap with a blocking finding still open, the session stops and asks the maintainer; it never merges/);
 });
+
+// The suite's part of ASSISTANT.md, from its heading to the end of the file.
+const suite = () => {
+  const a = read('documentation/ASSISTANT.md');
+  const start = a.indexOf('\n# Prompt assistant suite (planned)');
+  assert.ok(start > 0, 'ASSISTANT.md has the Prompt assistant suite part');
+  return a.slice(start);
+};
+const section = (text, heading) => {
+  const m = new RegExp(`^## ${heading.replace(/[()]/g, '\\$&')}\\s*$`, 'm').exec(text);
+  assert.ok(m, `ASSISTANT.md has "## ${heading}"`);
+  const rest = text.slice(m.index + m[0].length);
+  const next = /^#{1,2} /m.exec(rest);
+  return next ? rest.slice(0, next.index) : rest;
+};
+
+test('ASSISTANT.md states the suite spec: every section PR 0 owes, with the rules each later PR is checked against', () => {
+  const s = suite();
+  for (const h of ['Goal, limits and done-when', 'Decisions this spec follows', 'Chat', 'Tools', 'Permissions',
+    'Approvals and plans', 'History and context', 'Retention', 'Outside endpoints',
+    'Testing approach and done-when test map', 'What only a device can check (suite)']) section(s, h);
+  // The done-when, in the maintainer's words, and its clarification.
+  assert.ok(s.includes('The agent should not be able to bypass approval in anyway. It can see the list of snippets but never the contents unless approved by a standing permission or by a user approval.'));
+  assert.ok(s.includes('"Visible folders only"'));
+  // Thirteen numbered rules under Permissions, in order.
+  const rules = [...section(s, 'Permissions').matchAll(/^(\d+)\. \*\*/gm)].map((m) => Number(m[1]));
+  assert.deepEqual(rules, Array.from({ length: 13 }, (_, i) => i + 1));
+  const perms = section(s, 'Permissions');
+  assert.match(perms, /\*\*Prompts in no folder are always Hidden\*\*; there is no global-defaults setting/);
+  assert.match(perms, /Visible, Read = Ask each time, Create, Change and Delete = Not allowed/);
+  assert.match(perms, /saves switched off and marked AI-created/);
+  assert.match(perms, /never `useCount`, `nextIndex` or `updatedAt`/);
+  const tools = section(s, 'Tools');
+  for (const t of ['list_prompts', 'search_prompts', 'read_prompt', 'create_prompt', 'edit_prompt', 'delete_prompt']) {
+    assert.ok(tools.includes(`| \`${t}\` |`), t);
+  }
+  assert.match(tools, /there is no JSON fallback/);
+  for (const tok of ['<|im_start|>', '<|endoftext|>', '<function=', '</parameter>', '<tool_response>']) assert.ok(tools.includes(tok), tok);
+  assert.match(section(s, 'Approvals and plans'), /\*\*Deletes always need their own yes,\*\* even inside an approved plan/);
+  assert.match(section(s, 'Chat'), /read timeout of up to 300 s \(the one-shot editor keeps 120 s\)/);
+  const retention = section(s, 'Retention');
+  assert.match(retention, /the last 20 prompts, each purged after 30 days/);
+  assert.match(retention, /\| Skills \|.*\| Backups yes, CSV no\. A skill arriving by restore or damaged-file recovery starts disabled/);
+});
+
+test('ASSISTANT.md maps every done-when clause to the tests that prove it', () => {
+  const map = section(suite(), 'Testing approach and done-when test map');
+  for (const layer of ['1. Hand-written decision table', '2. Engine unit tests', '3. CI boundary check',
+    '4. App-to-engine seam check', '5. Live red-team harness', '6. Phone tests']) assert.ok(map.includes(`| ${layer} |`), layer);
+  const clauses = ['"an AI conversation"', '"able to read"', '"change, and apply changes to prompts"', '"create new prompts"',
+    '"delete existing prompts"', '"Permissions should be configurable on a per folder basis"',
+    '"should not be able to bypass approval in anyway"',
+    '"can see the list ... but never the contents unless approved by a standing permission or by a user approval"',
+    '"Visible folders only"'];
+  for (const c of clauses) {
+    const row = map.split(/\r?\n/).find((l) => l.startsWith(`| ${c} |`));
+    assert.ok(row, c);
+    assert.match(row.split(' | ')[1], /`\w+Test`/, `${c} names a test`);
+  }
+});

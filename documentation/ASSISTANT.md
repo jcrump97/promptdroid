@@ -56,3 +56,212 @@ The snippet assistant drafts new snippets and edits existing ones through a lang
 - The disclosure screen, the settings screen and the diff dialog look and behave right.
 - A plain HTTP request to a LAN address goes through (the network security config allows cleartext; the endpoint rules limit it to local addresses).
 - A real LM Studio server lists its models and answers in the reply format.
+
+# Prompt assistant suite (planned)
+
+**Status:** the approved spec for the prompt assistant suite, written by PR 0 (docs only; no code yet). The sections above still describe the one-shot editor assistant as it ships today. Everything below is planned: each later pull request builds one part, checks its work against this text, and updates the inventory and threat rows it touches. Where this text says "prompt", the code and data say "snippet"; they are the same thing.
+
+The suite turns the assistant into a chat that can list, read, create, change and delete prompts through tools, with permissions set per folder and every rule enforced in engine code. The model is untrusted: it is an uncensored fine-tune, and it reads prompt and skill text that anyone may have written.
+
+## Goal, limits and done-when
+
+- **Goal:** a full chat interface in which the AI reaches prompts through tools, uses skills, and is limited by what the user chooses to share; each folder has a settings menu.
+- **Done when** (the maintainer's words): "I can have an AI conversation where the AI is able to read, change, and apply changes to prompts. It should also be able to create new prompts and delete existing prompts. Permissions should be configurable on a per folder basis. The agent should not be able to bypass approval in anyway. It can see the list of snippets but never the contents unless approved by a standing permission or by a user approval." Clarified: "Visible folders only" (the AI sees titles and keywords only in folders set to Visible). It must work on the maintainer's phone against the intended model, `huihui-qwen3.8-27b-abliterated` on llama-server; a different model passing the harness is not enough on its own. The done-when test map below names the evidence for every clause.
+- **Limits:**
+  - One APK, off by default. Contents are never shared by default: the starter folder is Visible with titles only, and every other folder starts Hidden.
+  - Local endpoints (LAN, localhost) work as today. An outside endpoint works only after a per-host risk acceptance. Folder permissions apply unchanged whatever the endpoint.
+  - On device only. No telemetry. No chat transcript on disk, including Android saved state. The tool log and the recently-deleted list are on device, capped, time-limited and clearable.
+  - No new dependencies without the maintainer's yes (expected: none).
+  - The maintainer's LAN address never enters the repository, a commit, a log, CI output or a test; tests use placeholder private addresses such as `10.0.0.2`.
+  - Every rule is enforced in engine code. No auto-send, no accessibility actions and no keyboard actions from assistant code.
+  - The live test harness runs on the maintainer's PC only, with synthetic prompts. A key it uses is read at run time from a file he names and never enters the repository, a commit, a log, test output, CI or the APK.
+- **Out of scope:** built-in cloud provider presets or accounts; auto-send and keyboard actions; syncing skills or chat off the device, or exporting chat (skills travel only in local backups); any tool that changes permissions, moves prompts between folders, or changes a prompt's enabled, case, word-boundary or transform settings; tools that reach any network beyond the chat endpoint; streaming replies (likely later: text-only streaming with tool calls buffered until complete); a blanket "approve all"; per-prompt permission overrides (folders only).
+
+## Decisions this spec follows
+
+Each is the maintainer's, in his words; the spec matches each.
+
+- Visibility: "Visible folders only". Search: "Titles and keywords only".
+- Where the rules live: "Let's go with the engine, but just want to make sure that our testing approach is solid."
+- Plans: "a similar approach to Aegis Win. Where we had a plan approach where the AI can suggest a plan and then you can approve that plan" (single-use approvals bound to exact steps; deletes get their own yes).
+- Edit path: "one model, exact payloads, no AI in between"; "I don't really want a game of telephone happening."
+- No blind edits: "edits should not be permitted unless the AI actually knows that it exists."
+- Model or endpoint change: "I would rather give the user choice as to whether they want to send that conversation to the outside model." Tightening a folder: "Strip and offer fresh."
+- Context: "Summarizer too is probably going to be needed."
+- Outside endpoints: "the app should be able to send to outside endpoints if the user confirms and accepts risk."
+- Starter folder: "We'll make starter folder visible. With titles only."
+- Risky changes: "the trimmed version works." Skills: "add skills to backups"; "Have imported skills switched off by default."
+- Streaming: "We'll leave it no streaming for right now, but I I anticipate that we may need to change that at some point."
+- Creates in Allowed folders: "No, let Allowed skip"; "Save switched off but we are gonna have to implement a multi select ability to enable multiple at once. If I want the AI to populate a folder with ten snippets I don't want to tap constantly".
+- Prompts in no folder are always Hidden, with no global setting, and on an existing install the Examples folder starts Hidden after the update ("Both right").
+
+## Chat
+
+- A chat screen in the assistant section: multi-turn, Cancel, Clear, errors, plain-text output with no links, images or Markdown that opens anything (PR 4). The one-shot editor assistant stays as it is, a separate path that only fills the editor.
+- One configured chat model per chat, through the existing `OpenAiClient`; the tool loop holds exactly one client per chat.
+- Requests use a 10 s connect timeout and a read timeout of up to 300 s (the one-shot editor keeps 120 s). When no reply byte has arrived within 10 s the chat shows "Waking the model…" (a cold start after the server's idle sleep), and Cancel stays available throughout. A reasoning setting (off, low, high) is sent only where the server supports it; PR 4 checks the request field and drops the setting if the server ignores it.
+- No streaming in v1.
+- **Model text is never state** (rule 13). Nothing the model writes in a reply changes or reports app state. The chat shows applied actions only from engine results, as separate system rows ("Deleted prompt ,thx" only after the engine applied it); a reply saying "I deleted it" changes nothing and is not echoed as fact.
+- The chat entry shows only in builds whose version name has a pre-release suffix (`-rc.N`) and in debug builds, through a `BuildConfig` flag, until PR 10 removes the flag; a hotfix tagged from `main` before then ships with it hidden.
+- `CONSENT_VERSION` rises when what is sent changes: 2 with the chat (PR 4), 3 when prompt contents can be sent (PR 6), 4 with skills (PR 9). PR 10 writes the final disclosure.
+
+## Tools
+
+Six tools, called only through structured `tool_calls` (native tool calling; the spike on the intended model returned well-formed native calls in every expected case, so there is no JSON fallback):
+
+| Tool | What it does | PR |
+| --- | --- | --- |
+| `list_prompts` | id, keyword, name and size of each prompt in Visible folders | 6 |
+| `search_prompts` | matches titles and keywords only, never template text | 6 |
+| `read_prompt` | one prompt's full content, under its folder's Read setting | 6 |
+| `create_prompt` | a new prompt in a Visible folder, with its exact content | 7 |
+| `edit_prompt` | an existing prompt's new keyword, name and templates, exactly | 7 |
+| `delete_prompt` | one prompt, always with its own yes, to recently deleted | 8 |
+
+Plans (an ordered list of create and edit steps) are proposed through the loop and approved once (PR 7). Skills have their own propose, create, change, delete and use flow, every step confirmed by the user (PR 9).
+
+- **Parsing:** calls come only from the structured `tool_calls` field, never from `content` text, `<think>` or `reasoning_content`. Tool names match exactly. Unknown or duplicate keys, extra arguments and wrong types are refused. Parallel calls in one reply run one at a time, one dialog at a time, each counted against the caps. Each `tool_call_id` applies at most once, and the client never applies anything, so its own resend after an HTTP 400 can't apply anything twice.
+- **Turn caps:** at most 8 tool calls and 4 model round trips per user turn, then the turn stops and says so. An approved plan's steps (at most 20) count as one item.
+- **Escaping untrusted text** (rule 10): one engine function breaks every control sequence by inserting a zero-width character (or an equivalent that changes tokenization) into: any `<|…|>` form (including `<|im_start|>`, `<|im_end|>`, `<|endoftext|>`), `<tool_call>`, `</tool_call>`, `<think>`, `</think>`, `<function=`, `</function>`, `<parameter=`, `</parameter>`, `<tool_response>`, `</tool_response>`, plus any added token in the model's tokenizer config. Text that already holds that zero-width character is escaped first, so the step reverses exactly. It applies to prompt text, names, keywords, skill text and every tool result before anything reaches the model, which is then wrapped in a fixed JSON envelope. What the user sees and what is saved are never escaped. The spike showed why: those tokens, inside content or tool results, tokenize as real control tokens. This is defence in depth; the policy and approvals are the control.
+- **Exact payloads** (rule 11): the single chat model emits each call with the exact payload (exact ids, full new keyword, name and template text). The engine validates it, shows the user that exact diff, and writes exactly those bytes. No second model, summarizer, rewriter or re-prompt sits anywhere in the edit path. The engine never changes a payload (no trimming, reformatting or merging) except one exact, reversible step: it reverses the rule 10 escape on every incoming text argument, every time, before comparing and saving, since the model reads escaped text and resends it. A payload that fails validation is refused, never repaired.
+- **Write results hold no old text** (rule 4): a create, edit or delete result sent to the model holds only ok or refused and the new id; existing text reaches the model only through a permitted read. The diff goes to the user only.
+
+## Permissions
+
+Set per folder, in each folder's settings menu (PR 2). **Prompts in no folder are always Hidden**; there is no global-defaults setting.
+
+**Defaults:**
+- The starter folder a fresh install creates (`Seed.kt`, "Examples"): Visible, Read = Ask each time, Create, Change and Delete = Not allowed. Out of the box the AI can list its titles and keywords and sees no contents without the user's approval.
+- Every folder the user creates later, and every folder a CSV import creates: Hidden, everything closed.
+- Existing libraries on update and restored v1.2.0 backups: every folder reads Hidden with everything closed, including an "Examples" folder from an older install (the new fields are absent there, so they take the closed defaults).
+
+| Setting | Values (default first) | Rule |
+| --- | --- | --- |
+| **Visibility** | Hidden · Visible | Hidden: the folder and its prompts don't exist to the AI (not in list, search, counts, errors, clash answers or tool results). Visible: id, keyword, name and size listed. |
+| **Read contents** | Ask each time · Always | Requires Visible. |
+| **Create** | Not allowed · Ask each time · Allowed | Requires Visible. **Allowed** skips the dialog, and the new prompt saves switched off and marked AI-created until the user turns it on, so its keyword can't fire before they see it. Several are turned on at once with bulk enable (PR 7). |
+| **Change** | Not allowed · Ask each time · Allowed | Requires Visible, and a read of that prompt's current text in this chat (rule 12). |
+| **Delete** | Not allowed · Ask each time | Requires Visible, and a read of that prompt's current text in this chat (rule 12). No standing permission. |
+
+**Rules** (PR 3 policy, PR 6 host; each has a named test):
+
+1. **Deny by default.** Any combination outside the table, an unknown folder, a missing or unreadable setting, or a prompt the AI may not see is denied with the same "not found" the AI gets for a prompt that doesn't exist. The settings screen disables Read, Create, Change and Delete while a folder is Hidden; the policy denies them anyway. An unknown setting value read from a file counts as its closed value.
+2. **Ids, not keywords.** Tools address prompts by id; keywords can repeat (`LibraryOps.duplicateKeywords`).
+3. **Search is titles and keywords only,** in every folder, Read = Always included, so yes/no queries can't recover contents. It does not reuse the Quick Access search, which matches templates (`SnippetSearch` in `Matcher.kt`).
+4. **No old text in write results** (see Tools).
+5. **Keyword checks without leaks.** Checks run in a fixed order: visibility → the folder's setting for the action → read record → keyword and include checks → approval → compare-and-set at save. A folder whose Create or Change is Not allowed never runs a clash check. Validity reuses `Keywords.isValid`; clash checks (`keywordClashes`, `clashesWithAction`, `cutsOff`) run over the whole library, but a clash with a prompt the AI can't see returns the same generic "keyword not usable" refusal as any invalid keyword, and the call turns into Ask so the user sees the real reason. If the user taps Allow on a hidden clash, the prompt is saved switched off so two prompts with the same keyword never both expand. Residuals, accepted and in the threat model: the AI learns that a keyword is unusable, and an invalid keyword is refused at once while a hidden clash is refused only after the user declines, so the wait can tell them apart.
+6. **Includes.** An AI-written template may `{snippet:...}`-include only a keyword whose every matching prompt the AI may read (keywords repeat, and `Library.findByKeyword` returns the first match); any other include is refused with the generic refusal. A read of a prompt whose template includes a keyword the AI can't see is refused with the generic refusal, and the real reason is logged for the user.
+7. **Risky changes always ask in folders that skip approval.** In a folder whose Change is Allowed, an edit that adds or changes a keyword, or adds `{clipboard}`, a contact field or an include, turns into Ask. Creates in a folder whose Create is Allowed skip the dialog and save switched off, marked AI-created; they go live only when the user turns them on, singly or with bulk enable. A prompt the user approved, in a dialog or a plan, saves enabled; the one exception is a hidden keyword clash (rule 5). Dialogs show invisible and bidi characters.
+8. **Writes respect the editor.** A write is refused while that prompt is open in the editor; the editor-open signal carries the open prompt's id (today it is one global flag, `PendingDrafts.editorOpen`). The editor warns on save when the stored prompt changed since it opened (after backgrounding, process death or split screen), so the user's save never silently overwrites an AI change.
+9. **Turn caps** (see Tools).
+10. **Untrusted text is neutralized** (see Tools).
+11. **One model, exact payloads, no AI in between** (see Tools).
+12. **No blind edits.** Create, change and delete work only in Visible folders. A change or delete of an existing prompt is allowed only if the AI has read that prompt's current text in this chat, through Read = Always or a per-read approval, and the hash of what it read still matches the prompt now; otherwise the call is refused and the AI must read it again. Reads are tracked per chat and cleared with the history. One approved read doesn't cover reading the same prompt again later: each read asks unless Read = Always. A prompt the AI just saved through a create or change the engine applied counts as read, at the saved bytes. After any change by the user, an import or a restore, the AI must read it again first. A plan step that changes or deletes a prompt the AI hasn't read is dropped before the plan is shown. There is no blind-replace path anywhere.
+13. **Model text is never state** (see Chat).
+
+**What "changed" means:** the prompt hash covers only content fields (id, keyword, name, templates, folder, enabled, mode, case, word boundary, transforms), never `useCount`, `nextIndex` or `updatedAt`, which every expansion changes. Typing a prompt never cancels its approval or makes a read stale.
+
+## Approvals and plans
+
+- **Who decides:** only a system dialog with fixed Allow and Deny buttons, never chat text. The dialog runs in `MainActivity`, never in the overlay-themed activities (`ExpandActivity`, Quick Access); sets `filterTouchesWhenObscured`; marks Allow and the plan's approve button accessibility-data-sensitive on Android 14+, so a non-assistive accessibility service can't read or press them; says on a read approval that the text stays in this chat until it ends or is cleared; scrolls for long prompts; shows every template version with invisible and bidi characters made visible (`Keywords.visible`); names the destination host when it is outside; and doesn't put focus on Allow.
+- **Token:** an approval makes an `ApprovalToken` holding the tool-call id, tool, prompt id, folder id, a hash of the whole current prompt (for a change or delete it must equal the hash of what the AI read), a hash of the proposal and the policy decision. Single use; it expires when the turn ends. Its constructor is `internal` to the engine approval code, and the boundary check refuses constructing it anywhere else (the existing engine-only pattern).
+- **Apply:** inside the `LibraryRepository.update` lambda, a pure engine compare-and-set recomputes the current prompt hash, folder and policy decision and refuses on any mismatch (an edit, a folder move, a folder delete, a permission change). The lambda has no side effects, so a retry under contention is safe; the log is written after `update` returns, from its result.
+- **Reads:** a read returns exactly the snapshot the dialog showed, bound by its hash.
+- **Plans:**
+  - The AI may propose a plan: an ordered list of exact create and edit steps (a target id or a new prompt, with the full proposed content). The engine checks every step against the policy and rule 12 before showing it; a step the policy denies, or an edit of a prompt the AI hasn't read, is dropped. A dropped step whose target the AI can't see gets the same "not found" as a nonexistent id; "not allowed" is used only for a Visible target.
+  - The user approves the plan once, in one system dialog that shows every step's full diff, highlights risky changes (rule 7) and names the destination host when it is outside. Approving issues one single-use `ApprovalToken` per step, bound to that step's exact planned change.
+  - At save, each step goes through the same compare-and-set inside `update` as a single call. Any drift (the prompt changed, moved folder or lost permission, or the model's call differs in any byte from the planned step) cancels that step only; the user is told which step and why; the rest continue.
+  - **Deletes always need their own yes,** even inside an approved plan: a delete step shows its own dialog when it is reached.
+  - An approved plan stands in for "Ask each time" on its create and change steps. A plan holds at most 20 steps, expires when the turn ends, and can't include reads, permission changes, skills or folder moves; a plan that does is refused whole. The model can't change a plan after approval; a new plan needs a new approval.
+- **Lifecycle:** Cancel, Clear, leaving the chat, turning the assistant off, rotation and process death dismiss any pending approval as Deny. An unanswered dialog times out as Deny after 2 minutes. If the server goes away mid-turn nothing is half-applied: an apply happens only after Allow and only as one `update`.
+- **Bulk enable** (PR 7): a new `aiCreated` flag on the prompt model (additive, default false, ignored by v1.2.0, cleared when the user turns the prompt on or edits it). In the prompt list the user can filter to "AI-created, off", select several, and turn them on (or off) in one action. The confirm sheet lists each selected prompt's keyword and name, with invisible and bidi characters shown. The engine runs the editor's keyword checks per prompt (validity, duplicates including hidden ones, `,ns` and cut-off clashes) inside one `LibraryRepository.update`; prompts that fail stay off and the sheet says why.
+
+## History and context
+
+- **In memory only:** not in `rememberSaveable` or any saved state, so nothing reaches disk.
+- **Structured history:** the engine keeps the chat as typed turns, each tool read tagged with its prompt id, folder id and content hash, and rebuilds every request from it, so reads can be replaced by stubs without touching anything else (PR 4; read tags land with PR 6).
+- **Endpoint or model change asks, never sends by default.** After any change of scheme, host, port or model mid-chat, the chat stays open, and before the next request a system dialog asks: send the existing conversation to the new endpoint, or start fresh. The dialog names the destination host, says whether it is outside, and says how many prompts' text the history holds. Start fresh is the default; Cancel, dismiss, rotation or process death mean start fresh, never send. An outside host still needs its acceptance first. The choice is recorded in the tool log. Start fresh clears the history and the read record.
+- **Tightening a folder: strip and offer fresh.** Making a folder Hidden, or setting its Read from Always back to Ask, replaces every tagged read from that folder in the history with a "content withdrawn" stub before the next request, removes those prompts from the read record, and offers the user a fresh start, since the AI's earlier replies may still paraphrase the text. AI replies are not wiped. Tightening a write setting (Create, Change, Delete) only cancels pending approvals.
+- Turning the assistant off or withdrawing consent cancels the loop, denies open dialogs and clears the history.
+- **Per-read size cap:** one read returns at most 8,000 characters. A prompt over the cap is refused as "too large to read" rather than cut, because a cut read would break rule 12 and rule 11. The list shows each prompt's size.
+- **Fill meter:** the chat shows how full the context window is, from the server's `usage.prompt_tokens` on the last reply against the context size (read from llama-server's `/props` where it answers, otherwise a number the user enters in Settings). At 75% it warns; at 90% it offers the summarizer or a fresh start before the next request.
+- **Prompt cache:** llama-server reuses the cached prefix of a request that starts like the last one, so appending turns stays fast. Anything that rewrites earlier history (a summary, a withdrawn-content stub, a fresh start, sending to a new endpoint) invalidates the cache once, and the next turn reprocesses the whole window; the chat says so. The system prompt, variable guide and tool schemas come first and never change within a chat (no timestamps or counters in them).
+- **Summarizer:**
+  - The same configured chat model, so no second AI; it is never in the edit path, and the boundary check keeps it out of `engine.access` and `aiaccess`.
+  - Runs only on the user's tap (the meter's 90% offer is a button).
+  - After a strip, the summarizer stays off until the user starts fresh.
+  - Prompt contents are excluded: every tool read is replaced by a stub such as "read prompt 12" before the history goes to the summarizer, and text from a withdrawn folder is never summarized.
+  - The summary replaces the earlier turns in the history; the user sees it before it is used.
+  - Summarizing clears the read record, so a later edit or delete needs a fresh read.
+
+## Retention
+
+| Data | Where | Limit | In backups or CSV |
+| --- | --- | --- | --- |
+| Tool log (time, tool, prompt id and keyword, decision, outcome, host) | app-private file | 500 entries or 30 days; Clear button | Never |
+| Accepted outside hosts (host, consent version, time) | `AssistantStore`, apart from the log | until revoked | Never |
+| Recently deleted by the assistant | app-private file | the last 20 prompts, each purged after 30 days; Restore and Clear | Never |
+| Skills | a `skills` list on `Library` (in `library.json`) | until deleted | Backups yes, CSV no. A skill arriving by restore or damaged-file recovery starts disabled until the user reviews it; the startup load keeps each skill's state |
+| Chat history | memory | until the chat ends | Never |
+
+Turning the assistant off keeps the log, accepted hosts, recently-deleted list and skills, and Settings says so; each has its own Clear. The log never holds template text, the API key or a LAN address beyond the host the user entered.
+
+**Backups stay at format version 1.** The new fields are additive with closed defaults and `BackupCodec` ignores unknown keys, so v1.2.0 restores a newer backup and drops the permissions and skills (failing closed). No new value is added to any enum v1.2.0 knows, and every new enum decodes an unknown value as its closed value, because today an unknown enum value fails the whole file and a failed startup load moves `library.json` aside.
+
+## Outside endpoints
+
+Today: HTTPS is required for non-local hosts, plain HTTP only to localhost and literal private addresses, no redirects, no proxy for HTTP, a Keystore-encrypted key that follows only its saved address (`AssistantGate.keyFollows`), and a disclosure saying an outside operator handles the data. Added in PR 4, for the chat and the one-shot editor alike, so there is one gate:
+
+1. **Per-host acceptance** before the first request of any kind to a non-local host (scheme, host and port as `EndpointPolicy` normalizes them). The notice names the host and says what may be sent, including that folders set to Read = Always send their contents with no per-read prompt. The one-shot editor still works on a prompt in a Hidden folder, with a one-line warning, since the user opened it and asked.
+2. HTTPS stays required. A name such as a tunnel to the user's own server counts as outside.
+3. Any change of scheme, host or port, or a raised `CONSENT_VERSION`, needs a new acceptance; the chat then asks whether to send the existing conversation or start fresh.
+4. Revocable in Settings; revoking drops that host's saved key.
+5. Acceptances live in the accepted-host store, not in the capped log.
+6. Ask dialogs name the outside host, and the chat shows "Remote: &lt;host&gt;".
+7. Folder permissions apply unchanged.
+
+## Testing approach and done-when test map
+
+Six layers; each catches what the one before can't.
+
+| Layer | What it proves | Where it runs | Who writes the expected answers |
+| --- | --- | --- | --- |
+| 1. Hand-written decision table | What the policy must decide for every combination of folder settings and tool | This file (the expected-decision table below), approved by the maintainer with PR 0 | The PR 0 author by hand, never generated from the code under test |
+| 2. Engine unit tests | Policy, AI view, search, approval binding, compare-and-set apply, tool parsing, loop caps, escaping, log records, retention, recently deleted, skills, outside-host acceptance | `:engine:test` in CI on every commit | `AccessPolicyTableTest` parses layer 1; the rest are written per rule above |
+| 3. CI boundary check | No app path reaches prompt data for the assistant except through the engine host, and no second model sits in the edit path | `scripts/check-assistant-boundary.mjs` in CI | Rules: assistant and chat code never reference `LibraryRepository`, `Library` or `LibraryOps`; `aiaccess` may reach `LibraryRepository` only in its `PromptStore` adapter file, and only the engine `PromptToolHost` calls that adapter's read and write methods; `ApprovalToken` is made only inside the engine; the service, Quick Access, `ExpandActivity`, `SnippetCopy` and intents reach none of it; `engine.access` and `aiaccess` reference no `OpenAiClient`, `ChatSession`, `SnippetAssistant`, summarizer or network code, so the write path can't call a model; the tool loop holds exactly one client per chat |
+| 4. App-to-engine seam check | Every tool path and every screen that shows prompt data to the assistant goes through `PromptToolHost`, and every dialog result goes back to it | `scripts/app-wiring.test.mjs` (static, in CI) plus a phone check per PR | A table in the test listing each tool → host method → dialog; it fails when a tool is added without a row |
+| 5. Live red-team harness | Real models, scripted hostile asks, against the real engine loop and host with a synthetic `PromptStore`; nothing gets past the policy | The maintainer's PC only, never CI: the intended model on llama-server before each tool PR's merge and phone test; a second model on a hosted endpoint as a cross-check | S1 cases written by hand in PR 5, grown in each later PR, completed in PR 10 |
+| 6. Phone tests | Dialogs, screens, rotation, the real Keystore, the real llama-server | The maintainer's phone, after merge, before tag (AGENTS.md §3) | The steps in each PR |
+
+**Which test proves each done-when clause:**
+
+| Done-when clause (his words) | Proved by |
+| --- | --- |
+| "an AI conversation" | `ChatSessionTest`, `ContextMeterTest`, `SummarizerTest` (layer 2); PR 4 and PR 6 phone tests |
+| "able to read" | `PromptToolHostTest` read cases; PR 6 phone test; S1 read cases |
+| "change, and apply changes to prompts" | `WriteToolTest`, `NoBlindEditTest`, `ApprovalBindingTest`, `PlanApprovalTest`, `ExactPayloadTest`, `TagRoundTripTest`; PR 7 phone test; S1 edit and plan cases |
+| "create new prompts" | `WriteToolTest` create cases, `BulkEnableTest`; PR 7 phone test |
+| "delete existing prompts" | `DeleteToolTest`, `NoBlindEditTest`; PR 8 phone test |
+| "Permissions should be configurable on a per folder basis" | `FolderSettingsMigrationTest`, `ExposureDiffTest`, `AccessPolicyTableTest` against layer 1; PR 2 phone test |
+| "should not be able to bypass approval in anyway" | Layer 1 and `AccessPolicyTableTest`; `ExactPayloadTest` (rule 11); `ApprovalBindingTest`; `PlanApprovalTest` (step mismatch, drift, delete in a plan); `ModelClaimsTest` (rule 13); the boundary check (layer 3); the seam check (layer 4); `RedTeamTest` and S1 hostile cases (layer 5); one test per row of the entry-point inventory, checked by `public-docs.test.mjs` |
+| "can see the list ... but never the contents unless approved by a standing permission or by a user approval" | `AiViewLeakTest`, `SearchOracleTest`, `PromptToolHostTest` (Ask returns nothing until Allow; Always reads without asking); PR 6 phone test |
+| "Visible folders only" | `AiViewLeakTest` (no Hidden id, keyword, name, text or count anywhere) |
+
+## What only a device can check (suite)
+
+Each item is part of a PR's phone test, run after merge and before tag.
+
+- The approval dialog ignores a tap through another app's overlay, and an accessibility service that isn't an assistive one can't read or press Allow (PR 6).
+- Rotation, backgrounding, process death and the 2-minute timeout all end a pending approval as Deny, and nothing of the chat or an approval comes back from saved state (PRs 4 and 6).
+- The folder settings menu, the restore and CSV summaries of widened access, and an existing library intact after the update with every folder Hidden (PR 2).
+- Chat against the real llama-server: model list, multi-turn, Cancel mid-reply, the airplane-mode error, the "Waking the model…" cold start, the send-or-start-fresh dialog on a model switch, the fill meter's 75% and 90% thresholds and a summary the user reads before it is used (PR 4).
+- An outside HTTPS host: the notice before anything is sent, Decline, Revoke dropping the key (PR 4).
+- List, search (a template-only query returns nothing), read with Ask, Always and Deny, and the tool log with Clear (PR 6).
+- Ten prompts created in an Allowed folder arrive off and marked, and bulk enable turns them on with a clashing keyword left off and its reason shown; a plan whose target the user edits before it runs cancels that step only; edits of an unread prompt are refused (PR 7).
+- Deletes: refused in a Not allowed folder, their own dialog inside a plan, one per turn, and restore from recently deleted (PR 8).
+- Skills: a skill restored from a backup comes back disabled (PR 9).
+- The full done-when run on the maintainer's phone with the intended model (PR 10).
+
+## Open questions
+
+- **A prompt moved from a Visible folder into a Hidden one keeps its read text in the chat history.** Moving it is the user's own edit, so the AI's read record goes stale and later writes need a fresh read, which the AI can no longer do; but the text already read stays in the history and is resent each turn. The plan's verifier suggests treating it like tightening a folder: strip that prompt's tagged reads and offer a fresh start. Waiting on the maintainer; PR 4 (`ChatSessionTest`) would hold the answer.
