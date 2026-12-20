@@ -471,3 +471,28 @@ test('ASSISTANT.md maps every done-when clause to the tests that prove it', () =
     assert.match(row.split(' | ')[1], /`\w+Test`/, `${c} names a test`);
   }
 });
+
+// Rows of the Markdown table under a suite heading, as arrays of trimmed cells (header and rule left out).
+const tableRows = (text) => text.split(/\r?\n/).filter((l) => l.startsWith('| ') && !/^\| ---/.test(l)).slice(1)
+  .map((l) => l.replace(/^\|\s*|\s*\|\s*$/g, '').split(' | ').map((c) => c.trim()));
+
+test('ASSISTANT.md lists every entry point with its control, its test and PR, and its phone check', () => {
+  const inv = section(suite(), 'Entry-point inventory');
+  const rows = tableRows(inv);
+  assert.equal(rows.length, 30);
+  assert.deepEqual(rows.map((r) => r[0]), rows.map((_, i) => `E${i + 1}`), 'rows run E1, E2, ... with no gap');
+  for (const [id, entry, changes, control, tests, phone] of rows) {
+    assert.ok(entry && changes && control, `${id} names the entry point, what it may change and its control`);
+    assert.match(tests, /`\w+Test`|`[\w-]+\.test\.mjs`/, `${id} names a test`);
+    assert.match(tests, /\((?:\d+(?:, )?|exists|through the tools in \d+|grown in \d+)+/, `${id} says which PR adds its test`);
+    assert.match(phone, /^(?:PR \d+|none: )/, `${id} names a phone check, or says why there is none`);
+  }
+  // The entry points the plan named, each present.
+  for (const e of ['Tool calls', 'Approved plans', 'Skill proposals', 'Restore or recovery bringing skills', 'Chat input',
+    'Restore backup', 'Damaged-file recovery', 'CSV import', 'Folder delete', 'Editor save', 'Accessibility service',
+    'Recently-deleted restore', 'Bulk enable', 'Outside-host acceptance', 'One-shot editor assistant', 'Backup export',
+    'CSV export', 'Folder rename', 'App start load', 'Starter library', 'Folder settings menu',
+    'Endpoint or model change mid-chat', 'Summarizer', 'Tool log screen', 'Lifecycle events']) {
+    assert.ok(rows.some((r) => r[1].startsWith(e)), e);
+  }
+});
