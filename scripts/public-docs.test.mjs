@@ -568,3 +568,13 @@ test('ASSISTANT.md has the hand-written expected-decision table, in a shape PR 3
   assert.match(row('C5')[9], /^ALLOW; no dialog; saved switched off and marked AI-created/);
   assert.match(row('C3')[9], /saved enabled/);
 });
+
+test('ARCHITECTURE.md names the packages the suite plans, and keeps the write path out of the model', () => {
+  const bullet = read('documentation/ARCHITECTURE.md').split(/\r?\n/).find((l) => l.startsWith('- **Planned for the prompt assistant suite**'));
+  assert.ok(bullet, 'ARCHITECTURE.md has the planned-packages bullet');
+  assert.match(bullet, /`engine\.access`, a pure-Kotlin engine package/);
+  assert.match(bullet, /`app\/\.\.\.\/aiaccess\/`, a thin app adapter/);
+  assert.match(bullet, /called only through `PromptToolHost`/);
+  assert.match(bullet, /no network, model or logging code/);
+  assert.match(bullet, /not built yet/);
+});
