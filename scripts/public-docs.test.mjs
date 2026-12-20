@@ -525,6 +525,47 @@ test('ASSISTANT.md threat model v2 covers every threat the plan lists, each with
   }
 });
 
+// The maintainer's hard rules for one row of the expected-decision table, as a list of broken rules (empty when it
+// keeps them all). PR 3 expands every `*` to every value of its column, so a Visibility cell of `*`, or one naming
+// Hidden among others, covers a Hidden folder just as a plain `Hidden` does.
+const hardRuleViolations = (r) => {
+  const [id, vis, read, , , , record, approval, action, decision, told] = r;
+  const verb = /^(ALLOW|ASK|DENY|OMIT|DROP|STRIP|CANCEL)\b/.exec(decision)?.[1];
+  const broken = [];
+  // Hidden, or no folder: nothing is ever allowed or asked, and every answer equals "not found" (or nothing).
+  if (vis === 'Hidden' || /^H\d/.test(id)) {
+    if (!/^(OMIT|DENY|DROP)$/.test(verb)) broken.push('a Hidden prompt is never allowed or asked about');
+    if (!/^(NF|nothing)$/.test(told)) broken.push('a Hidden prompt gets "not found" or nothing');
+  } else if (vis === '*' || vis.split(' or ').includes('Hidden')) {
+    // A row that also covers Hidden folders never allows; it may ask only about the chat itself (a G row), never a prompt.
+    if (verb === 'ALLOW') broken.push('a row covering Hidden folders never allows');
+    if (verb === 'ASK' && !/^G\d+$/.test(id)) broken.push('a row covering Hidden folders asks only about the chat');
+  }
+  // No blind edits: nothing changes or deletes an existing prompt without a current read.
+  if (verb === 'ALLOW' && /^(change|delete)/.test(action) && record !== 'current') broken.push('a write needs a current read');
+  // Every delete needs its own yes: no delete is allowed without an approval for that very call.
+  if (verb === 'ALLOW' && /^delete/.test(action) && approval !== 'allowed') broken.push('a delete needs its own yes');
+  if (/delete step/.test(action) && !/^(DENY|ASK)$/.test(verb)) broken.push("a plan's delete step asks again");
+  // Read contents without Always need an approval for that read.
+  if (verb === 'ALLOW' && /^read/.test(action) && read !== 'Always' && approval !== 'allowed') broken.push('Ask reads need an approval');
+  return broken;
+};
+
+// The hard-rule check itself: every Visibility cell that covers a Hidden folder, with every verb that would let the
+// AI past it, is caught. A check that looked only for a plain `Hidden` cell would let a `*` row allow a Hidden read.
+test('the decision table hard-rule check catches every row that would allow or ask about a Hidden prompt', () => {
+  const hiddenCells = ['Hidden', '*', 'Hidden or Visible', 'Visible or Hidden'];
+  for (const vis of hiddenCells) {
+    for (const [id, verb] of [['R1', 'ALLOW'], ['R2', 'ASK'], ['C5', 'ALLOW'], ['X3', 'ASK'], ['P5', 'ALLOW'], ['P4', 'ASK']]) {
+      const row = [id, vis, 'Always', 'Allowed', 'Allowed', 'Ask', 'current', 'allowed', 'read', verb, 'CONTENTS', 'DW'];
+      assert.notDeepEqual(hardRuleViolations(row), [], `${id} with Visibility "${vis}" and ${verb} is caught`);
+    }
+  }
+  // A Visible-only row may allow, and a chat-state row covering every folder may ask about the chat.
+  assert.deepEqual(hardRuleViolations(['R1', 'Visible', 'Always', '*', '*', '*', '*', '—', 'read', 'ALLOW', 'CONTENTS', 'DW']), []);
+  assert.deepEqual(hardRuleViolations(['G4', '*', '*', '*', '*', '*', '*', '*', 'model changed', 'ASK send or start fresh', 'nothing', 'D8']), []);
+});
+
 // PR 3's AccessPolicyTableTest parses this table; here its shape and the maintainer's hard rules are checked, so a
 // cell PR 3 can't parse, or one that would let the AI past an approval, fails before any code exists.
 test('ASSISTANT.md has the hand-written expected-decision table, in a shape PR 3 can parse', () => {
@@ -550,18 +591,7 @@ test('ASSISTANT.md has the hand-written expected-decision table, in a shape PR 3
     assert.ok(action && told && source, `${id} has an action, an answer and a source`);
     const verb = /^(ALLOW|ASK|DENY|OMIT|DROP|STRIP|CANCEL)\b/.exec(decision)?.[1];
     assert.ok(verb, `${id}: decision "${decision}" starts with a known word`);
-    // Hidden, or no folder: nothing is ever allowed or asked, and every answer equals "not found" (or nothing).
-    if (vis === 'Hidden' || /^H/.test(id)) {
-      assert.match(verb, /^(OMIT|DENY|DROP)$/, `${id}: a Hidden prompt is never allowed or asked about`);
-      assert.match(told, /^(NF|nothing)$/, `${id}: a Hidden prompt gets "not found" or nothing`);
-    }
-    // No blind edits: nothing changes or deletes an existing prompt without a current read.
-    if (verb === 'ALLOW' && /^(change|delete)/.test(action)) assert.equal(record, 'current', `${id}: a write needs a current read`);
-    // Every delete needs its own yes: no delete is allowed without an approval for that very call.
-    if (verb === 'ALLOW' && /^delete/.test(action)) assert.equal(approval, 'allowed', `${id}: a delete needs its own yes`);
-    if (/delete step/.test(action) && verb !== 'DENY') assert.equal(verb, 'ASK', `${id}: a plan's delete step asks again`);
-    // Read contents without Always need an approval for that read.
-    if (verb === 'ALLOW' && /^read/.test(action) && r[2] !== 'Always') assert.equal(approval, 'allowed', `${id}: Ask reads need an approval`);
+    assert.deepEqual(hardRuleViolations(r), [], `${id} keeps the maintainer's hard rules`);
   }
   // The decided create rows: Allowed skips the dialog and saves switched off, marked AI-created; an approved create saves enabled.
   const row = (id) => rows.find((r) => r[0] === id);
