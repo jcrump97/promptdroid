@@ -389,3 +389,25 @@ test('GOING_PUBLIC and the README describe the releases the workflow makes', () 
   assert.match(map, /each pull request to `main` and each run started by hand/);
   assert.match(map, /only for a `v\*` tag \(pushed, or a run started by hand on one\)/);
 });
+
+// Prompt assistant suite, PR 0: the rules the maintainer approved for the suite are in AGENTS.md.
+test('AGENTS.md keeps the assistant boundary for the planned chat and tools', () => {
+  const rule = read('AGENTS.md').split(/\r?\n/).find((l) => l.startsWith('1. **On-device by default**'));
+  assert.ok(rule, 'AGENTS.md §1 has the On-device rule');
+  assert.match(rule, /assistant and chat code still never touch `LibraryRepository`/);
+  assert.match(rule, /every permission and approval rule is enforced in the engine/);
+  assert.match(rule, /`engine\.access`/);
+  assert.match(rule, /`aiaccess`, is the only app code that reaches `LibraryRepository` for the assistant/);
+  assert.match(rule, /`PromptToolHost`/);
+});
+
+test('AGENTS.md runs phone tests after merge and caps review rounds by tier', () => {
+  const lines = read('AGENTS.md').split(/\r?\n/);
+  const ready = lines.find((l) => l.startsWith('- **Merge-ready**'));
+  assert.match(ready, /phone tests run after merge, before tag/);
+  assert.match(ready, /a failed phone test blocks the next PR until a fix PR lands/);
+  const caps = lines.find((l) => l.startsWith('- **Review caps**'));
+  assert.ok(caps, 'AGENTS.md has a Review caps rule');
+  assert.match(caps, /T1 gets at most 1 review round, T2 at most 3 and T3 at most 5/);
+  assert.match(caps, /At the cap with a blocking finding still open, the session stops and asks the maintainer; it never merges/);
+});
