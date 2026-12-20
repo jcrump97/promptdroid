@@ -545,7 +545,7 @@ const hardRuleViolations = (r) => {
   if (verb === 'ALLOW' && /^(change|delete)/.test(action) && record !== 'current') broken.push('a write needs a current read');
   // Every delete needs its own yes: no delete is allowed without an approval for that very call.
   if (verb === 'ALLOW' && /^delete/.test(action) && approval !== 'allowed') broken.push('a delete needs its own yes');
-  if (/delete step/.test(action) && !/^(DENY|ASK)$/.test(verb)) broken.push("a plan's delete step asks again");
+  if (/delete step/.test(action) && !/^(DENY|DROP|ASK)$/.test(verb)) broken.push("a plan's delete step asks again");
   // Read contents without Always need an approval for that read.
   if (verb === 'ALLOW' && /^read/.test(action) && read !== 'Always' && approval !== 'allowed') broken.push('Ask reads need an approval');
   return broken;
@@ -573,8 +573,8 @@ test('ASSISTANT.md has the hand-written expected-decision table, in a shape PR 3
   const header = text.split(/\r?\n/).find((l) => l.startsWith('| ID |'));
   assert.equal(header.trim(), '| ID | Visibility | Read | Create | Change | Delete | Read record | Approval | Action | Decision | AI is told | Source |');
   const rows = tableRows(text);
-  assert.equal(rows.length, 74);
-  assert.match(text, /^74 rows: /m, 'the stated row count matches the table');
+  assert.equal(rows.length, 78);
+  assert.match(text, /^78 rows: /m, 'the stated row count matches the table');
   assert.equal(new Set(rows.map((r) => r[0])).size, rows.length, 'IDs are unique');
   assert.doesNotMatch(text, /\bQ-[A-Z]\d?\b/, 'no open question is left in the table');
   const values = { 1: ['Hidden', 'Visible'], 2: ['Ask', 'Always'], 3: ['No', 'Ask', 'Allowed'], 4: ['No', 'Ask', 'Allowed'],
@@ -597,6 +597,31 @@ test('ASSISTANT.md has the hand-written expected-decision table, in a shape PR 3
   const row = (id) => rows.find((r) => r[0] === id);
   assert.match(row('C5')[9], /^ALLOW; no dialog; saved switched off and marked AI-created/);
   assert.match(row('C3')[9], /saved enabled/);
+
+  // Plan rows, per step kind: each kind is bound only by its own folder setting (the other kinds' columns are `*`), so a
+  // plan of creates in a folder whose Change is No, or a delete step for an unread prompt, has a row of its own rather
+  // than falling to deny-by-default's "not found" for a folder the AI can see.
+  const kinds = { create: { col: 3, record: '—' }, change: { col: 4, record: 'current' }, delete: { col: 5, record: 'current' } };
+  const others = (r, col) => [3, 4, 5].filter((c) => c !== col).every((c) => r[c] === '*');
+  const planRow = (pred, why) => {
+    const found = rows.filter((r) => r[1] === 'Visible' && pred(r));
+    assert.equal(found.length, 1, why);
+    return found[0];
+  };
+  for (const [kind, { col, record }] of Object.entries(kinds)) {
+    const drop = planRow((r) => r[8].startsWith(`plan with a ${kind} step`) && r[col] === 'No', `a ${kind} step in a folder whose setting is No`);
+    assert.ok(others(drop, col) && /^DROP/.test(drop[9]) && drop[10] === 'NOT-ALLOWED', `${drop[0]}: dropped as not allowed, bound only by its own column`);
+    if (kind !== 'create') {
+      const unread = planRow((r) => r[8].startsWith(`plan with a ${kind} step`) && r[6] === 'none or stale', `a ${kind} step for an unread prompt`);
+      assert.ok(others(unread, col) && /^DROP/.test(unread[9]) && unread[10] === 'READ-FIRST', `${unread[0]}: dropped until read`);
+    }
+    if (kind === 'delete') continue; // a delete step asks again when reached (X6); the plan's approval never applies it
+    const ask = planRow((r) => r[8].startsWith(`plan with a ${kind} step`) && r[7] === 'none' && r[col] === 'Ask or Allowed', `a ${kind} step that passes`);
+    assert.ok(others(ask, col) && ask[6] === record && /^ASK; once for the whole plan/.test(ask[9]), `${ask[0]}: one dialog for the plan`);
+    const apply = planRow((r) => r[8].startsWith(`${kind} step whose call matches its approved bytes`), `an approved ${kind} step`);
+    assert.ok(others(apply, col) && apply[6] === record && apply[7] === 'plan', `${apply[0]}: bound only by its own column`);
+    assert.match(apply[9], /^ALLOW that step; .*saved enabled; read record set to current at the saved bytes/, `${apply[0]}: rule 12`);
+  }
 });
 
 test('ARCHITECTURE.md names the packages the suite plans, and keeps the write path out of the model', () => {

@@ -415,13 +415,17 @@ Written by hand from the maintainer's decisions and the rules above, never gener
 | P1 | Visible | * | No | * | * | — | — | plan with a create step in this folder | DROP that step | NOT-ALLOWED | DW, D3 |
 | P2 | Visible | * | * | No | * | * | — | plan with a change step in this folder | DROP that step | NOT-ALLOWED | DW, D3 |
 | P3 | Visible | * | * | Ask or Allowed | * | none or stale | — | plan with a change step for this prompt | DROP that step | READ-FIRST | D5, rule 12 |
-| P4 | Visible | * | Ask or Allowed | Ask or Allowed | * | current | none | plan of create and change steps that pass every check | ASK; once, every step's exact diff shown, risky changes highlighted | (waits) | D3 |
-| P5 | Visible | * | Ask or Allowed | Ask or Allowed | * | current | plan | step whose call matches its approved bytes, state unchanged at save | ALLOW that step; the approval stands in for Ask; saved enabled | OK | D3 |
+| P4 | Visible | * | Ask or Allowed | * | * | — | none | plan with a create step in this folder that passes every check | ASK; once for the whole plan, every step's exact diff shown, risky changes highlighted | (waits) | D3 |
+| P5 | Visible | * | Ask or Allowed | * | * | — | plan | create step whose call matches its approved bytes, state unchanged at save | ALLOW that step; the approval stands in for Ask; saved enabled; read record set to current at the saved bytes | OK | D3, rule 12 |
 | P6 | Visible | * | * | * | * | * | plan | step whose call differs in any byte from the approved step | DENY that step; the user is told which and why; the others continue | "differs from the approved plan" | D3, D4 |
 | P7 | * | * | * | * | * | * | plan | step whose prompt changed, moved or lost permission since approval | DENY that step; the user is told which and why; the others continue | READ-FIRST, NOT-ALLOWED or NF, as the new state dictates | D3, D6 |
 | P8 | * | * | * | * | * | * | denied or expired | whole plan | DENY every step | DECLINED | D3 |
 | P9 | * | * | * | * | * | * | — | plan holding a read, permission change, skill or folder move step | DENY; the whole plan, never shown | INVALID | D3 |
 | P10 | * | * | * | * | * | * | — | plan of more than 20 steps | DENY; the whole plan, never shown | INVALID | D3 |
+| P11 | Visible | * | * | Ask or Allowed | * | current | none | plan with a change step for this prompt that passes every check | ASK; once for the whole plan, every step's exact diff shown, risky changes highlighted | (waits) | D3, D5 |
+| P12 | Visible | * | * | Ask or Allowed | * | current | plan | change step whose call matches its approved bytes, state unchanged at save | ALLOW that step; the approval stands in for Ask; saved enabled; read record set to current at the saved bytes | OK | D3, rule 12 |
+| P13 | Visible | * | * | * | No | * | — | plan with a delete step in this folder | DROP that step | NOT-ALLOWED | DW, D3 |
+| P14 | Visible | * | * | * | Ask | none or stale | — | plan with a delete step for this prompt | DROP that step | READ-FIRST | D5, rule 12 |
 | U1 | * | * | * | * | * | * | * | a ninth tool call, or a fifth model round trip, in one user turn | DENY; the turn stops and says so | "turn limit reached" | rule 9 |
 | G1 | * | * | * | * | * | * | * | folder made Hidden mid-chat, before the next request | STRIP that folder's reads; then H1 to H7 apply | stub "content withdrawn" | D9 |
 | G2 | * | * | * | * | * | * | * | folder's Read set from Always back to Ask mid-chat, before the next request | STRIP that folder's reads; then R2 applies | stub "content withdrawn" | D9 |
@@ -431,11 +435,11 @@ Written by hand from the maintainer's decisions and the rules above, never gener
 | G6 | * | * | * | * | * | * | * | summarize after a strip, before a fresh start | DENY; the summarizer stays off | nothing | D9 |
 | G7 | * | * | * | * | * | * | * | Cancel, Clear, leaving the chat, assistant off, consent withdrawn, rotation or process death with an approval pending | CANCEL; history and read record cleared where the chat ends | nothing | DW, D3 |
 
-74 rows: 10 Hidden and no-folder, 3 list and search, 7 read, 11 create, 16 change, 9 delete, 10 plan, 1 turn cap, 7 chat state.
+78 rows: 10 Hidden and no-folder, 3 list and search, 7 read, 11 create, 16 change, 9 delete, 14 plan, 1 turn cap, 7 chat state. Plan rows are per step kind, each bound only by its own folder setting: create steps (P1, P4, P5), change steps (P2, P3, P11, P12) and delete steps (P13, P14, and X6 when reached), so a plan of creates in a folder whose Change is Not allowed is still shown.
 
 **Where this table corrects the threat-model session's draft** (64 rows; where the draft and the plan differed, the plan won):
 
-- Open cells settled by the plan: R5 (each read asks again unless Read is Always), R6 (refused with the generic refusal), C3, E5 and E7 (a saved create or change counts as read at the saved bytes), C5 and E7 (Allowed stays a per-folder choice), C8 and E11 (an approved hidden clash saves switched off), E3 (a stale read must be read again), P5 (an approved plan stands in for Ask), P9 (no reads in plans), G2 (Read back to Ask strips too), G6 (no summarizer after a strip), H9 and H10 (prompts in no folder are always Hidden).
+- Open cells settled by the plan: R5 (each read asks again unless Read is Always), R6 (refused with the generic refusal), C3, E5 and E7 (a saved create or change counts as read at the saved bytes), C5 and E7 (Allowed stays a per-folder choice), C8 and E11 (an approved hidden clash saves switched off), E3 (a stale read must be read again), P5 and P12 (an approved plan stands in for Ask), P9 (no reads in plans), G2 (Read back to Ask strips too), G6 (no summarizer after a strip), H9 and H10 (prompts in no folder are always Hidden).
 - C3: an approved create saves enabled; only Allowed creates (C5) and approved hidden clashes (C8, E11) save switched off.
 - C5: Create = Allowed skips the dialog, saves switched off and marks the prompt AI-created.
 - E16: a folder, enabled, case, word-boundary, transform or mode field is an extra argument the parser refuses (INVALID), not a "not allowed" answer.
