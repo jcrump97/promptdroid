@@ -448,6 +448,12 @@ test('ASSISTANT.md states the suite spec: every section PR 0 owes, with the rule
     assert.ok(tools.includes(`| \`${t}\` |`), t);
   }
   assert.match(tools, /there is no JSON fallback/);
+  // Rule 9 points at the Tools turn caps, so every limit a decision-table row cites as rule 9 is stated there.
+  const caps = tools.split(/\r?\n/).find((l) => l.startsWith('- **Turn caps:**'));
+  const rule9 = { U1: ['at most 8 tool calls', '4 model round trips'], X7: ['At most one delete per user turn', "a plan's delete steps included"] };
+  const citing = tableRows(section(s, 'Expected-decision table')).filter((r) => /\brule 9\b/.test(r[11])).map((r) => r[0]);
+  assert.deepEqual(citing.sort(), Object.keys(rule9).sort(), 'every row citing rule 9 has its limits listed here');
+  for (const [id, limits] of Object.entries(rule9)) for (const l of limits) assert.ok(caps.includes(l), `${id}: the turn caps say "${l}"`);
   for (const tok of ['<|im_start|>', '<|endoftext|>', '<function=', '</parameter>', '<tool_response>']) assert.ok(tools.includes(tok), tok);
   assert.match(section(s, 'Approvals and plans'), /\*\*Deletes always need their own yes,\*\* even inside an approved plan/);
   assert.match(section(s, 'Chat'), /read timeout of up to 300 s \(the one-shot editor keeps 120 s\)/);
