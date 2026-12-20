@@ -99,10 +99,10 @@ object LibraryRepository {
                 if (e.newerVersion) throw e
                 val salvaged = BackupCodec.salvage(text)
                 if (salvaged.library.snippets.isEmpty()) {
-                    return "No snippet in that file can be read. It's kept, so you can still save a copy."
+                    return "No prompt in that file can be read. It's kept, so you can still save a copy."
                 }
                 replace(salvaged.library)
-                val restored = "Restored ${salvaged.library.snippets.size} snippets."
+                val restored = "Restored ${salvaged.library.snippets.size} prompts."
                 if (salvaged.droppedSnippets == 0) {
                     markSeen(aside)
                     return restored
@@ -116,7 +116,7 @@ object LibraryRepository {
             }
             replace(lib)
             markSeen(aside)
-            "Restored ${lib.snippets.size} snippets"
+            "Restored ${lib.snippets.size} prompts"
         } catch (e: BackupCodec.BackupException) {
             if (e.newerVersion) {
                 "That file is from a newer version of PromptDroid. Update the app, then restore it."

@@ -53,7 +53,7 @@ Two dates joined by an en dash. START and END are SHIFTS as in {date}; PATTERN f
 
 Forms: `{clipboard}`
 
-What is on the clipboard when the snippet expands.
+What is on the clipboard when the prompt expands.
 
 - `Link: {clipboard}` gives Link: (the copied text)
 
@@ -118,9 +118,9 @@ One of the options at random each time.
 
 Forms: `{snippet:KEYWORD}`
 
-Inserts another snippet's first text version, found by its exact keyword.
+Inserts another prompt's first text version, found by its exact keyword.
 
-- `{snippet:,sig}` gives (the ,sig snippet)
+- `{snippet:,sig}` gives (the ,sig prompt)
 
 ## Transforms
 

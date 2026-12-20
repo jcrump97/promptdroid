@@ -84,7 +84,7 @@ fun AssistantDialog(current: SnippetDraft, onApprove: (SnippetDraft) -> Unit, on
         val assistant = try {
             AssistantGate.assistant(settings) { AssistantStore.apiKey() }
         } catch (e: IllegalStateException) {
-            step = Step.Failed("The assistant is off or not set up. Check Settings, Snippet assistant.")
+            step = Step.Failed("The assistant is off or not set up. Check Settings, Prompt assistant.")
             return
         }
         running.getAndSet(assistant)?.cancel()
@@ -118,7 +118,7 @@ fun AssistantDialog(current: SnippetDraft, onApprove: (SnippetDraft) -> Unit, on
     AlertDialog(
         onDismissRequest = ::close,
         properties = DialogProperties(dismissOnClickOutside = false),
-        title = { Text("Snippet assistant") },
+        title = { Text("Prompt assistant") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (shown) {
@@ -126,13 +126,13 @@ fun AssistantDialog(current: SnippetDraft, onApprove: (SnippetDraft) -> Unit, on
                         OutlinedTextField(
                             value = instruction,
                             onValueChange = { instruction = it.take(AssistantPrompt.MAX_INSTRUCTION) },
-                            label = { Text(if (current.isBlank) "Describe the snippet you want" else "Say what to change") },
+                            label = { Text(if (current.isBlank) "Describe the prompt you want" else "Say what to change") },
                             supportingText = { Text("${instruction.length}/${AssistantPrompt.MAX_INSTRUCTION}") },
                             minLines = 3,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Text(
-                            "Sends this snippet's keyword, name and text and your instruction to " +
+                            "Sends this prompt's keyword, name and text and your instruction to " +
                                 (endpoint?.baseUrl ?: "the server in Settings") + ", using ${settings.model}.",
                             style = MaterialTheme.typography.bodySmall,
                         )

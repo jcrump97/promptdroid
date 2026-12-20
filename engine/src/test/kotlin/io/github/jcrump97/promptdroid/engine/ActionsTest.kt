@@ -80,7 +80,7 @@ class ActionsTest {
     @Test fun `each action says what it does, for Help to show beside its keyword`() {
         val ns = Actions.all.single { it.kind == ActionKind.NEW_SNIPPET }
         assertEquals(",ns", ns.keyword)
-        assertEquals("Typed after some text with a space before and after it, opens the editor to save that text as a new snippet", ns.name)
+        assertEquals("Typed after some text with a space before and after it, opens the editor to save that text as a new prompt", ns.name)
     }
 
     @Test fun `a keyword merely ending in an action keyword is free, since typing it never runs the action`() {

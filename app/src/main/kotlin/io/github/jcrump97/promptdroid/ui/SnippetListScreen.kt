@@ -101,7 +101,7 @@ fun SnippetListScreen(
             ExtendedFloatingActionButton(
                 onClick = onNew,
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("New snippet") },
+                text = { Text("New prompt") },
             )
         },
     ) { padding ->
@@ -143,7 +143,7 @@ fun SnippetListScreen(
             }
             if (shown.isEmpty()) item {
                 Text(
-                    if (lib.snippets.isEmpty()) "No snippets yet. Tap New snippet to add one." else "Nothing matches.",
+                    if (lib.snippets.isEmpty()) "No prompts yet. Tap New prompt to add one." else "Nothing matches.",
                     modifier = Modifier.padding(24.dp),
                     style = MaterialTheme.typography.bodyLarge,
                 )
@@ -206,14 +206,14 @@ private fun UnreadableBanner(partlyRestored: Boolean) {
         Column(Modifier.padding(16.dp)) {
             Row {
                 Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                Text("Your snippets couldn't be read", style = MaterialTheme.typography.titleMedium)
+                Text("Your prompts couldn't be read", style = MaterialTheme.typography.titleMedium)
             }
             Text(
                 message ?: if (partlyRestored) {
-                    "Some snippets in your old file couldn't be read and were left out when it was restored. " +
+                    "Some prompts in your old file couldn't be read and were left out when it was restored. " +
                         "Save a copy of the file to keep them, or dismiss this."
-                } else ("The saved file was damaged or from a newer version, so the example snippets were loaded. " +
-                    "The file is kept. Restoring brings back every snippet that can still be read and replaces " +
+                } else ("The saved file was damaged or from a newer version, so the example prompts were loaded. " +
+                    "The file is kept. Restoring brings back every prompt that can still be read and replaces " +
                     "what's in the list now. Save a copy to keep the file outside the app."),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(vertical = 8.dp),
