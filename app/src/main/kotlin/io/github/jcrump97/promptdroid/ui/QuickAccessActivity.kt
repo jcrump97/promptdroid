@@ -93,7 +93,7 @@ private fun QuickAccess(onPick: (Snippet) -> Unit) {
                 value = query,
                 onValueChange = { query = it },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                placeholder = { Text("Search snippets") },
+                placeholder = { Text("Search prompts") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
@@ -118,7 +118,7 @@ private fun QuickAccess(onPick: (Snippet) -> Unit) {
                     )
                 }
                 if (results.isEmpty()) item {
-                    Text("No snippets match", modifier = Modifier.padding(16.dp))
+                    Text("No prompts match", modifier = Modifier.padding(16.dp))
                 }
             }
         }

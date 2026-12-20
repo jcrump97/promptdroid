@@ -56,7 +56,7 @@ object Variables {
         VariableSpec(
             "clipboard",
             listOf("{clipboard}"),
-            "What is on the clipboard when the snippet expands.",
+            "What is on the clipboard when the prompt expands.",
             listOf("Link: {clipboard}" to "Link: (the copied text)"),
         ),
         VariableSpec(
@@ -105,8 +105,8 @@ object Variables {
         VariableSpec(
             "snippet",
             listOf("{snippet:KEYWORD}"),
-            "Inserts another snippet's first text version, found by its exact keyword.",
-            listOf("{snippet:,sig}" to "(the ,sig snippet)"),
+            "Inserts another prompt's first text version, found by its exact keyword.",
+            listOf("{snippet:,sig}" to "(the ,sig prompt)"),
         ),
     )
 

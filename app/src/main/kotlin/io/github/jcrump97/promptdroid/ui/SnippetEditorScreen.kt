@@ -92,7 +92,7 @@ private val VARIABLES = listOf(
     "Fill-in choice" to "{choice:Size=Small;Medium;Large}",
     "Fill-in toggle" to "{toggle:Add PS=P.S. text}",
     "Random pick" to "{random:one;two;three}",
-    "Another snippet" to "{snippet:,keyword}",
+    "Another prompt" to "{snippet:,keyword}",
 )
 
 private val MODE_LABELS = listOf(
@@ -180,9 +180,9 @@ fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit, prefillTemplate
         val s = draft()
         error = when {
             Keywords.problem(s.keyword) != null -> Keywords.problem(s.keyword)
-            Actions.isReservedKeyword(s.keyword) -> "${s.keyword} is a built-in action, so a snippet can't use it."
+            Actions.isReservedKeyword(s.keyword) -> "${s.keyword} is a built-in action, so a prompt can't use it."
             lib.snippets.any { it.id != s.id && it.keyword.equals(s.keyword, ignoreCase = !(it.caseSensitive && s.caseSensitive)) } ->
-                "Another snippet already uses ${s.keyword}."
+                "Another prompt already uses ${s.keyword}."
             else -> null
         }
         if (error != null) return
@@ -200,7 +200,7 @@ fun SnippetEditorScreen(snippetId: String?, onClose: () -> Unit, prefillTemplate
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (original == null) "New snippet" else "Edit snippet") },
+                title = { Text(if (original == null) "New prompt" else "Edit prompt") },
                 navigationIcon = {
                     IconButton(onClick = { if (dirty) confirmDiscard = true else onClose() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
