@@ -111,6 +111,13 @@ test('no string in a strings.xml says snippet', () => {
   for (const v of values) assert.doesNotMatch(v, /snippet/i, v);
 });
 
+test('every strings.xml value is one Android accepts: no apostrophe without a backslash', () => {
+  // aapt2 refuses "it's" in a resource (the build fails at mergeDebugResources), which no JVM test reaches.
+  for (const m of read('app/src/main/res/values/strings.xml').matchAll(/<string name="(\w+)"[^>]*>([^<]*)</g)) {
+    assert.doesNotMatch(m[2], /(?<!\\)'/, `${m[1]} has an unescaped apostrophe`);
+  }
+});
+
 test('no string literal in the app or engine says snippet, outside the listed exceptions', () => {
   const problems = [];
   for (const f of sources) {
