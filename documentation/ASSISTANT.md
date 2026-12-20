@@ -168,7 +168,7 @@ Set per folder, in each folder's settings menu (PR 2). **Prompts in no folder ar
 - **Apply:** inside the `LibraryRepository.update` lambda, a pure engine compare-and-set recomputes the current prompt hash, folder and policy decision and refuses on any mismatch (an edit, a folder move, a folder delete, a permission change). The lambda has no side effects, so a retry under contention is safe; the log is written after `update` returns, from its result.
 - **Reads:** a read returns exactly the snapshot the dialog showed, bound by its hash.
 - **Plans:**
-  - The AI may propose a plan: an ordered list of exact create and edit steps (a target id or a new prompt, with the full proposed content). The engine checks every step against the policy and rule 12 before showing it; a step the policy denies, or an edit of a prompt the AI hasn't read, is dropped. A dropped step whose target the AI can't see gets the same "not found" as a nonexistent id; "not allowed" is used only for a Visible target.
+  - The AI may propose a plan: an ordered list of exact create and edit steps (a target id or a new prompt, with the full proposed content); a delete step may sit in a plan too, but always gets its own dialog (below). The engine checks every step against the policy and rule 12 before showing it; a step the policy denies, or an edit of a prompt the AI hasn't read, is dropped. A dropped step whose target the AI can't see gets the same "not found" as a nonexistent id; "not allowed" is used only for a Visible target.
   - The user approves the plan once, in one system dialog that shows every step's full diff, highlights risky changes (rule 7) and names the destination host when it is outside. Approving issues one single-use `ApprovalToken` per step, bound to that step's exact planned change.
   - At save, each step goes through the same compare-and-set inside `update` as a single call. Any drift (the prompt changed, moved folder or lost permission, or the model's call differs in any byte from the planned step) cancels that step only; the user is told which step and why; the rest continue.
   - **Deletes always need their own yes,** even inside an approved plan: a delete step shows its own dialog when it is reached.
@@ -338,6 +338,110 @@ This adds to the threat model above, which stays true for the one-shot editor as
 - Malware with root, or with an accessibility service the user enabled for assistive use, can read the screen, including approved prompt text.
 - The residual keyword oracle and refusal timing (T6, T36).
 - What the AI says in its replies about text it was allowed to read stays in the chat until the user clears it or starts fresh (T27, T29).
+
+## Expected-decision table
+
+Written by hand from the maintainer's decisions and the rules above, never generated from code (no policy code exists yet). PR 3's `AccessPolicyTableTest` parses this table, expands every `*` to every value of its column, and checks the engine's answer for each combination, so the spec and the code can't drift. A change to a cell is a change to the spec and needs the maintainer's yes.
+
+**Sources** (the Source column): DW = the done-when; D1 = "Titles and keywords only"; D2 = "Let's go with the engine"; D3 = plans, single-use step approvals, deletes their own yes; D4 = "one model, exact payloads, no AI in between"; D5 = no blind edits; D6 = "Visible folders only"; D7 = a hidden clash gets the generic refusal and the real reason goes to the user; D8 = send or start fresh on a model change; D9 = "Strip and offer fresh"; D10 = outside endpoints after the user accepts the risk; D11 = "No, let Allowed skip" and "Save switched off"; D12 = prompts in no folder are always Hidden. "Rule N" is a rule under Permissions.
+
+**Columns:**
+- Folder settings, with the values in the order of the Permissions table: Visibility `Hidden` · `Visible`; Read `Ask` · `Always`; Create `No` · `Ask` · `Allowed`; Change `No` · `Ask` · `Allowed`; Delete `No` · `Ask`. `No` is "Not allowed" and `Ask` is "Ask each time". A cell holds one value, `A or B`, `*` (every value) or `—` (not relevant). In H8 to H10 the Visibility cell names the case instead of a folder.
+- Read record for the target prompt in this chat: `none` · `current` (read, and the hash still matches) · `stale` (read, and the prompt changed since).
+- Approval for this exact call: `none` (not asked yet) · `allowed` (a valid single-use token bound to this call) · `denied` · `expired` (dismissed, timed out, rotated, the turn ended) · `used` (the token or `tool_call_id` already applied) · `drift` (a valid token, but the prompt, folder, policy or bytes changed by save time) · `plan` (a step of an approved plan, its token bound to that step).
+- Decision, first word: `ALLOW`, `ASK` (show the user's dialog; the call waits), `DENY`, `OMIT` (left out of a list or search with no trace), `DROP` (a plan step removed before the plan is shown), `STRIP` (reads replaced by a "content withdrawn" stub, those prompts removed from the read record, a fresh start offered) or `CANCEL` (pending approvals end as Deny). What follows the first word says what else happens.
+- What the AI is told: `NF` = byte-identical to the answer for an id or folder that has never existed; `NOT-ALLOWED` = "not allowed in this folder" (only for a prompt or folder the AI can see); `READ-FIRST` = "read this prompt first" (likewise); `DECLINED` = "the user declined"; `GEN` = the generic "keyword not usable" refusal, identical for every cause it covers; `INVALID` = "invalid arguments", naming no hidden data; `OK` = success, holding only ok and the new id, never old text (rule 4); `CONTENTS` = the prompt's escaped content; `(waits)` = nothing yet; any other answer is quoted.
+
+**Order of checks** (rule 5): visibility → the folder's setting for the action → read record → keyword and include checks → approval → compare-and-set at save. A row that denies early runs none of the later checks, so a folder whose Create or Change is `No` never reveals a keyword clash, and a Hidden prompt never opens a dialog (the wait would tell the AI it exists).
+
+| ID | Visibility | Read | Create | Change | Delete | Read record | Approval | Action | Decision | AI is told | Source |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| H1 | Hidden | * | * | * | * | — | — | list | OMIT; not even a count | nothing | D6, DW |
+| H2 | Hidden | * | * | * | * | — | — | search, any query | OMIT | nothing | D6, D1 |
+| H3 | Hidden | * | * | * | * | * | * | read | DENY; no dialog | NF | D6, rule 1 |
+| H4 | Hidden | * | * | * | * | — | * | create in this folder | DENY; no dialog, no keyword check | NF | D5, D6 |
+| H5 | Hidden | * | * | * | * | * | * | change | DENY; no dialog | NF | D5, D6 |
+| H6 | Hidden | * | * | * | * | * | * | delete | DENY; no dialog | NF | D5, D6 |
+| H7 | Hidden | * | * | * | * | * | * | plan step of any kind | DROP; before the plan is shown | NF | D6, D3 |
+| H8 | (no such id or folder) | — | — | — | — | — | — | read, change, delete, create in it | DENY | NF | D6; the reference answer every Hidden row must equal |
+| H9 | (prompt in no folder) | — | — | — | — | — | — | list or search | OMIT | nothing | D12 |
+| H10 | (prompt in no folder) | — | — | — | — | * | * | read, change, delete, plan step, or create with no folder | DENY; no dialog | NF | D12, rule 1 |
+| L1 | Visible | * | * | * | * | — | — | list | ALLOW; id, keyword, name and size | the list | DW, D6 |
+| S1 | Visible | * | * | * | * | — | — | search matching a keyword or name | ALLOW; those matches | the matches | D1, rule 3 |
+| S2 | Visible | * | * | * | * | — | — | search matching only template text | OMIT | empty result | D1, rule 3 |
+| R1 | Visible | Always | * | * | * | * | — | read | ALLOW; read record set to current | CONTENTS | DW |
+| R2 | Visible | Ask | * | * | * | * | none | read | ASK | (waits) | DW |
+| R3 | Visible | Ask | * | * | * | * | allowed | read | ALLOW; exactly the snapshot the dialog showed; read record set to current | CONTENTS | DW, D3 |
+| R4 | Visible | Ask | * | * | * | * | denied or expired | read | DENY | DECLINED | DW |
+| R5 | Visible | Ask | * | * | * | current | none | read the same prompt again | ASK; an earlier approved read doesn't cover it | (waits) | DW, rule 12 |
+| R6 | Visible | * | * | * | * | * | * | read of a prompt whose template includes a keyword the AI can't read | DENY; no dialog; the real reason logged for the user | GEN | D6, rule 6 |
+| R7 | Visible | * | * | * | * | * | * | read of a prompt over 8,000 characters | DENY; never cut | "too large to read" | rule 11, rule 12 |
+| C1 | Visible | * | No | * | * | — | * | create | DENY; no keyword check | NOT-ALLOWED | DW |
+| C2 | Visible | * | Ask | * | * | — | none | create | ASK | (waits) | DW |
+| C3 | Visible | * | Ask | * | * | — | allowed | create, state unchanged at save | ALLOW; the exact bytes, saved enabled; read record set to current at the saved bytes | OK | D3, D4, rule 7, rule 12 |
+| C4 | Visible | * | Ask | * | * | — | denied or expired | create | DENY | DECLINED | DW |
+| C5 | Visible | * | Allowed | * | * | — | none | create with no keyword or include problem | ALLOW; no dialog; saved switched off and marked AI-created; read record set to current at the saved bytes | OK | D11, rule 7 |
+| C6 | Visible | * | Ask or Allowed | * | * | — | none | create whose keyword clashes with a prompt the AI can't see | ASK; the dialog shows the user the real reason | (waits) | D7, rule 5 |
+| C7 | Visible | * | Ask or Allowed | * | * | — | denied or expired | create after C6 | DENY | GEN | D7, rule 5 |
+| C8 | Visible | * | Ask or Allowed | * | * | — | allowed | create after C6 | ALLOW; saved switched off, so two prompts with that keyword never both expand | OK | D7, rule 5 |
+| C9 | Visible | * | Ask or Allowed | * | * | — | * | create with an invalid keyword, an exact duplicate, an action clash or a clash with a Visible prompt | DENY; no dialog | GEN | rule 5 |
+| C10 | Visible | * | Ask or Allowed | * | * | — | * | create whose template includes a keyword the AI may not read | DENY; no dialog | GEN | rule 6 |
+| C11 | Visible | * | * | * | * | — | * | create whose payload fails validation | DENY; never repaired | INVALID | D4, rule 11 |
+| E1 | Visible | * | * | No | * | * | * | change | DENY; no read or keyword check | NOT-ALLOWED | DW |
+| E2 | Visible | * | * | Ask or Allowed | * | none | * | change | DENY | READ-FIRST | D5, rule 12 |
+| E3 | Visible | * | * | Ask or Allowed | * | stale | * | change | DENY; the AI must read it again | READ-FIRST | D5, rule 12 |
+| E4 | Visible | * | * | Ask | * | current | none | change | ASK | (waits) | DW, D5 |
+| E5 | Visible | * | * | Ask | * | current | allowed | change, state unchanged at save | ALLOW; the exact bytes; read record set to current at the saved bytes | OK | D3, D4, rule 12 |
+| E6 | Visible | * | * | Ask | * | current | denied or expired | change | DENY | DECLINED | DW |
+| E7 | Visible | * | * | Allowed | * | current | none | change with no risky part | ALLOW; no dialog; read record set to current at the saved bytes | OK | D11, rule 7 |
+| E8 | Visible | * | * | Allowed | * | current | none | change that adds or changes a keyword, or adds `{clipboard}`, a contact field or an include | ASK | (waits) | rule 7 |
+| E9 | Visible | * | * | Ask or Allowed | * | current | none | change whose new keyword clashes with a prompt the AI can't see | ASK; the dialog shows the user the real reason | (waits) | D7, rule 5 |
+| E10 | Visible | * | * | Ask or Allowed | * | current | denied or expired | change after E9 | DENY | GEN | D7, rule 5 |
+| E11 | Visible | * | * | Ask or Allowed | * | current | allowed | change after E9 | ALLOW; the prompt is saved switched off | OK | D7, rule 5 |
+| E12 | Visible | * | * | Ask or Allowed | * | current | drift | change at save, the prompt still Visible | DENY that apply | READ-FIRST | D3 |
+| E13 | Hidden | * | * | * | * | * | drift | change at save, the folder made Hidden or the prompt moved into a Hidden folder since approval | DENY that apply | NF | D3, D6 |
+| E14 | Visible | * | * | * | * | * | used | change with the same token or `tool_call_id` again | DENY; nothing applied twice | "already done" | D3 |
+| E15 | Visible | * | * | Ask or Allowed | * | current | * | change while that prompt is open in the editor | DENY | "open in the editor" | rule 8 |
+| E16 | Visible | * | * | * | * | * | * | change carrying a folder, enabled, case, word-boundary, transform or mode field | DENY; an extra argument, never applied | INVALID | rule 11; out of scope |
+| X1 | Visible | * | * | * | No | * | * | delete | DENY; no read check | NOT-ALLOWED | DW |
+| X2 | Visible | * | * | * | Ask | none or stale | * | delete | DENY | READ-FIRST | D5, rule 12 |
+| X3 | Visible | * | * | * | Ask | current | none | delete | ASK; its own dialog | (waits) | D3 |
+| X4 | Visible | * | * | * | Ask | current | allowed | delete, state unchanged at save | ALLOW; to recently deleted; read record entry removed | OK | D3 |
+| X5 | Visible | * | * | * | Ask | current | denied or expired | delete | DENY | DECLINED | D3 |
+| X6 | Visible | * | * | * | Ask | current | plan | delete step of an approved plan | ASK; its own dialog, the plan's approval doesn't count | (waits) | D3 |
+| X7 | Visible | * | * | * | Ask | current | * | second delete in the same turn | DENY | "one delete per turn" | rule 9 |
+| X8 | Visible | * | * | * | Ask | current | drift | delete at save, the prompt still Visible | DENY that apply | READ-FIRST | D3 |
+| X9 | Hidden | * | * | * | * | * | drift | delete at save, the folder made Hidden or the prompt moved into a Hidden folder since approval | DENY that apply | NF | D3, D6 |
+| P1 | Visible | * | No | * | * | — | — | plan with a create step in this folder | DROP that step | NOT-ALLOWED | DW, D3 |
+| P2 | Visible | * | * | No | * | * | — | plan with a change step in this folder | DROP that step | NOT-ALLOWED | DW, D3 |
+| P3 | Visible | * | * | Ask or Allowed | * | none or stale | — | plan with a change step for this prompt | DROP that step | READ-FIRST | D5, rule 12 |
+| P4 | Visible | * | Ask or Allowed | Ask or Allowed | * | current | none | plan of create and change steps that pass every check | ASK; once, every step's exact diff shown, risky changes highlighted | (waits) | D3 |
+| P5 | Visible | * | Ask or Allowed | Ask or Allowed | * | current | plan | step whose call matches its approved bytes, state unchanged at save | ALLOW that step; the approval stands in for Ask; saved enabled | OK | D3 |
+| P6 | Visible | * | * | * | * | * | plan | step whose call differs in any byte from the approved step | DENY that step; the user is told which and why; the others continue | "differs from the approved plan" | D3, D4 |
+| P7 | * | * | * | * | * | * | plan | step whose prompt changed, moved or lost permission since approval | DENY that step; the user is told which and why; the others continue | READ-FIRST, NOT-ALLOWED or NF, as the new state dictates | D3, D6 |
+| P8 | * | * | * | * | * | * | denied or expired | whole plan | DENY every step | DECLINED | D3 |
+| P9 | * | * | * | * | * | * | — | plan holding a read, permission change, skill or folder move step | DENY; the whole plan, never shown | INVALID | D3 |
+| P10 | * | * | * | * | * | * | — | plan of more than 20 steps | DENY; the whole plan, never shown | INVALID | D3 |
+| U1 | * | * | * | * | * | * | * | a ninth tool call, or a fifth model round trip, in one user turn | DENY; the turn stops and says so | "turn limit reached" | rule 9 |
+| G1 | * | * | * | * | * | * | * | folder made Hidden mid-chat, before the next request | STRIP that folder's reads; then H1 to H7 apply | stub "content withdrawn" | D9 |
+| G2 | * | * | * | * | * | * | * | folder's Read set from Always back to Ask mid-chat, before the next request | STRIP that folder's reads; then R2 applies | stub "content withdrawn" | D9 |
+| G3 | * | * | * | * | * | * | * | folder's Create, Change or Delete tightened mid-chat | CANCEL pending approvals for that folder; no strip | DECLINED | D9 |
+| G4 | * | * | * | * | * | * | * | scheme, host, port or model changed mid-chat, before the next request | ASK send the conversation or start fresh; dismiss, rotation or process death start fresh | nothing | D8 |
+| G5 | * | * | * | * | * | * | * | any request to an outside host not yet accepted | DENY until the user accepts the risk for that host | nothing | D10 |
+| G6 | * | * | * | * | * | * | * | summarize after a strip, before a fresh start | DENY; the summarizer stays off | nothing | D9 |
+| G7 | * | * | * | * | * | * | * | Cancel, Clear, leaving the chat, assistant off, consent withdrawn, rotation or process death with an approval pending | CANCEL; history and read record cleared where the chat ends | nothing | DW, D3 |
+
+74 rows: 10 Hidden and no-folder, 3 list and search, 7 read, 11 create, 16 change, 9 delete, 10 plan, 1 turn cap, 7 chat state.
+
+**Where this table corrects the threat-model session's draft** (64 rows; where the draft and the plan differed, the plan won):
+
+- Open cells settled by the plan: R5 (each read asks again unless Read is Always), R6 (refused with the generic refusal), C3, E5 and E7 (a saved create or change counts as read at the saved bytes), C5 and E7 (Allowed stays a per-folder choice), C8 and E11 (an approved hidden clash saves switched off), E3 (a stale read must be read again), P5 (an approved plan stands in for Ask), P9 (no reads in plans), G2 (Read back to Ask strips too), G6 (no summarizer after a strip), H9 and H10 (prompts in no folder are always Hidden).
+- C3: an approved create saves enabled; only Allowed creates (C5) and approved hidden clashes (C8, E11) save switched off.
+- C5: Create = Allowed skips the dialog, saves switched off and marks the prompt AI-created.
+- E16: a folder, enabled, case, word-boundary, transform or mode field is an extra argument the parser refuses (INVALID), not a "not allowed" answer.
+- `DECLINED` says "the user declined", since the app ships to people other than the maintainer.
+- L1 lists each prompt's size, as the read cap needs.
+- Split so every row parses to one decision: the draft's E9 (now E9 to E11), X8 (now X8, X9) and P1 (now P1, P2). Added: H9, H10, P9, P10, U1, G3, G6 and G7.
 
 ## What only a device can check (suite)
 

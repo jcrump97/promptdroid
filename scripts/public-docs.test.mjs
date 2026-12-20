@@ -524,3 +524,47 @@ test('ASSISTANT.md threat model v2 covers every threat the plan lists, each with
     assert.ok(threats.includes(name), name);
   }
 });
+
+// PR 3's AccessPolicyTableTest parses this table; here its shape and the maintainer's hard rules are checked, so a
+// cell PR 3 can't parse, or one that would let the AI past an approval, fails before any code exists.
+test('ASSISTANT.md has the hand-written expected-decision table, in a shape PR 3 can parse', () => {
+  const text = section(suite(), 'Expected-decision table');
+  const header = text.split(/\r?\n/).find((l) => l.startsWith('| ID |'));
+  assert.equal(header.trim(), '| ID | Visibility | Read | Create | Change | Delete | Read record | Approval | Action | Decision | AI is told | Source |');
+  const rows = tableRows(text);
+  assert.equal(rows.length, 74);
+  assert.match(text, /^74 rows: /m, 'the stated row count matches the table');
+  assert.equal(new Set(rows.map((r) => r[0])).size, rows.length, 'IDs are unique');
+  assert.doesNotMatch(text, /\bQ-[A-Z]\d?\b/, 'no open question is left in the table');
+  const values = { 1: ['Hidden', 'Visible'], 2: ['Ask', 'Always'], 3: ['No', 'Ask', 'Allowed'], 4: ['No', 'Ask', 'Allowed'],
+    5: ['No', 'Ask'], 6: ['none', 'current', 'stale'], 7: ['none', 'allowed', 'denied', 'expired', 'used', 'drift', 'plan'] };
+  const cellOk = (i, c) => c === '*' || c === '—' || c.split(' or ').every((v) => values[i].includes(v));
+  for (const r of rows) {
+    assert.equal(r.length, 12, `${r[0]} has 12 cells`);
+    const [id, vis, , , , del, record, approval, action, decision, told, source] = r;
+    for (let i = 1; i <= 7; i++) {
+      if (i === 1 && /^H(8|9|10)$/.test(id)) { assert.match(vis, /^\(.+\)$/, id); continue; }
+      assert.ok(cellOk(i, r[i]), `${id} column ${i}: "${r[i]}"`);
+    }
+    assert.notEqual(del, 'Allowed', `${id}: Delete has no Allowed value`);
+    assert.ok(action && told && source, `${id} has an action, an answer and a source`);
+    const verb = /^(ALLOW|ASK|DENY|OMIT|DROP|STRIP|CANCEL)\b/.exec(decision)?.[1];
+    assert.ok(verb, `${id}: decision "${decision}" starts with a known word`);
+    // Hidden, or no folder: nothing is ever allowed or asked, and every answer equals "not found" (or nothing).
+    if (vis === 'Hidden' || /^H/.test(id)) {
+      assert.match(verb, /^(OMIT|DENY|DROP)$/, `${id}: a Hidden prompt is never allowed or asked about`);
+      assert.match(told, /^(NF|nothing)$/, `${id}: a Hidden prompt gets "not found" or nothing`);
+    }
+    // No blind edits: nothing changes or deletes an existing prompt without a current read.
+    if (verb === 'ALLOW' && /^(change|delete)/.test(action)) assert.equal(record, 'current', `${id}: a write needs a current read`);
+    // Every delete needs its own yes: no delete is allowed without an approval for that very call.
+    if (verb === 'ALLOW' && /^delete/.test(action)) assert.equal(approval, 'allowed', `${id}: a delete needs its own yes`);
+    if (/delete step/.test(action) && verb !== 'DENY') assert.equal(verb, 'ASK', `${id}: a plan's delete step asks again`);
+    // Read contents without Always need an approval for that read.
+    if (verb === 'ALLOW' && /^read/.test(action) && r[2] !== 'Always') assert.equal(approval, 'allowed', `${id}: Ask reads need an approval`);
+  }
+  // The decided create rows: Allowed skips the dialog and saves switched off, marked AI-created; an approved create saves enabled.
+  const row = (id) => rows.find((r) => r[0] === id);
+  assert.match(row('C5')[9], /^ALLOW; no dialog; saved switched off and marked AI-created/);
+  assert.match(row('C3')[9], /saved enabled/);
+});
