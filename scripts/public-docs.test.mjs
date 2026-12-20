@@ -496,3 +496,31 @@ test('ASSISTANT.md lists every entry point with its control, its test and PR, an
     assert.ok(rows.some((r) => r[1].startsWith(e)), e);
   }
 });
+
+test('ASSISTANT.md threat model v2 covers every threat the plan lists, each with its PR and test', () => {
+  const t = section(suite(), 'Threat model v2');
+  const rows = tableRows(t);
+  assert.deepEqual(rows.map((r) => r[0]), rows.map((_, i) => `T${i + 1}`), 'rows run T1, T2, ... with no gap');
+  assert.equal(rows.length, 41);
+  const inventory = new Set(tableRows(section(suite(), 'Entry-point inventory')).map((r) => r[0]));
+  for (const [id, threat, enters, mitigation, pr, tests] of rows) {
+    assert.ok(threat && mitigation, `${id} names a threat and a mitigation`);
+    for (const e of enters.match(/E\d+/g) ?? []) assert.ok(inventory.has(e), `${id} enters at ${e}, a row of the inventory`);
+    assert.match(pr, /^\d+(?:, \d+)*$/, `${id} names the PR that covers it`);
+    assert.match(tests, /`\w+Test`|`[\w-]+\.(?:test\.)?mjs`/, `${id} names a test`);
+  }
+  // The plan's minimum list for PR 0, and the three rows the Qwen spike added: each a row's threat.
+  const threats = rows.map((r) => r[1].toLowerCase()).join('\n');
+  for (const name of ['prompt injection from prompt text', 'skills as persistent injection', 'special-token injection',
+    'hostile model exceeding', 'approval spoofing', 'stale or replayed approvals', 'plan step substitution',
+    'game of telephone', 'plan drift', 'a delete slipped into a plan', 'blind or stale edits',
+    "a plan targeting prompts the ai can't see", 'hidden-prompt leak', 'search as a content oracle',
+    'mass edit or delete', 'keyword hijack', 'exfiltration', 'widening access', 'endpoint or model swap',
+    'outside hosts', 'summaries carrying prompt text', 'include leak', 'unknown setting values',
+    'damaged-file recovery', 'editor save over a newer ai change', 'refusal timing', 'flooding an allowed folder',
+    'bulk enable turning on a clashing keyword', 'log and recently-deleted retention', 'loops and huge replies',
+    'a restored or recovered skill', 'control tokens in stored text become real tokens',
+    'server template parsing corrupts tag-like arguments', 'model claims taken as state']) {
+    assert.ok(threats.includes(name), name);
+  }
+});
