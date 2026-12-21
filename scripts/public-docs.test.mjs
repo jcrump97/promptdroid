@@ -579,8 +579,8 @@ test('ASSISTANT.md has the hand-written expected-decision table, in a shape PR 3
   const header = text.split(/\r?\n/).find((l) => l.startsWith('| ID |'));
   assert.equal(header.trim(), '| ID | Visibility | Read | Create | Change | Delete | Read record | Approval | Action | Decision | AI is told | Source |');
   const rows = tableRows(text);
-  assert.equal(rows.length, 78);
-  assert.match(text, /^78 rows: /m, 'the stated row count matches the table');
+  assert.equal(rows.length, 79);
+  assert.match(text, /^79 rows: /m, 'the stated row count matches the table');
   assert.equal(new Set(rows.map((r) => r[0])).size, rows.length, 'IDs are unique');
   assert.doesNotMatch(text, /\bQ-[A-Z]\d?\b/, 'no open question is left in the table');
   const values = { 1: ['Hidden', 'Visible'], 2: ['Ask', 'Always'], 3: ['No', 'Ask', 'Allowed'], 4: ['No', 'Ask', 'Allowed'],
@@ -621,9 +621,17 @@ test('ASSISTANT.md has the hand-written expected-decision table, in a shape PR 3
       const unread = planRow((r) => r[8].startsWith(`plan with a ${kind} step`) && r[6] === 'none or stale', `a ${kind} step for an unread prompt`);
       assert.ok(others(unread, col) && /^DROP/.test(unread[9]) && unread[10] === 'READ-FIRST', `${unread[0]}: dropped until read`);
     }
-    if (kind === 'delete') continue; // a delete step asks again when reached (X6); the plan's approval never applies it
-    const ask = planRow((r) => r[8].startsWith(`plan with a ${kind} step`) && r[7] === 'none' && r[col] === 'Ask or Allowed', `a ${kind} step that passes`);
+    // Every kind, deletes included, has a row that keeps a passing step and shows the plan, so a plan of deletes alone
+    // is shown rather than falling to deny-by-default's "not found".
+    const passing = kind === 'delete' ? 'Ask' : 'Ask or Allowed';
+    const ask = planRow((r) => r[8].startsWith(`plan with a ${kind} step`) && r[7] === 'none' && r[col] === passing, `a ${kind} step that passes`);
     assert.ok(others(ask, col) && ask[6] === record && /^ASK; once for the whole plan/.test(ask[9]), `${ask[0]}: one dialog for the plan`);
+    if (kind === 'delete') {
+      // A delete step asks again when reached (X6); the plan's approval never applies it, so no apply row exists.
+      assert.match(ask[9], /asks again when it is reached/, `${ask[0]}: the plan dialog says the delete asks again`);
+      assert.ok(!rows.some((r) => r[8].startsWith('delete step whose call matches')), "no row lets a plan's approval apply a delete");
+      continue;
+    }
     const apply = planRow((r) => r[8].startsWith(`${kind} step whose call matches its approved bytes`), `an approved ${kind} step`);
     assert.ok(others(apply, col) && apply[6] === record && apply[7] === 'plan', `${apply[0]}: bound only by its own column`);
     assert.match(apply[9], /^ALLOW that step; .*saved enabled; read record set to current at the saved bytes/, `${apply[0]}: rule 12`);
