@@ -37,7 +37,7 @@ object Actions {
         Action(
             ActionKind.NEW_SNIPPET,
             ",ns",
-            "Typed after some text with a space before and after it, opens the editor to save that text as a new snippet",
+            "Typed after some text with a space before and after it, opens the editor to save that text as a new prompt",
         ),
     )
 

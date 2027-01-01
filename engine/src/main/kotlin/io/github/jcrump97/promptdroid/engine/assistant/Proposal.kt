@@ -26,7 +26,7 @@ object ProposalParser {
     fun parse(reply: String): SnippetProposal {
         val start = reply.indexOf('{')
         val end = reply.lastIndexOf('}')
-        if (start < 0 || end <= start) throw bad("The model didn't answer in the snippet format. Try again or pick another model.")
+        if (start < 0 || end <= start) throw bad("The model didn't answer in the prompt format. Try again or pick another model.")
         val obj = try {
             lenient.parseToJsonElement(reply.substring(start, end + 1)) as? JsonObject
         } catch (e: Exception) {
@@ -40,9 +40,9 @@ object ProposalParser {
             else -> listOfNotNull((obj["text"] as? JsonPrimitive)?.contentOrNull)
         }.filter { it.isNotEmpty() }
 
-        if (templates.isEmpty()) throw bad("The model's answer has no snippet text. Try again with a clearer instruction.")
+        if (templates.isEmpty()) throw bad("The model's answer has no prompt text. Try again with a clearer instruction.")
         if (templates.size > MAX_TEMPLATES || templates.any { it.length > MAX_TEMPLATE_CHARS }) {
-            throw bad("The model's answer is too long to be a snippet.")
+            throw bad("The model's answer is too long to be a prompt.")
         }
         return SnippetProposal(text("keyword"), text("name"), templates, text("note"))
     }

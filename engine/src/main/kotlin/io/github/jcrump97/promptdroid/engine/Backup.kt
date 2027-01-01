@@ -55,7 +55,7 @@ object BackupCodec {
             throw newer()
         }
         val bad = lib.snippets.firstOrNull { it.keyword.isBlank() || it.templates.isEmpty() }
-        if (bad != null) throw BackupException("Backup has a snippet with no keyword or no text")
+        if (bad != null) throw BackupException("Backup has a prompt with no keyword or no text")
         // A keyword the editor and CSV import refuse (issue #93) is refused here too, except in the library file
         // loaded at startup, so an update never takes away a snippet someone already has.
         val read = withKnownFolders(lib)

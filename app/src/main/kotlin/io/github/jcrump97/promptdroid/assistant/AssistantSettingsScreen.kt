@@ -64,7 +64,7 @@ import kotlinx.coroutines.withContext
 
 /** One line for Settings: whether the assistant is on, and what it still needs. */
 fun assistantSummary(settings: AssistantSettings): String = when (AssistantGate.readiness(settings)) {
-    Readiness.OFF, Readiness.NEEDS_CONSENT -> "Off. Drafts and edits snippets with a model on a server you choose."
+    Readiness.OFF, Readiness.NEEDS_CONSENT -> "Off. Drafts and edits prompts with a model on a server you choose."
     Readiness.NEEDS_ENDPOINT -> "On. Enter the server address."
     Readiness.NEEDS_MODEL -> "On. Pick a model."
     Readiness.READY -> "On: ${settings.model}"
@@ -195,7 +195,7 @@ fun AssistantSettingsScreen(onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Snippet assistant") },
+                title = { Text("Prompt assistant") },
                 navigationIcon = {
                     IconButton(onClick = ::leave) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
@@ -212,7 +212,7 @@ fun AssistantSettingsScreen(onBack: () -> Unit) {
                 Modifier.fillMaxWidth().clickable { if (consented) AssistantStore.update { it.turnedOff() } else showConsent = true },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Use the snippet assistant", Modifier.weight(1f))
+                Text("Use the prompt assistant", Modifier.weight(1f))
                 Switch(
                     checked = consented,
                     onCheckedChange = { on -> if (on) showConsent = true else AssistantStore.update { it.turnedOff() } },

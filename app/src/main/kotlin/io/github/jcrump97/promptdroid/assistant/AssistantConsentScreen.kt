@@ -34,7 +34,7 @@ fun AssistantConsentScreen(onAgree: () -> Unit, onDecline: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Turn on the snippet assistant?") },
+                title = { Text("Turn on the prompt assistant?") },
                 navigationIcon = {
                     IconButton(onClick = onDecline) { Icon(Icons.Default.Close, contentDescription = "No thanks") }
                 },
@@ -46,19 +46,19 @@ fun AssistantConsentScreen(onAgree: () -> Unit, onDecline: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                "The assistant drafts and edits snippets with a language model on a server you choose, such as " +
+                "The assistant drafts and edits prompts with a language model on a server you choose, such as " +
                     "LM Studio on your computer. To do that it sends text to that server. Read what it sends first.",
             )
             Part(
                 "What is sent",
                 "The system prompt, with PromptDroid's reply format and variable guide.",
-                "The snippet you're editing: its keyword, name and text.",
+                "The prompt you're editing: its keyword, name and text.",
                 "The instruction you type.",
                 "Your API key, if you enter one, with every request to that server.",
             )
             Part(
                 "What is never sent",
-                "Your other snippets, folders and settings.",
+                "Your other prompts, folders and settings.",
                 "Your clipboard and contacts.",
                 "Anything you type in other apps. The assistant never reads or changes text in other apps.",
             )
@@ -70,7 +70,7 @@ fun AssistantConsentScreen(onAgree: () -> Unit, onDecline: () -> Unit) {
             )
             Part(
                 "When",
-                "Only when you tap Send in a snippet's assistant, or Fetch models in its settings. Nothing is sent " +
+                "Only when you tap Send in a prompt's assistant, or Fetch models in its settings. Nothing is sent " +
                     "in the background.",
             )
             Part(

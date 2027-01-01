@@ -94,15 +94,15 @@ test('the docs say which permissions a build may have, and what leaves the phone
   }
   const security = read('SECURITY.md');
   assert.doesNotMatch(security, /It keeps everything on the phone/);
-  assert.match(security, /unless you turn on the snippet assistant/);
+  assert.match(security, /unless you turn on the prompt assistant/);
 });
 
 test('nothing shown to users says everything stays on the phone without naming the assistant (#73)', () => {
   const description = /name="accessibility_description">([^<]*)</.exec(read('app/src/main/res/values/strings.xml'))[1];
   assert.doesNotMatch(description, /sends nothing anywhere|keeps everything on this phone/);
-  assert.match(description, /snippet assistant/);
+  assert.match(description, /prompt assistant/);
   const intro = read('README.md').split('\n')[2];
-  assert.match(intro, /keeps everything on your phone unless you turn on the optional snippet assistant/);
+  assert.match(intro, /keeps everything on your phone unless you turn on the optional prompt assistant/);
 });
 
 test('the rules and SECURITY.md say exactly what may be asked for and sent (#72, #74)', () => {
@@ -112,7 +112,7 @@ test('the rules and SECURITY.md say exactly what may be asked for and sent (#72,
     }
   }
   const security = read('SECURITY.md');
-  for (const part of ["the snippet you're editing", 'your instruction', 'the system prompt', 'variable guide']) {
+  for (const part of ["the prompt you're editing", 'your instruction', 'the system prompt', 'variable guide']) {
     assert.ok(security.includes(part), part);
   }
 });
@@ -239,14 +239,14 @@ test('the README says what ,ns does: a space on each side, and a message when th
   assert.doesNotMatch(bullet, /does nothing/);
   assert.match(bullet, /shows a message asking for some text first/);
   const service = read('app/src/main/kotlin/io/github/jcrump97/promptdroid/service/ExpanderService.kt');
-  assert.match(service, /NO_TEXT -> \{\s*toast\("Type some text, then ,ns with a space before and after it, to save it as a snippet"\)/);
+  assert.match(service, /NO_TEXT -> \{\s*toast\("Type some text, then ,ns with a space before and after it, to save it as a prompt"\)/);
 });
 
 test('the README says action keywords ignore Match case exactly', () => {
   const bullet = /^- \*\*Actions\*\*.*$/m.exec(read('README.md'))[0];
-  // Actions.match ignores case (ActionsTest), and Match case exactly is a per-snippet switch.
+  // Actions.match ignores case (ActionsTest), and Match case exactly is a per-prompt switch.
   assert.ok(bullet.includes('Action keywords work in any case (`,NS` and `,Ns` too)'));
-  assert.match(bullet, /\*Match case exactly\* is a snippet's own setting, so it doesn't apply to them/);
+  assert.match(bullet, /\*Match case exactly\* is a prompt's own setting, so it doesn't apply to them/);
   assert.match(read('engine/src/main/kotlin/io/github/jcrump97/promptdroid/engine/Actions.kt'),
     /regionMatches\(start, kw, 0, kw\.length, ignoreCase = true\)/);
 });

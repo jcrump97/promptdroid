@@ -93,9 +93,9 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
             write(context, uri, CsvCodec.export(lib))
             val merged = CsvCodec.mergedOnImport(lib)
             if (merged.isEmpty()) {
-                "Exported ${lib.snippets.size} snippets"
+                "Exported ${lib.snippets.size} prompts"
             } else {
-                "Exported ${lib.snippets.size} snippets. ${merged.joinToString()} is used by more than one snippet, " +
+                "Exported ${lib.snippets.size} prompts. ${merged.joinToString()} is used by more than one prompt, " +
                     "so importing this file joins them into one. Use Back up to keep them apart."
             }
         }
@@ -240,13 +240,13 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
             HorizontalDivider()
             Section("Folders")
             if (lib.folders.isEmpty()) Text(
-                "No folders. Add one from a snippet's Folder menu.",
+                "No folders. Add one from a prompt's Folder menu.",
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
             lib.folders.sortedBy { it.name.lowercase() }.forEach { f ->
                 ListItem(
                     headlineContent = { Text(f.name) },
-                    supportingContent = { Text("${lib.snippets.count { it.folderId == f.id }} snippets") },
+                    supportingContent = { Text("${lib.snippets.count { it.folderId == f.id }} prompts") },
                     trailingContent = {
                         Row {
                             IconButton(onClick = { renaming = f }) { Icon(Icons.Default.Edit, contentDescription = "Rename ${f.name}") }
@@ -280,17 +280,17 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
             )
 
             HorizontalDivider()
-            Section("Snippet assistant")
+            Section("Prompt assistant")
             ListItem(
-                headlineContent = { Text("Snippet assistant") },
+                headlineContent = { Text("Prompt assistant") },
                 supportingContent = { Text(assistantSummary(assistant)) },
                 modifier = Modifier.clickable(onClick = onAssistant),
             )
 
             HorizontalDivider()
             Text(
-                "PromptDroid ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}). Your snippets stay on this phone " +
-                    "unless you send one to the snippet assistant.",
+                "PromptDroid ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}). Your prompts stay on this phone " +
+                    "unless you send one to the prompt assistant.",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(16.dp),
             )
@@ -316,7 +316,7 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Delete folder ${f.name}?") },
-            text = { Text("Its snippets are kept and move to No folder.") },
+            text = { Text("Its prompts are kept and move to No folder.") },
             confirmButton = {
                 TextButton(onClick = {
                     LibraryRepository.update { LibraryOps.deleteFolder(it, f.id) }
@@ -332,7 +332,7 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
             title = { Text("Restore backup?") },
             text = {
                 Text(
-                    "This replaces your ${lib.snippets.size} snippets with the ${backupLib.snippets.size} in the backup." +
+                    "This replaces your ${lib.snippets.size} prompts with the ${backupLib.snippets.size} in the backup." +
                         if (restoringSpaced.isEmpty()) "" else "\n\n" + hyphenOffer(restoringSpaced),
                 )
             },
@@ -341,7 +341,7 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
                     // Only offered keywords change: the backup was read strictly, so any with whitespace are in restoringSpaced.
                     LibraryRepository.replace(if (restoringSpaced.isEmpty()) backupLib else Keywords.withHyphens(backupLib))
                     restoring = null
-                    say("Restored ${backupLib.snippets.size} snippets")
+                    say("Restored ${backupLib.snippets.size} prompts")
                 }) { Text(if (restoringSpaced.isEmpty()) "Replace" else "Use hyphens and replace") }
             },
             dismissButton = { TextButton(onClick = { restoring = null }) { Text("Cancel") } },

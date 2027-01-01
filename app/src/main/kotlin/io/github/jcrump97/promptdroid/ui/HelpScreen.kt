@@ -48,7 +48,7 @@ private val SECTIONS: List<Pair<String, List<Entry>>> = listOf(
         Entry("{math:2*(3+4)}", "Plus + - * / % ^ and brackets"),
         Entry("{math:{input:Bill}*0.2:2}", "Round to 2 decimals; fill-ins work inside"),
         Entry("{random:a;b;c}", "One at random"),
-        Entry("{snippet:,sig}", "Another snippet's text"),
+        Entry("{snippet:,sig}", "Another prompt's text"),
     ),
     "Changing text" to listOf(
         Entry("{clipboard|trim|upper}", "Add |transform after any variable"),
