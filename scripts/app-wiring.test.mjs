@@ -152,3 +152,21 @@ test('the io helper in Settings keeps its own doc comment', () => {
   assert.match(settings, /\*\/\r?\nprivate fun hyphenOffer\(/);
   assert.doesNotMatch(settings, /\*\/\r?\n\/\*\*/);
 });
+
+test('each folder opens its AI settings, which disable all but Visibility while Hidden and fit a narrow screen', () => {
+  const settings = read(`${app}/ui/SettingsScreen.kt`);
+  assert.match(settings, /Modifier\.clickable\(onClickLabel = "AI settings"\) \{ onFolder\(f\.id\) \}/);
+  const main = read(`${app}/ui/MainActivity.kt`);
+  assert.match(main, /screen\.startsWith\(FOLDER\) -> FolderSettingsScreen\(/);
+  const screen = read(`${app}/ui/FolderSettingsScreen.kt`);
+  // Visibility is always settable; the other four follow the engine's rule.
+  assert.match(screen, /folder\.visibility,\s*enabled = true,/);
+  assert.match(screen, /val editable = folder\.accessEditable/);
+  for (const field of ['readAccess', 'createAccess', 'changeAccess', 'deleteAccess']) {
+    assert.match(screen, new RegExp(String.raw`folder\.${field},\s*editable,`), field);
+  }
+  // A narrow phone with large text: one scrolling column, labels that wrap, no fixed size.
+  assert.match(screen, /verticalScroll\(rememberScrollState\(\)\)/);
+  assert.match(screen, /Text\(label, color = color, modifier = Modifier\.weight\(1f\)/);
+  assert.doesNotMatch(screen, /\.(height|width|size)\(|maxLines|SegmentedButton/);
+});

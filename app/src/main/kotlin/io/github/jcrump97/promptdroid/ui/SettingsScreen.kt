@@ -61,6 +61,7 @@ import io.github.jcrump97.promptdroid.engine.Library
 import io.github.jcrump97.promptdroid.engine.LibraryOps
 import io.github.jcrump97.promptdroid.engine.OverlayPlacement
 import io.github.jcrump97.promptdroid.engine.SuggestionPosition
+import io.github.jcrump97.promptdroid.engine.Visibility
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -69,7 +70,7 @@ import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit, onFolder: (String) -> Unit) {
     val context = LocalContext.current
     val lib by LibraryRepository.library.collectAsStateWithLifecycle()
     val enabled = rememberServiceEnabled()
@@ -246,7 +247,11 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
             lib.folders.sortedBy { it.name.lowercase() }.forEach { f ->
                 ListItem(
                     headlineContent = { Text(f.name) },
-                    supportingContent = { Text("${lib.snippets.count { it.folderId == f.id }} prompts") },
+                    supportingContent = {
+                        val ai = if (f.visibility == Visibility.VISIBLE) "Visible" else "Hidden"
+                        Text("${lib.snippets.count { it.folderId == f.id }} prompts · AI: $ai")
+                    },
+                    modifier = Modifier.clickable(onClickLabel = "AI settings") { onFolder(f.id) },
                     trailingContent = {
                         Row {
                             IconButton(onClick = { renaming = f }) { Icon(Icons.Default.Edit, contentDescription = "Rename ${f.name}") }

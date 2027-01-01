@@ -30,6 +30,12 @@ enum class WriteAccess { NOT_ALLOWED, ASK, ALLOWED }
 enum class DeleteAccess { NOT_ALLOWED, ASK }
 
 /**
+ * Whether Read, Create, Change and Delete can be set: only while the folder is Visible, since a Hidden
+ * folder gives the AI nothing whatever they hold. Their values are kept while it is Hidden.
+ */
+val Folder.accessEditable: Boolean get() = visibility == Visibility.VISIBLE
+
+/**
  * Reads a setting by name and gives the closed value for anything else: a name from a newer version,
  * `null`, a number or an object. A plain enum serializer throws instead, which fails the whole file,
  * and a library file that fails to load at startup is moved aside.

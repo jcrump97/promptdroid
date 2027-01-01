@@ -40,6 +40,10 @@ object LibraryOps {
     fun renameFolder(library: Library, folderId: String, name: String): Library =
         library.copy(folders = library.folders.map { if (it.id == folderId) it.copy(name = name.trim()) else it })
 
+    /** Replaces folder [folderId] with [change] of it: the folder settings screen's one write. */
+    fun changeFolder(library: Library, folderId: String, change: (Folder) -> Folder): Library =
+        library.copy(folders = library.folders.map { if (it.id == folderId) change(it) else it })
+
     /** Removes a folder; its snippets move to no folder and are kept. */
     fun deleteFolder(library: Library, folderId: String): Library = library.copy(
         folders = library.folders.filterNot { it.id == folderId },
