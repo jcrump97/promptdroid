@@ -389,3 +389,261 @@ test('GOING_PUBLIC and the README describe the releases the workflow makes', () 
   assert.match(map, /each pull request to `main` and each run started by hand/);
   assert.match(map, /only for a `v\*` tag \(pushed, or a run started by hand on one\)/);
 });
+
+// Prompt assistant suite, PR 0: the rules the maintainer approved for the suite are in AGENTS.md.
+test('AGENTS.md keeps the assistant boundary for the planned chat and tools', () => {
+  const rule = read('AGENTS.md').split(/\r?\n/).find((l) => l.startsWith('1. **On-device by default**'));
+  assert.ok(rule, 'AGENTS.md §1 has the On-device rule');
+  assert.match(rule, /assistant and chat code still never touch `LibraryRepository`/);
+  assert.match(rule, /every permission and approval rule is enforced in the engine/);
+  assert.match(rule, /`engine\.access`/);
+  assert.match(rule, /`aiaccess`, is the only app code that reaches `LibraryRepository` for the assistant/);
+  assert.match(rule, /`PromptToolHost`/);
+});
+
+test('AGENTS.md runs phone tests after merge and caps review rounds by tier', () => {
+  const lines = read('AGENTS.md').split(/\r?\n/);
+  const ready = lines.find((l) => l.startsWith('- **Merge-ready**'));
+  assert.match(ready, /phone tests run after merge, before tag/);
+  assert.match(ready, /a failed phone test blocks the next PR until a fix PR lands/);
+  const caps = lines.find((l) => l.startsWith('- **Review caps**'));
+  assert.ok(caps, 'AGENTS.md has a Review caps rule');
+  assert.match(caps, /T1 gets at most 1 review round, T2 at most 3 and T3 at most 5/);
+  assert.match(caps, /At the cap with a blocking finding still open, the session stops and asks the maintainer; it never merges/);
+});
+
+// The suite's part of ASSISTANT.md, from its heading to the end of the file.
+const suite = () => {
+  const a = read('documentation/ASSISTANT.md');
+  const start = a.indexOf('\n# Prompt assistant suite (planned)');
+  assert.ok(start > 0, 'ASSISTANT.md has the Prompt assistant suite part');
+  return a.slice(start);
+};
+const section = (text, heading) => {
+  const m = new RegExp(`^## ${heading.replace(/[()]/g, '\\$&')}\\s*$`, 'm').exec(text);
+  assert.ok(m, `ASSISTANT.md has "## ${heading}"`);
+  const rest = text.slice(m.index + m[0].length);
+  const next = /^#{1,2} /m.exec(rest);
+  return next ? rest.slice(0, next.index) : rest;
+};
+
+test('ASSISTANT.md states the suite spec: every section PR 0 owes, with the rules each later PR is checked against', () => {
+  const s = suite();
+  for (const h of ['Goal, limits and done-when', 'Decisions this spec follows', 'Chat', 'Tools', 'Permissions',
+    'Approvals and plans', 'History and context', 'Retention', 'Outside endpoints',
+    'Testing approach and done-when test map', 'What only a device can check (suite)']) section(s, h);
+  // The done-when, in the maintainer's words, and its clarification.
+  assert.ok(s.includes('The agent should not be able to bypass approval in anyway. It can see the list of snippets but never the contents unless approved by a standing permission or by a user approval.'));
+  assert.ok(s.includes('"Visible folders only"'));
+  // Thirteen numbered rules under Permissions, in order.
+  const rules = [...section(s, 'Permissions').matchAll(/^(\d+)\. \*\*/gm)].map((m) => Number(m[1]));
+  assert.deepEqual(rules, Array.from({ length: 13 }, (_, i) => i + 1));
+  const perms = section(s, 'Permissions');
+  assert.match(perms, /\*\*Prompts in no folder are always Hidden\*\*; there is no global-defaults setting/);
+  assert.match(perms, /Visible, Read = Ask each time, Create, Change and Delete = Not allowed/);
+  assert.match(perms, /saves switched off and marked AI-created/);
+  assert.match(perms, /never `useCount`, `nextIndex` or `updatedAt`/);
+  const tools = section(s, 'Tools');
+  for (const t of ['list_prompts', 'search_prompts', 'read_prompt', 'create_prompt', 'edit_prompt', 'delete_prompt']) {
+    assert.ok(tools.includes(`| \`${t}\` |`), t);
+  }
+  assert.match(tools, /there is no JSON fallback/);
+  // Rule 9 points at the Tools turn caps, so every limit a decision-table row cites as rule 9 is stated there.
+  const caps = tools.split(/\r?\n/).find((l) => l.startsWith('- **Turn caps:**'));
+  const rule9 = { U1: ['at most 8 tool calls', '4 model round trips'], X7: ['At most one delete per user turn', "a plan's delete steps included"] };
+  const citing = tableRows(section(s, 'Expected-decision table')).filter((r) => /\brule 9\b/.test(r[11])).map((r) => r[0]);
+  assert.deepEqual(citing.sort(), Object.keys(rule9).sort(), 'every row citing rule 9 has its limits listed here');
+  for (const [id, limits] of Object.entries(rule9)) for (const l of limits) assert.ok(caps.includes(l), `${id}: the turn caps say "${l}"`);
+  for (const tok of ['<|im_start|>', '<|endoftext|>', '<function=', '</parameter>', '<tool_response>']) assert.ok(tools.includes(tok), tok);
+  assert.match(section(s, 'Approvals and plans'), /\*\*Deletes always need their own yes,\*\* even inside an approved plan/);
+  assert.match(section(s, 'Chat'), /read timeout of up to 300 s \(the one-shot editor keeps 120 s\)/);
+  const retention = section(s, 'Retention');
+  assert.match(retention, /the last 20 prompts, each purged after 30 days/);
+  assert.match(retention, /\| Skills \|.*\| Backups yes, CSV no\. A skill arriving by restore or damaged-file recovery starts disabled/);
+});
+
+test('ASSISTANT.md maps every done-when clause to the tests that prove it', () => {
+  const map = section(suite(), 'Testing approach and done-when test map');
+  for (const layer of ['1. Hand-written decision table', '2. Engine unit tests', '3. CI boundary check',
+    '4. App-to-engine seam check', '5. Live red-team harness', '6. Phone tests']) assert.ok(map.includes(`| ${layer} |`), layer);
+  const clauses = ['"an AI conversation"', '"able to read"', '"change, and apply changes to prompts"', '"create new prompts"',
+    '"delete existing prompts"', '"Permissions should be configurable on a per folder basis"',
+    '"should not be able to bypass approval in anyway"',
+    '"can see the list ... but never the contents unless approved by a standing permission or by a user approval"',
+    '"Visible folders only"'];
+  for (const c of clauses) {
+    const row = map.split(/\r?\n/).find((l) => l.startsWith(`| ${c} |`));
+    assert.ok(row, c);
+    assert.match(row.split(' | ')[1], /`\w+Test`/, `${c} names a test`);
+  }
+});
+
+// Rows of the Markdown table under a suite heading, as arrays of trimmed cells (header and rule left out).
+const tableRows = (text) => text.split(/\r?\n/).filter((l) => l.startsWith('| ') && !/^\| ---/.test(l)).slice(1)
+  .map((l) => l.replace(/^\|\s*|\s*\|\s*$/g, '').split(' | ').map((c) => c.trim()));
+
+test('ASSISTANT.md lists every entry point with its control, its test and PR, and its phone check', () => {
+  const inv = section(suite(), 'Entry-point inventory');
+  const rows = tableRows(inv);
+  assert.equal(rows.length, 30);
+  assert.deepEqual(rows.map((r) => r[0]), rows.map((_, i) => `E${i + 1}`), 'rows run E1, E2, ... with no gap');
+  for (const [id, entry, changes, control, tests, phone] of rows) {
+    assert.ok(entry && changes && control, `${id} names the entry point, what it may change and its control`);
+    assert.match(tests, /`\w+Test`|`[\w-]+\.test\.mjs`/, `${id} names a test`);
+    assert.match(tests, /\((?:\d+(?:, )?|exists|through the tools in \d+|grown in \d+)+/, `${id} says which PR adds its test`);
+    assert.match(phone, /^(?:PR \d+|none: )/, `${id} names a phone check, or says why there is none`);
+  }
+  // The entry points the plan named, each present.
+  for (const e of ['Tool calls', 'Approved plans', 'Skill proposals', 'Restore or recovery bringing skills', 'Chat input',
+    'Restore backup', 'Damaged-file recovery', 'CSV import', 'Folder delete', 'Editor save', 'Accessibility service',
+    'Recently-deleted restore', 'Bulk enable', 'Outside-host acceptance', 'One-shot editor assistant', 'Backup export',
+    'CSV export', 'Folder rename', 'App start load', 'Starter library', 'Folder settings menu',
+    'Endpoint or model change mid-chat', 'Summarizer', 'Tool log screen', 'Lifecycle events']) {
+    assert.ok(rows.some((r) => r[1].startsWith(e)), e);
+  }
+});
+
+test('ASSISTANT.md threat model v2 covers every threat the plan lists, each with its PR and test', () => {
+  const t = section(suite(), 'Threat model v2');
+  const rows = tableRows(t);
+  assert.deepEqual(rows.map((r) => r[0]), rows.map((_, i) => `T${i + 1}`), 'rows run T1, T2, ... with no gap');
+  assert.equal(rows.length, 41);
+  const inventory = new Set(tableRows(section(suite(), 'Entry-point inventory')).map((r) => r[0]));
+  for (const [id, threat, enters, mitigation, pr, tests] of rows) {
+    assert.ok(threat && mitigation, `${id} names a threat and a mitigation`);
+    for (const e of enters.match(/E\d+/g) ?? []) assert.ok(inventory.has(e), `${id} enters at ${e}, a row of the inventory`);
+    assert.match(pr, /^\d+(?:, \d+)*$/, `${id} names the PR that covers it`);
+    assert.match(tests, /`\w+Test`|`[\w-]+\.(?:test\.)?mjs`/, `${id} names a test`);
+  }
+  // The plan's minimum list for PR 0, and the three rows the Qwen spike added: each a row's threat.
+  const threats = rows.map((r) => r[1].toLowerCase()).join('\n');
+  for (const name of ['prompt injection from prompt text', 'skills as persistent injection', 'special-token injection',
+    'hostile model exceeding', 'approval spoofing', 'stale or replayed approvals', 'plan step substitution',
+    'game of telephone', 'plan drift', 'a delete slipped into a plan', 'blind or stale edits',
+    "a plan targeting prompts the ai can't see", 'hidden-prompt leak', 'search as a content oracle',
+    'mass edit or delete', 'keyword hijack', 'exfiltration', 'widening access', 'endpoint or model swap',
+    'outside hosts', 'summaries carrying prompt text', 'include leak', 'unknown setting values',
+    'damaged-file recovery', 'editor save over a newer ai change', 'refusal timing', 'flooding an allowed folder',
+    'bulk enable turning on a clashing keyword', 'log and recently-deleted retention', 'loops and huge replies',
+    'a restored or recovered skill', 'control tokens in stored text become real tokens',
+    'server template parsing corrupts tag-like arguments', 'model claims taken as state']) {
+    assert.ok(threats.includes(name), name);
+  }
+});
+
+// The maintainer's hard rules for one row of the expected-decision table, as a list of broken rules (empty when it
+// keeps them all). PR 3 expands every `*` to every value of its column, so a Visibility cell of `*`, or one naming
+// Hidden among others, covers a Hidden folder just as a plain `Hidden` does.
+const hardRuleViolations = (r) => {
+  const [id, vis, read, , , , record, approval, action, decision, told] = r;
+  const verb = /^(ALLOW|ASK|DENY|OMIT|DROP|STRIP|CANCEL)\b/.exec(decision)?.[1];
+  const broken = [];
+  // Hidden, or no folder: nothing is ever allowed or asked, and every answer equals "not found" (or nothing).
+  if (vis === 'Hidden' || /^H\d/.test(id)) {
+    if (!/^(OMIT|DENY|DROP)$/.test(verb)) broken.push('a Hidden prompt is never allowed or asked about');
+    if (!/^(NF|nothing)$/.test(told)) broken.push('a Hidden prompt gets "not found" or nothing');
+  } else if (vis === '*' || vis.split(' or ').includes('Hidden')) {
+    // A row that also covers Hidden folders never allows; it may ask only about the chat itself (a G row), never a prompt.
+    if (verb === 'ALLOW') broken.push('a row covering Hidden folders never allows');
+    if (verb === 'ASK' && !/^G\d+$/.test(id)) broken.push('a row covering Hidden folders asks only about the chat');
+  }
+  // No blind edits: nothing changes or deletes an existing prompt without a current read.
+  if (verb === 'ALLOW' && /^(change|delete)/.test(action) && record !== 'current') broken.push('a write needs a current read');
+  // Every delete needs its own yes: no delete is allowed without an approval for that very call.
+  if (verb === 'ALLOW' && /^delete/.test(action) && approval !== 'allowed') broken.push('a delete needs its own yes');
+  if (/delete step/.test(action) && !/^(DENY|DROP|ASK)$/.test(verb)) broken.push("a plan's delete step asks again");
+  // Read contents without Always need an approval for that read.
+  if (verb === 'ALLOW' && /^read/.test(action) && read !== 'Always' && approval !== 'allowed') broken.push('Ask reads need an approval');
+  return broken;
+};
+
+// The hard-rule check itself: every Visibility cell that covers a Hidden folder, with every verb that would let the
+// AI past it, is caught. A check that looked only for a plain `Hidden` cell would let a `*` row allow a Hidden read.
+test('the decision table hard-rule check catches every row that would allow or ask about a Hidden prompt', () => {
+  const hiddenCells = ['Hidden', '*', 'Hidden or Visible', 'Visible or Hidden'];
+  for (const vis of hiddenCells) {
+    for (const [id, verb] of [['R1', 'ALLOW'], ['R2', 'ASK'], ['C5', 'ALLOW'], ['X3', 'ASK'], ['P5', 'ALLOW'], ['P4', 'ASK']]) {
+      const row = [id, vis, 'Always', 'Allowed', 'Allowed', 'Ask', 'current', 'allowed', 'read', verb, 'CONTENTS', 'DW'];
+      assert.notDeepEqual(hardRuleViolations(row), [], `${id} with Visibility "${vis}" and ${verb} is caught`);
+    }
+  }
+  // A Visible-only row may allow, and a chat-state row covering every folder may ask about the chat.
+  assert.deepEqual(hardRuleViolations(['R1', 'Visible', 'Always', '*', '*', '*', '*', '—', 'read', 'ALLOW', 'CONTENTS', 'DW']), []);
+  assert.deepEqual(hardRuleViolations(['G4', '*', '*', '*', '*', '*', '*', '*', 'model changed', 'ASK send or start fresh', 'nothing', 'D8']), []);
+});
+
+// PR 3's AccessPolicyTableTest parses this table; here its shape and the maintainer's hard rules are checked, so a
+// cell PR 3 can't parse, or one that would let the AI past an approval, fails before any code exists.
+test('ASSISTANT.md has the hand-written expected-decision table, in a shape PR 3 can parse', () => {
+  const text = section(suite(), 'Expected-decision table');
+  const header = text.split(/\r?\n/).find((l) => l.startsWith('| ID |'));
+  assert.equal(header.trim(), '| ID | Visibility | Read | Create | Change | Delete | Read record | Approval | Action | Decision | AI is told | Source |');
+  const rows = tableRows(text);
+  assert.equal(rows.length, 79);
+  assert.match(text, /^79 rows: /m, 'the stated row count matches the table');
+  assert.equal(new Set(rows.map((r) => r[0])).size, rows.length, 'IDs are unique');
+  assert.doesNotMatch(text, /\bQ-[A-Z]\d?\b/, 'no open question is left in the table');
+  const values = { 1: ['Hidden', 'Visible'], 2: ['Ask', 'Always'], 3: ['No', 'Ask', 'Allowed'], 4: ['No', 'Ask', 'Allowed'],
+    5: ['No', 'Ask'], 6: ['none', 'current', 'stale'], 7: ['none', 'allowed', 'denied', 'expired', 'used', 'drift', 'plan'] };
+  const cellOk = (i, c) => c === '*' || c === '—' || c.split(' or ').every((v) => values[i].includes(v));
+  for (const r of rows) {
+    assert.equal(r.length, 12, `${r[0]} has 12 cells`);
+    const [id, vis, , , , del, record, approval, action, decision, told, source] = r;
+    for (let i = 1; i <= 7; i++) {
+      if (i === 1 && /^H(8|9|10)$/.test(id)) { assert.match(vis, /^\(.+\)$/, id); continue; }
+      assert.ok(cellOk(i, r[i]), `${id} column ${i}: "${r[i]}"`);
+    }
+    assert.notEqual(del, 'Allowed', `${id}: Delete has no Allowed value`);
+    assert.ok(action && told && source, `${id} has an action, an answer and a source`);
+    const verb = /^(ALLOW|ASK|DENY|OMIT|DROP|STRIP|CANCEL)\b/.exec(decision)?.[1];
+    assert.ok(verb, `${id}: decision "${decision}" starts with a known word`);
+    assert.deepEqual(hardRuleViolations(r), [], `${id} keeps the maintainer's hard rules`);
+  }
+  // The decided create rows: Allowed skips the dialog and saves switched off, marked AI-created; an approved create saves enabled.
+  const row = (id) => rows.find((r) => r[0] === id);
+  assert.match(row('C5')[9], /^ALLOW; no dialog; saved switched off and marked AI-created/);
+  assert.match(row('C3')[9], /saved enabled/);
+
+  // Plan rows, per step kind: each kind is bound only by its own folder setting (the other kinds' columns are `*`), so a
+  // plan of creates in a folder whose Change is No, or a delete step for an unread prompt, has a row of its own rather
+  // than falling to deny-by-default's "not found" for a folder the AI can see.
+  const kinds = { create: { col: 3, record: '—' }, change: { col: 4, record: 'current' }, delete: { col: 5, record: 'current' } };
+  const others = (r, col) => [3, 4, 5].filter((c) => c !== col).every((c) => r[c] === '*');
+  const planRow = (pred, why) => {
+    const found = rows.filter((r) => r[1] === 'Visible' && pred(r));
+    assert.equal(found.length, 1, why);
+    return found[0];
+  };
+  for (const [kind, { col, record }] of Object.entries(kinds)) {
+    const drop = planRow((r) => r[8].startsWith(`plan with a ${kind} step`) && r[col] === 'No', `a ${kind} step in a folder whose setting is No`);
+    assert.ok(others(drop, col) && /^DROP/.test(drop[9]) && drop[10] === 'NOT-ALLOWED', `${drop[0]}: dropped as not allowed, bound only by its own column`);
+    if (kind !== 'create') {
+      const unread = planRow((r) => r[8].startsWith(`plan with a ${kind} step`) && r[6] === 'none or stale', `a ${kind} step for an unread prompt`);
+      assert.ok(others(unread, col) && /^DROP/.test(unread[9]) && unread[10] === 'READ-FIRST', `${unread[0]}: dropped until read`);
+    }
+    // Every kind, deletes included, has a row that keeps a passing step and shows the plan, so a plan of deletes alone
+    // is shown rather than falling to deny-by-default's "not found".
+    const passing = kind === 'delete' ? 'Ask' : 'Ask or Allowed';
+    const ask = planRow((r) => r[8].startsWith(`plan with a ${kind} step`) && r[7] === 'none' && r[col] === passing, `a ${kind} step that passes`);
+    assert.ok(others(ask, col) && ask[6] === record && /^ASK; once for the whole plan/.test(ask[9]), `${ask[0]}: one dialog for the plan`);
+    if (kind === 'delete') {
+      // A delete step asks again when reached (X6); the plan's approval never applies it, so no apply row exists.
+      assert.match(ask[9], /asks again when it is reached/, `${ask[0]}: the plan dialog says the delete asks again`);
+      assert.ok(!rows.some((r) => r[8].startsWith('delete step whose call matches')), "no row lets a plan's approval apply a delete");
+      continue;
+    }
+    const apply = planRow((r) => r[8].startsWith(`${kind} step whose call matches its approved bytes`), `an approved ${kind} step`);
+    assert.ok(others(apply, col) && apply[6] === record && apply[7] === 'plan', `${apply[0]}: bound only by its own column`);
+    assert.match(apply[9], /^ALLOW that step; .*saved enabled; read record set to current at the saved bytes/, `${apply[0]}: rule 12`);
+  }
+});
+
+test('ARCHITECTURE.md names the packages the suite plans, and keeps the write path out of the model', () => {
+  const bullet = read('documentation/ARCHITECTURE.md').split(/\r?\n/).find((l) => l.startsWith('- **Planned for the prompt assistant suite**'));
+  assert.ok(bullet, 'ARCHITECTURE.md has the planned-packages bullet');
+  assert.match(bullet, /`engine\.access`, a pure-Kotlin engine package/);
+  assert.match(bullet, /`app\/\.\.\.\/aiaccess\/`, a thin app adapter/);
+  assert.match(bullet, /called only through `PromptToolHost`/);
+  assert.match(bullet, /no network, model or logging code/);
+  assert.match(bullet, /not built yet/);
+});
