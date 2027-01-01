@@ -70,11 +70,12 @@ private const val SETTINGS = "settings"
 private const val HELP = "help"
 private const val ASSISTANT = "assistant"
 private const val EDIT = "edit:"
+private const val FOLDER = "folder:"
 
 @Composable
 private fun App(draft: Draft?, onDraftConsumed: () -> Unit) {
     var screen by rememberSaveable { mutableStateOf(LIST) }
-    BackHandler(enabled = screen != LIST) { screen = if (screen == ASSISTANT) SETTINGS else LIST }
+    BackHandler(enabled = screen != LIST) { screen = if (screen == ASSISTANT || screen.startsWith(FOLDER)) SETTINGS else LIST }
     val toList = { screen = LIST }
 
     // Not saveable: the editor keeps the text in its own saved state from its first composition, so
@@ -113,7 +114,15 @@ private fun App(draft: Draft?, onDraftConsumed: () -> Unit) {
                 toList()
             },
         )
-        screen == SETTINGS -> SettingsScreen(onBack = toList, onAssistant = { screen = ASSISTANT })
+        screen == SETTINGS -> SettingsScreen(
+            onBack = toList,
+            onAssistant = { screen = ASSISTANT },
+            onFolder = { screen = FOLDER + it },
+        )
+        screen.startsWith(FOLDER) -> FolderSettingsScreen(
+            folderId = screen.removePrefix(FOLDER),
+            onBack = { screen = SETTINGS },
+        )
         screen == ASSISTANT -> AssistantSettingsScreen(onBack = { screen = SETTINGS })
         else -> HelpScreen(onBack = toList)
     }

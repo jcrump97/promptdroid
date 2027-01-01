@@ -126,8 +126,10 @@ test('every library decode says whether it is strict about keywords, and only th
   const calls = (file) => [...read(file).matchAll(/BackupCodec\.decode\(([^\n]*)\)/g)].map((m) => m[1]);
   const repo = calls(`${app}/data/LibraryRepository.kt`);
   const settings = calls(`${app}/ui/SettingsScreen.kt`);
-  // Both reads of the library file (at startup, and its copy moved aside when unreadable) keep what it holds.
-  assert.deepEqual([...repo].sort(), ['bytes.toString(Charsets.UTF_8), strictKeywords = false', 'text, strictKeywords = false'].sort());
+  // Both reads of the library file keep what it holds: at startup here, and its copy moved aside when
+  // unreadable in the engine's recover.
+  assert.deepEqual(repo, ['bytes.toString(Charsets.UTF_8), strictKeywords = false']);
+  assert.match(backup, /fun recover\(text: String\): Salvaged = try \{\s*Salvaged\(decode\(text, strictKeywords = false\)/);
   assert.deepEqual(settings, ['text, strictKeywords = true']);
 });
 
@@ -138,11 +140,41 @@ test('restore and CSV import offer hyphens for a keyword with whitespace, and ch
   for (const line of [
     'LibraryRepository.replace(if (restoringSpaced.isEmpty()) backupLib else Keywords.withHyphens(backupLib))',
     'parsed.spaced.isNotEmpty() -> importOffer = parsed',
-    'importParsed(parsed.withHyphens())',
+    'importOrAsk(parsed.withHyphens())',
     // Declining either offer only closes it.
     'dismissButton = { TextButton(onClick = { restoring = null }) { Text("Cancel") } }',
     'dismissButton = { TextButton(onClick = { importOffer = null }) { Text("Cancel") } }',
   ]) assert.ok(settings.includes(line), line);
+});
+
+test('restore shows what the backup would widen, in text that scrolls, before it replaces anything', () => {
+  const settings = read(`${app}/ui/SettingsScreen.kt`);
+  const dialog = /restoring\?\.let \{ backupLib ->([\s\S]*?)importOffer\?\.let/.exec(settings)[1];
+  assert.match(dialog, /val widened = ExposureDiff\.between\(lib, backupLib\)\.describe\(backupLib\)/);
+  assert.match(dialog, /"\\n\\n" \+ widened/);
+  assert.match(dialog, /modifier = Modifier\.verticalScroll\(rememberScrollState\(\)\)/);
+  assert.ok(dialog.indexOf('+ widened') < dialog.indexOf('LibraryRepository.replace('));
+});
+
+test('damaged-file recovery reads first, and asks before restoring a file that opens more to the AI', () => {
+  const list = read(`${app}/ui/SnippetListScreen.kt`);
+  assert.match(list, /if \(ExposureDiff\.between\(LibraryRepository\.library\.value, read\.library\)\.isEmpty\) \{\s*message = LibraryRepository\.restore\(read\)\s*\} else \{\s*offer = read/);
+  assert.match(list, /ExposureDiff\.between\(lib, ready\.library\)\.describe\(ready\.library\),\s*modifier = Modifier\.verticalScroll/);
+  assert.match(list, /dismissButton = \{ TextButton\(onClick = \{ offer = null \}\) \{ Text\("Cancel"\) \} \}/);
+  // Reading never replaces the library: only restore does.
+  const repo = read(`${app}/data/LibraryRepository.kt`);
+  const readStep = /fun readUnreadable\(\): Recovery \{([\s\S]*?)\r?\n    \}/.exec(repo)[1];
+  assert.doesNotMatch(readStep, /replace\(|markSeen|renameTo/);
+});
+
+test('CSV import asks before it opens more to the AI, on every path into the library', () => {
+  const settings = read(`${app}/ui/SettingsScreen.kt`);
+  assert.match(settings, /if \(summary\.isEmpty\(\)\) say\(withContext\(Dispatchers\.IO\) \{ importParsed\(parsed\) \}\) else widening = parsed to summary/);
+  assert.match(settings, /else -> importOrAsk\(parsed\)/);
+  assert.match(settings, /Text\(summary, modifier = Modifier\.verticalScroll\(rememberScrollState\(\)\)\)/);
+  assert.match(settings, /dismissButton = \{ TextButton\(onClick = \{ widening = null \}\) \{ Text\("Cancel"\) \} \}/);
+  // The only calls: the no-widening path and the confirmed one, besides the declaration.
+  assert.equal(settings.match(/importParsed\(/g).length, 3);
 });
 
 test('the io helper in Settings keeps its own doc comment', () => {
@@ -151,4 +183,22 @@ test('the io helper in Settings keeps its own doc comment', () => {
   assert.match(settings, /\/\*\* Runs \[work\] off the main thread[^\n]*\*\/\r?\nprivate fun CoroutineScope\.io\(/);
   assert.match(settings, /\*\/\r?\nprivate fun hyphenOffer\(/);
   assert.doesNotMatch(settings, /\*\/\r?\n\/\*\*/);
+});
+
+test('each folder opens its AI settings, which disable all but Visibility while Hidden and fit a narrow screen', () => {
+  const settings = read(`${app}/ui/SettingsScreen.kt`);
+  assert.match(settings, /Modifier\.clickable\(onClickLabel = "AI settings"\) \{ onFolder\(f\.id\) \}/);
+  const main = read(`${app}/ui/MainActivity.kt`);
+  assert.match(main, /screen\.startsWith\(FOLDER\) -> FolderSettingsScreen\(/);
+  const screen = read(`${app}/ui/FolderSettingsScreen.kt`);
+  // Visibility is always settable; the other four follow the engine's rule.
+  assert.match(screen, /folder\.visibility,\s*enabled = true,/);
+  assert.match(screen, /val editable = folder\.accessEditable/);
+  for (const field of ['readAccess', 'createAccess', 'changeAccess', 'deleteAccess']) {
+    assert.match(screen, new RegExp(String.raw`folder\.${field},\s*editable,`), field);
+  }
+  // A narrow phone with large text: one scrolling column, labels that wrap, no fixed size.
+  assert.match(screen, /verticalScroll\(rememberScrollState\(\)\)/);
+  assert.match(screen, /Text\(label, color = color, modifier = Modifier\.weight\(1f\)/);
+  assert.doesNotMatch(screen, /\.(height|width|size)\(|maxLines|SegmentedButton/);
 });

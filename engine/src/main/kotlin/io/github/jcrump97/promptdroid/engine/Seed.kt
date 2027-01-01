@@ -1,14 +1,13 @@
-package io.github.jcrump97.promptdroid.data
+package io.github.jcrump97.promptdroid.engine
 
-import io.github.jcrump97.promptdroid.engine.Folder
-import io.github.jcrump97.promptdroid.engine.Library
-import io.github.jcrump97.promptdroid.engine.SelectionMode
-import io.github.jcrump97.promptdroid.engine.Snippet
-
-/** First-run examples, one for each kind of feature. Delete or edit them freely. */
+/**
+ * First-run examples, one for each kind of feature. Delete or edit them freely. Their folder is the one
+ * folder that starts Visible to the AI, with titles only: reading asks each time, and nothing may be
+ * created, changed or deleted.
+ */
 object Seed {
     fun library(): Library {
-        val folder = Folder("examples", "Examples")
+        val folder = Folder("examples", "Examples", visibility = Visibility.VISIBLE)
         fun s(kw: String, name: String, vararg t: String, mode: SelectionMode = SelectionMode.FIRST) =
             Snippet(id = "seed$kw", keyword = kw, name = name, folderId = folder.id, templates = t.toList(), mode = mode)
         return Library(

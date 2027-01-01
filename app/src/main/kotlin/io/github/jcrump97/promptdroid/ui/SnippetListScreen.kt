@@ -14,12 +14,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,6 +55,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jcrump97.promptdroid.data.LibraryRepository
+import io.github.jcrump97.promptdroid.engine.ExposureDiff
 import io.github.jcrump97.promptdroid.engine.LibraryOps
 import io.github.jcrump97.promptdroid.engine.SnippetSearch
 import kotlinx.coroutines.Dispatchers
@@ -185,6 +188,9 @@ private fun UnreadableBanner(partlyRestored: Boolean) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
+    // A file that would open more to the AI waits here until the user accepts or cancels.
+    var offer by remember { mutableStateOf<LibraryRepository.Recovery.Ready?>(null) }
+    val lib by LibraryRepository.library.collectAsStateWithLifecycle()
     val saveCopy = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         scope.launch {
@@ -221,13 +227,43 @@ private fun UnreadableBanner(partlyRestored: Boolean) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!partlyRestored) {
                     TextButton(onClick = {
-                        scope.launch { message = withContext(Dispatchers.IO) { LibraryRepository.restoreUnreadable() } }
+                        scope.launch {
+                            when (val read = withContext(Dispatchers.IO) { LibraryRepository.readUnreadable() }) {
+                                is LibraryRepository.Recovery.Refused -> message = read.message
+                                is LibraryRepository.Recovery.Ready ->
+                                    if (ExposureDiff.between(LibraryRepository.library.value, read.library).isEmpty) {
+                                        message = LibraryRepository.restore(read)
+                                    } else {
+                                        offer = read
+                                    }
+                            }
+                        }
                     }) { Text("Restore") }
                 }
                 TextButton(onClick = { saveCopy.launch("promptdroid-unreadable.json") }) { Text("Save a copy") }
                 TextButton(onClick = { LibraryRepository.dismissUnreadable() }) { Text("Dismiss") }
             }
         }
+    }
+
+    offer?.let { ready ->
+        AlertDialog(
+            onDismissRequest = { offer = null },
+            title = { Text("Restore your file?") },
+            text = {
+                Text(
+                    ExposureDiff.between(lib, ready.library).describe(ready.library),
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    message = LibraryRepository.restore(ready)
+                    offer = null
+                }) { Text("Restore") }
+            },
+            dismissButton = { TextButton(onClick = { offer = null }) { Text("Cancel") } },
+        )
     }
 }
 

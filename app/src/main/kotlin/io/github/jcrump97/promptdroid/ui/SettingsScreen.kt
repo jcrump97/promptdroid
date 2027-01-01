@@ -55,12 +55,14 @@ import io.github.jcrump97.promptdroid.data.LibraryRepository
 import io.github.jcrump97.promptdroid.engine.BackupCodec
 import io.github.jcrump97.promptdroid.engine.CsvCodec
 import io.github.jcrump97.promptdroid.engine.CsvImport
+import io.github.jcrump97.promptdroid.engine.ExposureDiff
 import io.github.jcrump97.promptdroid.engine.Folder
 import io.github.jcrump97.promptdroid.engine.Keywords
 import io.github.jcrump97.promptdroid.engine.Library
 import io.github.jcrump97.promptdroid.engine.LibraryOps
 import io.github.jcrump97.promptdroid.engine.OverlayPlacement
 import io.github.jcrump97.promptdroid.engine.SuggestionPosition
+import io.github.jcrump97.promptdroid.engine.Visibility
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -69,7 +71,7 @@ import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit, onFolder: (String) -> Unit) {
     val context = LocalContext.current
     val lib by LibraryRepository.library.collectAsStateWithLifecycle()
     val enabled = rememberServiceEnabled()
@@ -83,6 +85,8 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
     var restoringSpaced by remember { mutableStateOf<List<String>>(emptyList()) }
     // A CSV whose keywords hold whitespace waits here until the user accepts hyphens or cancels (issue #93).
     var importOffer by remember { mutableStateOf<CsvImport?>(null) }
+    // A CSV that would open more to the AI waits here, with what it would open, until accepted or cancelled.
+    var widening by remember { mutableStateOf<Pair<CsvImport, String>?>(null) }
 
     fun say(msg: String) = scope.launch { snackbar.showSnackbar(msg) }
 
@@ -121,6 +125,16 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
             }
         }
     }
+    fun importOrAsk(parsed: CsvImport) = scope.launch {
+        try {
+            val summary = withContext(Dispatchers.IO) {
+                ExposureDiff.ofImport(LibraryRepository.library.value, parsed.snippets)
+            }
+            if (summary.isEmpty()) say(withContext(Dispatchers.IO) { importParsed(parsed) }) else widening = parsed to summary
+        } catch (e: Exception) {
+            say("Failed: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
     val importCsv = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         scope.launch {
@@ -133,7 +147,7 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
             when {
                 parsed.refused -> say("That file doesn't look like a snippet CSV, so nothing was imported.")
                 parsed.spaced.isNotEmpty() -> importOffer = parsed
-                else -> scope.io({ say(it) }) { importParsed(parsed) }
+                else -> importOrAsk(parsed)
             }
         }
     }
@@ -246,7 +260,11 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
             lib.folders.sortedBy { it.name.lowercase() }.forEach { f ->
                 ListItem(
                     headlineContent = { Text(f.name) },
-                    supportingContent = { Text("${lib.snippets.count { it.folderId == f.id }} prompts") },
+                    supportingContent = {
+                        val ai = if (f.visibility == Visibility.VISIBLE) "Visible" else "Hidden"
+                        Text("${lib.snippets.count { it.folderId == f.id }} prompts · AI: $ai")
+                    },
+                    modifier = Modifier.clickable(onClickLabel = "AI settings") { onFolder(f.id) },
                     trailingContent = {
                         Row {
                             IconButton(onClick = { renaming = f }) { Icon(Icons.Default.Edit, contentDescription = "Rename ${f.name}") }
@@ -327,13 +345,17 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
         )
     }
     restoring?.let { backupLib ->
+        val widened = ExposureDiff.between(lib, backupLib).describe(backupLib)
         AlertDialog(
             onDismissRequest = { restoring = null },
             title = { Text("Restore backup?") },
             text = {
+                // Scrolls, so a long list of widened settings can be read in full before deciding.
                 Text(
                     "This replaces your ${lib.snippets.size} prompts with the ${backupLib.snippets.size} in the backup." +
-                        if (restoringSpaced.isEmpty()) "" else "\n\n" + hyphenOffer(restoringSpaced),
+                        (if (widened.isEmpty()) "" else "\n\n" + widened) +
+                        (if (restoringSpaced.isEmpty()) "" else "\n\n" + hyphenOffer(restoringSpaced)),
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
                 )
             },
             confirmButton = {
@@ -355,10 +377,24 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     importOffer = null
-                    scope.io({ say(it) }) { importParsed(parsed.withHyphens()) }
+                    importOrAsk(parsed.withHyphens())
                 }) { Text("Use hyphens and import") }
             },
             dismissButton = { TextButton(onClick = { importOffer = null }) { Text("Cancel") } },
+        )
+    }
+    widening?.let { (parsed, summary) ->
+        AlertDialog(
+            onDismissRequest = { widening = null },
+            title = { Text("Import CSV?") },
+            text = { Text(summary, modifier = Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = {
+                TextButton(onClick = {
+                    widening = null
+                    scope.io({ say(it) }) { importParsed(parsed) }
+                }) { Text("Import") }
+            },
+            dismissButton = { TextButton(onClick = { widening = null }) { Text("Cancel") } },
         )
     }
 }

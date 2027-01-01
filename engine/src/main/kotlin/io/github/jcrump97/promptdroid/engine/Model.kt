@@ -31,10 +31,20 @@ enum class SuggestionPosition {
     BELOW,
 }
 
+/**
+ * A folder and what the prompt assistant suite's AI chat may do with it (`documentation/ASSISTANT.md`,
+ * Permissions). Every setting defaults to its closed value, which is also what a file written before
+ * these fields existed reads as. Nothing reads them for the AI yet.
+ */
 @Serializable
 data class Folder(
     val id: String,
     val name: String,
+    val visibility: Visibility = Visibility.HIDDEN,
+    val readAccess: ReadAccess = ReadAccess.ASK,
+    val createAccess: WriteAccess = WriteAccess.NOT_ALLOWED,
+    val changeAccess: WriteAccess = WriteAccess.NOT_ALLOWED,
+    val deleteAccess: DeleteAccess = DeleteAccess.NOT_ALLOWED,
 )
 
 @Serializable
