@@ -462,6 +462,11 @@ test('ASSISTANT.md states the suite spec: every section PR 0 owes, with the rule
   assert.match(retention, /\| Skills \|.*\| Backups yes, CSV no\. A skill arriving by restore or damaged-file recovery starts disabled/);
 });
 
+test('ASSISTANT.md says which part of the suite is built', () => {
+  assert.match(suite(), /\*\*Status:\*\*[^\n]*PR 2 is built[^\n]*nothing reads those settings yet/);
+  assert.doesNotMatch(suite(), /no code yet/);
+});
+
 test('ASSISTANT.md maps every done-when clause to the tests that prove it', () => {
   const map = section(suite(), 'Testing approach and done-when test map');
   for (const layer of ['1. Hand-written decision table', '2. Engine unit tests', '3. CI boundary check',

@@ -59,7 +59,7 @@ The prompt assistant drafts new prompts and edits existing ones through a langua
 
 # Prompt assistant suite (planned)
 
-**Status:** the approved spec for the prompt assistant suite, written by PR 0 (docs only; no code yet). The sections above still describe the one-shot editor assistant as it ships today. Everything below is planned: each later pull request builds one part, checks its work against this text, and updates the inventory and threat rows it touches. Where this text says "prompt", the code and data say "snippet"; they are the same thing.
+**Status:** the approved spec for the prompt assistant suite, written by PR 0. The sections above still describe the one-shot editor assistant as it ships today. PR 2 is built (the per-folder settings, and the summary that Restore, damaged-file recovery and CSV import show before they widen access); nothing reads those settings yet. The rest below is planned: each later pull request builds one part, checks its work against this text, and updates the inventory and threat rows it touches. Where this text says "prompt", the code and data say "snippet"; they are the same thing.
 
 The suite turns the assistant into a chat that can list, read, create, change and delete prompts through tools, with permissions set per folder and every rule enforced in engine code. The model is untrusted: it is an uncensored fine-tune, and it reads prompt and skill text that anyone may have written.
 
