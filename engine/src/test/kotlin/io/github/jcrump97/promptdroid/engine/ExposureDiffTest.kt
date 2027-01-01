@@ -43,6 +43,26 @@ class ExposureDiffTest {
     }
 
     @Test
+    fun theSummaryNamesEveryWidenedSettingAndPrompt() {
+        val after = library.copy(
+            folders = listOf(
+                closed.copy(deleteAccess = DeleteAccess.ASK),
+                visible.copy(readAccess = ReadAccess.ALWAYS),
+            ),
+            snippets = listOf(prompt("1", "v"), prompt("2", null)),
+        )
+
+        assertEquals(
+            "This widens what the AI can see or do:\n\n" +
+                "Closed (Hidden now; applies once Visible)\n• Delete: Not allowed → Ask each time\n\n" +
+                "Shown\n• Read: Ask each time → Always\n\n" +
+                "1 prompt gets more AI access:\n• ,1 in Shown",
+            ExposureDiff.between(library, after).describe(after),
+        )
+        assertEquals("", ExposureDiff.between(library, library).describe(library))
+    }
+
+    @Test
     fun tighteningWidensNothing() {
         val diff = ExposureDiff.between(library, library.copy(folders = listOf(closed, visible.copy(visibility = Visibility.HIDDEN))))
         assertTrue(diff.isEmpty)

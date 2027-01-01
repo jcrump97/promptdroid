@@ -40,6 +40,8 @@ The checksum shows the file arrived intact; the certificate shows it was signed 
 
 ### Folder AI settings
 
+Restore lists every folder setting and prompt that a backup would open further to the AI, and asks before it replaces anything.
+
 Tap a folder in Settings to set what the planned AI chat may do with its prompts: Visibility (Hidden or Visible), Read, Create, Change and Delete. The chat isn't available yet, and these settings don't change the editor's prompt assistant. A new folder starts Hidden, and so does every folder after an update or a restore of an older backup. The Examples folder of a fresh install starts Visible with titles only. Prompts in no folder are always Hidden.
 
 ## Variables

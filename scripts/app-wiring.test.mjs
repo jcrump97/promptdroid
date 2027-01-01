@@ -145,6 +145,15 @@ test('restore and CSV import offer hyphens for a keyword with whitespace, and ch
   ]) assert.ok(settings.includes(line), line);
 });
 
+test('restore shows what the backup would widen, in text that scrolls, before it replaces anything', () => {
+  const settings = read(`${app}/ui/SettingsScreen.kt`);
+  const dialog = /restoring\?\.let \{ backupLib ->([\s\S]*?)importOffer\?\.let/.exec(settings)[1];
+  assert.match(dialog, /val widened = ExposureDiff\.between\(lib, backupLib\)\.describe\(backupLib\)/);
+  assert.match(dialog, /"\\n\\n" \+ widened/);
+  assert.match(dialog, /modifier = Modifier\.verticalScroll\(rememberScrollState\(\)\)/);
+  assert.ok(dialog.indexOf('+ widened') < dialog.indexOf('LibraryRepository.replace('));
+});
+
 test('the io helper in Settings keeps its own doc comment', () => {
   // PR 107 review round 2, finding 4: hyphenOffer was put between io and its comment.
   const settings = read(`${app}/ui/SettingsScreen.kt`);

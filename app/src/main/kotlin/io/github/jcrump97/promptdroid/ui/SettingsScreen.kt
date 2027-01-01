@@ -55,6 +55,7 @@ import io.github.jcrump97.promptdroid.data.LibraryRepository
 import io.github.jcrump97.promptdroid.engine.BackupCodec
 import io.github.jcrump97.promptdroid.engine.CsvCodec
 import io.github.jcrump97.promptdroid.engine.CsvImport
+import io.github.jcrump97.promptdroid.engine.ExposureDiff
 import io.github.jcrump97.promptdroid.engine.Folder
 import io.github.jcrump97.promptdroid.engine.Keywords
 import io.github.jcrump97.promptdroid.engine.Library
@@ -332,13 +333,17 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit, onFolder: (Strin
         )
     }
     restoring?.let { backupLib ->
+        val widened = ExposureDiff.between(lib, backupLib).describe(backupLib)
         AlertDialog(
             onDismissRequest = { restoring = null },
             title = { Text("Restore backup?") },
             text = {
+                // Scrolls, so a long list of widened settings can be read in full before deciding.
                 Text(
                     "This replaces your ${lib.snippets.size} prompts with the ${backupLib.snippets.size} in the backup." +
-                        if (restoringSpaced.isEmpty()) "" else "\n\n" + hyphenOffer(restoringSpaced),
+                        (if (widened.isEmpty()) "" else "\n\n" + widened) +
+                        (if (restoringSpaced.isEmpty()) "" else "\n\n" + hyphenOffer(restoringSpaced)),
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
                 )
             },
             confirmButton = {

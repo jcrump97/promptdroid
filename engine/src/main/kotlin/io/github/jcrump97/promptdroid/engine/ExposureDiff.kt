@@ -22,6 +22,27 @@ data class WidenedFolder(val before: Folder, val after: Folder, val settings: Li
 data class ExposureDiff(val folders: List<WidenedFolder>, val prompts: List<Snippet>) {
     val isEmpty: Boolean get() = folders.isEmpty() && prompts.isEmpty()
 
+    /**
+     * What restore, damaged-file recovery and CSV import show before they go ahead: every widened
+     * setting, then every prompt that gets more, with its folder's name in [after]. Empty if [isEmpty].
+     */
+    fun describe(after: Library): String {
+        if (isEmpty) return ""
+        val blocks = folders.map { widened ->
+            val waits = if (widened.after.visibility == Visibility.HIDDEN) " (Hidden now; applies once Visible)" else ""
+            widened.after.name + waits + widened.settings.joinToString("") {
+                "\n• ${it.label}: ${it.value(widened.before)} → ${it.value(widened.after)}"
+            }
+        }.toMutableList()
+        if (prompts.isNotEmpty()) {
+            val names = after.folders.associate { it.id to it.name }
+            val count = if (prompts.size == 1) "1 prompt gets" else "${prompts.size} prompts get"
+            blocks += "$count more AI access:" +
+                prompts.joinToString("") { "\n• ${Keywords.visible(it.keyword)} in ${names[it.folderId]}" }
+        }
+        return "This widens what the AI can see or do:\n\n" + blocks.joinToString("\n\n")
+    }
+
     companion object {
         /**
          * Compares by id. A folder or prompt that [before] doesn't have counts as having been closed.
