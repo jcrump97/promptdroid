@@ -85,6 +85,8 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit, onFolder: (Strin
     var restoringSpaced by remember { mutableStateOf<List<String>>(emptyList()) }
     // A CSV whose keywords hold whitespace waits here until the user accepts hyphens or cancels (issue #93).
     var importOffer by remember { mutableStateOf<CsvImport?>(null) }
+    // A CSV that would open more to the AI waits here, with what it would open, until accepted or cancelled.
+    var widening by remember { mutableStateOf<Pair<CsvImport, String>?>(null) }
 
     fun say(msg: String) = scope.launch { snackbar.showSnackbar(msg) }
 
@@ -123,6 +125,16 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit, onFolder: (Strin
             }
         }
     }
+    fun importOrAsk(parsed: CsvImport) = scope.launch {
+        try {
+            val summary = withContext(Dispatchers.IO) {
+                ExposureDiff.ofImport(LibraryRepository.library.value, parsed.snippets)
+            }
+            if (summary.isEmpty()) say(withContext(Dispatchers.IO) { importParsed(parsed) }) else widening = parsed to summary
+        } catch (e: Exception) {
+            say("Failed: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
     val importCsv = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         scope.launch {
@@ -135,7 +147,7 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit, onFolder: (Strin
             when {
                 parsed.refused -> say("That file doesn't look like a snippet CSV, so nothing was imported.")
                 parsed.spaced.isNotEmpty() -> importOffer = parsed
-                else -> scope.io({ say(it) }) { importParsed(parsed) }
+                else -> importOrAsk(parsed)
             }
         }
     }
@@ -365,10 +377,24 @@ fun SettingsScreen(onBack: () -> Unit, onAssistant: () -> Unit, onFolder: (Strin
             confirmButton = {
                 TextButton(onClick = {
                     importOffer = null
-                    scope.io({ say(it) }) { importParsed(parsed.withHyphens()) }
+                    importOrAsk(parsed.withHyphens())
                 }) { Text("Use hyphens and import") }
             },
             dismissButton = { TextButton(onClick = { importOffer = null }) { Text("Cancel") } },
+        )
+    }
+    widening?.let { (parsed, summary) ->
+        AlertDialog(
+            onDismissRequest = { widening = null },
+            title = { Text("Import CSV?") },
+            text = { Text(summary, modifier = Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = {
+                TextButton(onClick = {
+                    widening = null
+                    scope.io({ say(it) }) { importParsed(parsed) }
+                }) { Text("Import") }
+            },
+            dismissButton = { TextButton(onClick = { widening = null }) { Text("Cancel") } },
         )
     }
 }

@@ -40,7 +40,7 @@ The checksum shows the file arrived intact; the certificate shows it was signed 
 
 ### Folder AI settings
 
-Restore, and recovering a library file that couldn't be read, list every folder setting and prompt that would be opened further to the AI, and ask before they replace anything.
+Restore, and recovering a library file that couldn't be read, list every folder setting and prompt that would be opened further to the AI, and ask before they replace anything. A CSV import never sets folder permissions, and asks the same way if it would add or move a prompt where the AI gets more.
 
 Tap a folder in Settings to set what the planned AI chat may do with its prompts: Visibility (Hidden or Visible), Read, Create, Change and Delete. The chat isn't available yet, and these settings don't change the editor's prompt assistant. A new folder starts Hidden, and so does every folder after an update or a restore of an older backup. The Examples folder of a fresh install starts Visible with titles only. Prompts in no folder are always Hidden.
 

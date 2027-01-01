@@ -64,6 +64,15 @@ data class ExposureDiff(val folders: List<WidenedFolder>, val prompts: List<Snip
             return ExposureDiff(folders, prompts)
         }
 
+        /**
+         * What importing [imported] into [library] would open to the AI, as [describe] says it, or empty
+         * if nothing. It previews the merge and saves nothing.
+         */
+        fun ofImport(library: Library, imported: List<ImportedSnippet>): String {
+            val merged = LibraryOps.mergeImport(library, imported).library
+            return between(library, merged).describe(merged)
+        }
+
         /** What the AI actually gets from folder [folderId]: everything closed unless it is Visible. */
         private fun effective(library: Library, folderId: String?): Folder {
             val folder = library.folders.firstOrNull { it.id == folderId }

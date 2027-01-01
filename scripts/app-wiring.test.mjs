@@ -140,7 +140,7 @@ test('restore and CSV import offer hyphens for a keyword with whitespace, and ch
   for (const line of [
     'LibraryRepository.replace(if (restoringSpaced.isEmpty()) backupLib else Keywords.withHyphens(backupLib))',
     'parsed.spaced.isNotEmpty() -> importOffer = parsed',
-    'importParsed(parsed.withHyphens())',
+    'importOrAsk(parsed.withHyphens())',
     // Declining either offer only closes it.
     'dismissButton = { TextButton(onClick = { restoring = null }) { Text("Cancel") } }',
     'dismissButton = { TextButton(onClick = { importOffer = null }) { Text("Cancel") } }',
@@ -165,6 +165,16 @@ test('damaged-file recovery reads first, and asks before restoring a file that o
   const repo = read(`${app}/data/LibraryRepository.kt`);
   const readStep = /fun readUnreadable\(\): Recovery \{([\s\S]*?)\r?\n    \}/.exec(repo)[1];
   assert.doesNotMatch(readStep, /replace\(|markSeen|renameTo/);
+});
+
+test('CSV import asks before it opens more to the AI, on every path into the library', () => {
+  const settings = read(`${app}/ui/SettingsScreen.kt`);
+  assert.match(settings, /if \(summary\.isEmpty\(\)\) say\(withContext\(Dispatchers\.IO\) \{ importParsed\(parsed\) \}\) else widening = parsed to summary/);
+  assert.match(settings, /else -> importOrAsk\(parsed\)/);
+  assert.match(settings, /Text\(summary, modifier = Modifier\.verticalScroll\(rememberScrollState\(\)\)\)/);
+  assert.match(settings, /dismissButton = \{ TextButton\(onClick = \{ widening = null \}\) \{ Text\("Cancel"\) \} \}/);
+  // The only calls: the no-widening path and the confirmed one, besides the declaration.
+  assert.equal(settings.match(/importParsed\(/g).length, 3);
 });
 
 test('the io helper in Settings keeps its own doc comment', () => {

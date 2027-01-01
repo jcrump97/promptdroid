@@ -146,6 +146,21 @@ class CsvTest {
         assertEquals(false, CsvCodec.import("keyword,template\nok,fine\nalso,good\n,x\n").refused)
     }
 
+    @Test fun anImportIsPreviewedForWhatItWouldOpenToTheAi() {
+        val lib = Library(
+            folders = listOf(Folder("v", "Shown", visibility = Visibility.VISIBLE), Folder("h", "Private")),
+            snippets = listOf(Snippet(id = "1", keyword = ",a", folderId = "h", templates = listOf("x"))),
+        )
+        fun preview(csv: String) = ExposureDiff.ofImport(lib, CsvCodec.import("keyword,template,folder\n$csv").snippets)
+
+        assertEquals(
+            "This widens what the AI can see or do:\n\n2 prompts get more AI access:\n• ,a in Shown\n• ,b in Shown",
+            preview("\",a\",x,shown\n\",b\",y,Shown"),
+        )
+        // A Hidden folder, no folder and a folder the import creates open nothing.
+        assertEquals("", preview("\",a\",x,Private\n\",b\",y,\n\",c\",z,Fresh"))
+    }
+
     @Test fun duplicateKeywordsAreReportedOnExport() {
         val lib = Library(
             snippets = listOf(
