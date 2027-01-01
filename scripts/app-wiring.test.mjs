@@ -126,8 +126,10 @@ test('every library decode says whether it is strict about keywords, and only th
   const calls = (file) => [...read(file).matchAll(/BackupCodec\.decode\(([^\n]*)\)/g)].map((m) => m[1]);
   const repo = calls(`${app}/data/LibraryRepository.kt`);
   const settings = calls(`${app}/ui/SettingsScreen.kt`);
-  // Both reads of the library file (at startup, and its copy moved aside when unreadable) keep what it holds.
-  assert.deepEqual([...repo].sort(), ['bytes.toString(Charsets.UTF_8), strictKeywords = false', 'text, strictKeywords = false'].sort());
+  // Both reads of the library file keep what it holds: at startup here, and its copy moved aside when
+  // unreadable in the engine's recover.
+  assert.deepEqual(repo, ['bytes.toString(Charsets.UTF_8), strictKeywords = false']);
+  assert.match(backup, /fun recover\(text: String\): Salvaged = try \{\s*Salvaged\(decode\(text, strictKeywords = false\)/);
   assert.deepEqual(settings, ['text, strictKeywords = true']);
 });
 
@@ -152,6 +154,17 @@ test('restore shows what the backup would widen, in text that scrolls, before it
   assert.match(dialog, /"\\n\\n" \+ widened/);
   assert.match(dialog, /modifier = Modifier\.verticalScroll\(rememberScrollState\(\)\)/);
   assert.ok(dialog.indexOf('+ widened') < dialog.indexOf('LibraryRepository.replace('));
+});
+
+test('damaged-file recovery reads first, and asks before restoring a file that opens more to the AI', () => {
+  const list = read(`${app}/ui/SnippetListScreen.kt`);
+  assert.match(list, /if \(ExposureDiff\.between\(LibraryRepository\.library\.value, read\.library\)\.isEmpty\) \{\s*message = LibraryRepository\.restore\(read\)\s*\} else \{\s*offer = read/);
+  assert.match(list, /ExposureDiff\.between\(lib, ready\.library\)\.describe\(ready\.library\),\s*modifier = Modifier\.verticalScroll/);
+  assert.match(list, /dismissButton = \{ TextButton\(onClick = \{ offer = null \}\) \{ Text\("Cancel"\) \} \}/);
+  // Reading never replaces the library: only restore does.
+  const repo = read(`${app}/data/LibraryRepository.kt`);
+  const readStep = /fun readUnreadable\(\): Recovery \{([\s\S]*?)\r?\n    \}/.exec(repo)[1];
+  assert.doesNotMatch(readStep, /replace\(|markSeen|renameTo/);
 });
 
 test('the io helper in Settings keeps its own doc comment', () => {

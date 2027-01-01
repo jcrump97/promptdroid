@@ -25,6 +25,9 @@ object BackupCodec {
             if (keywords.size > 3) " and ${keywords.size - 3} more" else "",
     )
 
+    /** A damaged file that reads as JSON but holds no prompt that can be read. */
+    class NothingReadableException : BackupException("No prompt in that file can be read")
+
     /** What [salvage] could read, and how many snippets it left out. */
     data class Salvaged(val library: Library, val droppedSnippets: Int)
 
@@ -90,6 +93,18 @@ object BackupCodec {
         val settings = root["settings"]?.let { readOrNull(Settings.serializer(), it) } ?: Settings()
         val library = withKnownFolders(Library(version = version, folders = folders, snippets = snippets, settings = settings))
         return Salvaged(library, droppedSnippets = snippetItems.size - snippets.size)
+    }
+
+    /**
+     * Reads the library file that was moved aside: all of it if it decodes now, else what [salvage] can.
+     * Lenient about keywords, as the startup load is (issue #93). It only reads, so the app can show what
+     * the result would open to the AI before replacing anything.
+     */
+    fun recover(text: String): Salvaged = try {
+        Salvaged(decode(text, strictKeywords = false), droppedSnippets = 0)
+    } catch (e: BackupException) {
+        if (e.newerVersion) throw e
+        salvage(text).also { if (it.library.snippets.isEmpty()) throw NothingReadableException() }
     }
 
     private fun items(element: JsonElement?): List<JsonElement> = (element as? JsonArray).orEmpty()

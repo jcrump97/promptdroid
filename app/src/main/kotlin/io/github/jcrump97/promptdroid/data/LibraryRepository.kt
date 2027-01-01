@@ -79,52 +79,60 @@ object LibraryRepository {
     /** Replaces the whole library (restore). */
     fun replace(library: Library) = update { library }
 
+    /** What reading the moved-aside file gave. Nothing has changed yet. */
+    sealed interface Recovery {
+        /** [library] can replace the current one with [restore]. */
+        class Ready(val aside: File, val library: Library, val droppedSnippets: Int) : Recovery
+
+        /** Nothing can be restored; [message] says why. */
+        class Refused(val message: String) : Recovery
+    }
+
     /**
-     * Brings back what can be read of the library file that was moved aside: all of it if it reads
-     * cleanly now, else every snippet that can still be read. Returns what to tell the user.
+     * Reads what can be read of the library file that was moved aside: all of it if it reads cleanly
+     * now, else every snippet that can still be read. Changes nothing.
      */
-    fun restoreUnreadable(): String {
-        val aside = _unreadable.value ?: return "Nothing to restore"
+    fun readUnreadable(): Recovery {
+        val aside = _unreadable.value ?: return Recovery.Refused("Nothing to restore")
         // Restoring again would replace everything added or edited since the first restore.
-        if (isPartlyRestored(aside)) return "That file was already restored."
+        if (isPartlyRestored(aside)) return Recovery.Refused("That file was already restored.")
         val text = try {
             aside.readText()
         } catch (e: Exception) {
-            return "That file can't be read. It's kept, so you can still save a copy."
+            return Recovery.Refused("That file can't be read. It's kept, so you can still save a copy.")
         }
         return try {
-            val lib = try {
-                // The library file moved aside at startup: it keeps a keyword with whitespace, as the startup load does (#93).
-                BackupCodec.decode(text, strictKeywords = false)
-            } catch (e: BackupCodec.BackupException) {
-                if (e.newerVersion) throw e
-                val salvaged = BackupCodec.salvage(text)
-                if (salvaged.library.snippets.isEmpty()) {
-                    return "No prompt in that file can be read. It's kept, so you can still save a copy."
-                }
-                replace(salvaged.library)
-                val restored = "Restored ${salvaged.library.snippets.size} prompts."
-                if (salvaged.droppedSnippets == 0) {
-                    markSeen(aside)
-                    return restored
-                }
-                // The file stays offered, so the snippets left out can still be saved with it, but only
-                // for saving: restoring it again would undo whatever the user changes from now on.
-                val restoredAside = File(aside.path + RESTORED)
-                _unreadable.value = if (aside.renameTo(restoredAside)) restoredAside else aside
-                return "$restored ${salvaged.droppedSnippets} couldn't be read and were left out. " +
-                    "Save a copy to keep them, then dismiss this."
-            }
-            replace(lib)
-            markSeen(aside)
-            "Restored ${lib.snippets.size} prompts"
+            val recovered = BackupCodec.recover(text)
+            Recovery.Ready(aside, recovered.library, recovered.droppedSnippets)
+        } catch (e: BackupCodec.NothingReadableException) {
+            Recovery.Refused("No prompt in that file can be read. It's kept, so you can still save a copy.")
         } catch (e: BackupCodec.BackupException) {
-            if (e.newerVersion) {
-                "That file is from a newer version of PromptDroid. Update the app, then restore it."
-            } else {
-                "That file is too damaged to read. It's kept, so you can still save a copy."
-            }
+            Recovery.Refused(
+                if (e.newerVersion) {
+                    "That file is from a newer version of PromptDroid. Update the app, then restore it."
+                } else {
+                    "That file is too damaged to read. It's kept, so you can still save a copy."
+                },
+            )
         }
+    }
+
+    /** Replaces the library with what [readUnreadable] read. Returns what to tell the user. */
+    fun restore(ready: Recovery.Ready): String {
+        val aside = ready.aside
+        if (_unreadable.value != aside) return "That file was already restored."
+        replace(ready.library)
+        val restored = "Restored ${ready.library.snippets.size} prompts"
+        if (ready.droppedSnippets == 0) {
+            markSeen(aside)
+            return restored
+        }
+        // The file stays offered, so the snippets left out can still be saved with it, but only
+        // for saving: restoring it again would undo whatever the user changes from now on.
+        val restoredAside = File(aside.path + RESTORED)
+        _unreadable.value = if (aside.renameTo(restoredAside)) restoredAside else aside
+        return "$restored. ${ready.droppedSnippets} couldn't be read and were left out. " +
+            "Save a copy to keep them, then dismiss this."
     }
 
     /** Copies the moved-aside library file to [out], so the user can keep it outside the app. */
